@@ -370,8 +370,14 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area
 .jump svg{width:10px;height:10px}
 .jump:hover{color:var(--ink);border-color:var(--ink3)}
 .call-lab .jump{margin-left:auto}
-.tseg.hit{background:color-mix(in srgb, var(--warn) 14%, transparent);color:var(--ink);box-shadow:inset 3px 0 0 var(--rec)}
-.tseg mark{background:color-mix(in srgb, var(--warn) 38%, transparent);color:inherit;border-radius:3px;padding:0 1px}
+:root{--hit:#2F6FD1;--hit-bg:rgba(47,111,209,.12);--hit-mark:rgba(47,111,209,.26)}
+@media (prefers-color-scheme: dark){:root{--hit:#7EAAF0;--hit-bg:rgba(126,170,240,.16);--hit-mark:rgba(126,170,240,.34)}}
+.tseg.hit{background:var(--hit-bg);color:var(--ink);box-shadow:inset 3px 0 0 var(--hit)}
+.tseg.hit .tt{color:var(--hit)}
+.tseg mark{background:var(--hit-mark);color:inherit;border-radius:3px;padding:0 1px}
+.tseg.flash{animation:hitflash 1.2s ease-out}
+@keyframes hitflash{0%{background:var(--hit-mark)}100%{background:var(--hit-bg)}}
+.jump:active{color:var(--hit);border-color:var(--hit)}
 .cstyle{margin:0 0 12px}
 </style>
 </head>
@@ -724,6 +730,10 @@ Styl notatek: tryb nauki. Oprócz zwykłych punktów używaj poniższych bloków
 - Wskazówka co do egzaminu lub kolokwium albo coś, co wykładowca wyraźnie podkreślił jako ważne lub często mylone: "> [!EGZ] treść".
 - Gdy wykładowca porównuje dwa albo więcej pojęć według tych samych cech, dodaj tabelę Markdown: wiersz nagłówka, wiersz "|---|---|", potem wiersze z cechami. Tylko cechy, które padły; najwyżej 4 kolumny.
 - Na końcu tego, co zapisałeś z fragmentu, dodaj 1–3 pytania kontrolne, każde w osobnej linii: "?? pytanie || krótka odpowiedź". Pytania i odpowiedzi tylko z treści tego fragmentu. Gdy fragment jest za krótki na sensowne pytanie, pomiń je.
+- Każda informacja o egzaminie, kolokwium, zakresie materiału albo warunkach zaliczenia idzie do bloku [!EGZ].
+- Gdy wykładowca zestawia dwa albo więcej stanowisk, nurtów, funkcji czy pojęć i mówi, czym się różnią, zrób z tego tabelę zamiast osobnych akapitów.
+- Treść zapisana w bloku albo tabeli nie powtarza się w zwykłych punktach. Nie zapowiadaj bloku punktem typu „Funkcje kary:” – od razu daj blok.
+- Pytania kontrolne mają sprawdzać rozumienie treści merytorycznej: pojęcia, przesłanki, funkcje, różnice, uzasadnienia („czym różni się…”, „dlaczego…”, „jakie są przesłanki…”). Nie zadawaj pytań o sprawy organizacyjne, źródła materiałów, strony internetowe, tytuły filmów ani szczegóły anegdot. Gdy w fragmencie nie ma treści merytorycznej, nie dodawaj pytań.
 - Nie zamieniaj wszystkiego w bloki: blok tylko tam, gdzie pasuje, a resztę zapisuj zwykłymi punktami "- ".`;
 const noteStyle = L => ((CFG.courses[L.course] || {}).style) || CFG.noteStyle || 'nauka';
 const notesSys = L => SYS_NOTES + (noteStyle(L) === 'nauka' ? STYLE_NAUKA : '');
@@ -734,7 +744,7 @@ TEMAT: <temat wykładu w maksymalnie 8 słowach>
 ## Najważniejsze
 - 5 do 8 punktów z najważniejszymi tezami wykładu
 ## Do zapamiętania
-- definicje i terminy, które padły w notatkach, zapowiedzi egzaminu i kolokwiów oraz zalecana literatura; każdy punkt notatek zaczynający się od **Ważne:** musi się tu znaleźć; jeśli nic takiego nie ma, pomiń całą tę sekcję
+- najwyżej 8 punktów: definicje i terminy, które padły w notatkach, zapowiedzi egzaminu i kolokwiów oraz zalecana literatura; treść każdego punktu notatek zaczynającego się od **Ważne:** musi się tu znaleźć, ale bez przedrostka „Ważne:”; nie powtarzaj punktów z sekcji Najważniejsze; jeśli nic takiego nie ma, pomiń całą tę sekcję
 ## Terminy
 - RRRR-MM-DD GG:MM | opis (godzinę pomiń, jeśli nie padła): tylko zapowiedziane w notatkach kolokwia, egzaminy, terminy oddania prac i inne wydarzenia z datą; datę ustal na podstawie daty wykładu, a jeśli dzień nie padł, napisz „bez daty | opis”; jeśli żadnych terminów nie było, pomiń całą tę sekcję`;
 function notesUser(L, take){
@@ -1136,9 +1146,14 @@ function jumpTo(lid, i, keys){
   const L = LECT.find(l => l.id === lid); if (!L) return;
   const box = $('#trbox'); if (box) box.open = true;
   highlightRow(L, i, keys);
-  const row = document.querySelector('.tseg[data-i="' + i + '"]');
-  if (row) row.scrollIntoView({behavior:'smooth', block:'center'});
   if (lectureHasAudio(L) && L.transcript[i] && L.transcript[i].a) playEntry(lid, i, false);
+  // wait for the opened transcript to lay out before scrolling to the sentence
+  requestAnimationFrame(() => setTimeout(() => {
+    const row = document.querySelector('.tseg[data-i="' + i + '"]'); if (!row) return;
+    const y = row.getBoundingClientRect().top + window.scrollY - Math.max(80, window.innerHeight * 0.3);
+    window.scrollTo({top:Math.max(0, y), behavior:'smooth'});
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  }, 60));
 }
 
 function lectureMd(L){
@@ -1452,7 +1467,7 @@ function transcriptRows(L, hasAudio){
   (L.transcript || []).forEach((x, i) => {
     while (pi < photos.length && photos[pi].t <= x.t) rows.push(photoRow(photos[pi++]));
     const playable = hasAudio && x.a;
-    rows.push((playable ? '<button class="tseg" data-act="play" data-id="' + esc(L.id) + '" data-i="' + i + '">' : '<div class="tseg">') +
+    rows.push((playable ? '<button class="tseg" data-act="play" data-id="' + esc(L.id) + '" data-i="' + i + '">' : '<div class="tseg" data-i="' + i + '">') +
       '<span class="tt">' + fmtDur(x.t || 0) + '</span><span class="tx">' + esc(showTr(x.text)) + '</span>' + (playable ? '</button>' : '</div>'));
   });
   while (pi < photos.length) rows.push(photoRow(photos[pi++]));
@@ -2148,7 +2163,7 @@ document.addEventListener('input', ev => { if (ev.target.id === 'q'){ FILTER.q =
 $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('on'));
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-11-30.16';
+const APP_VERSION = '2026-11-30.17';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
