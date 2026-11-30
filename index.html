@@ -340,6 +340,39 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area
 .ev.exam .ev-when,.ev.test .ev-when{position:relative;padding-left:12px}
 .ev.exam .ev-when::before,.ev.test .ev-when::before{content:'';position:absolute;left:0;top:6px;width:6px;height:6px;border-radius:50%;background:var(--warn)}
 .ev.exam .ev-when::before{background:var(--rec)}
+
+.md .call{border-left:3px solid var(--line-strong,#bbb);background:var(--raised);border-radius:0 10px 10px 0;padding:8px 12px 10px;margin:10px 0}
+.md .call.def{border-left-color:#7F77DD}.md .call.ex{border-left-color:#1D9E75}.md .call.egz{border-left-color:var(--rec)}.md .call.prz{border-left-color:var(--ink3)}
+.call-lab{display:flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--ink3);margin-bottom:2px}
+.call-lab svg{width:14px;height:14px}
+.call.egz .call-lab{color:var(--rec)}
+.md .call p{margin:0}
+.cl-ol{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.cl-ol:first-of-type{border-top:0}
+.cl-ol .n{flex:0 0 18px;font:500 13px/24px var(--mono);color:var(--ink3)}
+.ntab-w{overflow-x:auto;margin:10px 0 12px}
+.ntab{width:100%;border-collapse:collapse;font-size:14px;line-height:20px;border:1px solid var(--ink3)}
+.ntab th,.ntab td{border:1px solid var(--ink3);padding:7px 8px;text-align:left;vertical-align:top}
+.ntab th{background:var(--raised);font-weight:600;font-size:13px}
+.ntab td:first-child{font-weight:500}
+.q-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3);margin:12px 0 6px}
+.q-head svg{width:14px;height:14px}
+.qk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 6px;font-size:15px;line-height:22px}
+.qk summary{cursor:pointer;color:var(--ink)}
+.qk div{margin-top:6px;color:var(--ink2)}
+.summary{counter-reset:s}
+.summary h2,.summary h3{counter-reset:s}
+.summary.md .li{counter-increment:s;position:relative;padding:9px 0 9px 34px;margin:0;border-top:1px solid var(--line)}
+.summary h2 + .li,.summary h3 + .li{border-top:0}
+.summary.md .li::before,.summary.md .li.imp::before,.summary.md .li.l1::before{content:attr(data-n);position:absolute;left:0;top:9px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--card);font:500 12px/22px var(--mono);text-align:center;color:var(--ink3)}
+.summary .li.l1,.summary .li.l2{padding-left:52px}
+.jump{display:inline-flex;align-items:center;gap:3px;margin-left:6px;vertical-align:1px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 6px;height:20px;font:12px var(--mono);color:var(--ink3);cursor:pointer;white-space:nowrap}
+.jump svg{width:10px;height:10px}
+.jump:hover{color:var(--ink);border-color:var(--ink3)}
+.call-lab .jump{margin-left:auto}
+.tseg.hit{background:color-mix(in srgb, var(--warn) 14%, transparent);color:var(--ink);box-shadow:inset 3px 0 0 var(--rec)}
+.tseg mark{background:color-mix(in srgb, var(--warn) 38%, transparent);color:inherit;border-radius:3px;padding:0 1px}
+.cstyle{margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -682,6 +715,20 @@ Forma:
 - Tekst między ⟦WAŻNE⟧ a ⟦/WAŻNE⟧ użytkownik oznaczył w trakcie wykładu jako ważny. Zapisz z niego wszystkie konkretne informacje i zacznij każdy taki punkt od **Ważne:**. Samych znaczników nie przepisuj.
 - Jeśli w tym fragmencie wykładowca zapowiada konkretne wydarzenie (kolokwium, egzamin, termin oddania pracy, odwołane albo przeniesione zajęcia, konsultacje, dodatkowe zajęcia), zapisz je normalnie w notatkach, a dodatkowo na samym końcu odpowiedzi dopisz osobną linię: @termin RRRR-MM-DD GG:MM | krótki opis. Datę ustal na podstawie daty wykładu, także gdy padło na przykład „za tydzień” albo „w przyszły czwartek”. Godzinę pomiń, jeśli nie padła. Gdy dzień nie padł, napisz „@termin bez daty | opis”. Nie twórz takich linii dla wydarzeń, które już minęły, ani dla przykładów z wykładu.
 - Zwróć wyłącznie ciąg dalszy notatek, bez wstępów i komentarzy. Jeśli fragment nie zawiera treści merytorycznej ani terminów, albo wszystko już jest w notatkach, zwróć dokładnie: BRAK`;
+const STYLE_NAUKA = `
+
+Styl notatek: tryb nauki. Oprócz zwykłych punktów używaj poniższych bloków tam, gdzie treść wykładu na to pozwala. Każda linia bloku zaczyna się od "> ", a bloki oddzielaj pustą linią.
+- Definicja podana przez wykładowcę: "> [!DEF] **pojęcie** – definicja (przepis, jeśli padł)". Jedna definicja w jednym bloku.
+- Przesłanki, elementy, warunki albo etapy wymienione przez wykładowcę: pierwsza linia "> [!PRZ] Przesłanki" (albo „Elementy”, „Warunki”, „Etapy” – tak jak u wykładowcy), potem "> 1. …", "> 2. …". Tylko te, które padły.
+- Przykład podany przez wykładowcę: "> [!EX] treść przykładu". Nigdy nie wymyślaj przykładów.
+- Wskazówka co do egzaminu lub kolokwium albo coś, co wykładowca wyraźnie podkreślił jako ważne lub często mylone: "> [!EGZ] treść".
+- Gdy wykładowca porównuje dwa albo więcej pojęć według tych samych cech, dodaj tabelę Markdown: wiersz nagłówka, wiersz "|---|---|", potem wiersze z cechami. Tylko cechy, które padły; najwyżej 4 kolumny.
+- Na końcu tego, co zapisałeś z fragmentu, dodaj 1–3 pytania kontrolne, każde w osobnej linii: "?? pytanie || krótka odpowiedź". Pytania i odpowiedzi tylko z treści tego fragmentu. Gdy fragment jest za krótki na sensowne pytanie, pomiń je.
+- Nie zamieniaj wszystkiego w bloki: blok tylko tam, gdzie pasuje, a resztę zapisuj zwykłymi punktami "- ".`;
+const noteStyle = L => ((CFG.courses[L.course] || {}).style) || CFG.noteStyle || 'nauka';
+const notesSys = L => SYS_NOTES + (noteStyle(L) === 'nauka' ? STYLE_NAUKA : '');
+function trIndexAt(L, off){ const t = L.transcript || []; let c = 0; for (let i = 0; i < t.length; i++){ c += t[i].text.length + (i ? 1 : 0); if (c > off) return i; } return Math.max(0, t.length - 1); }
+const trMark = (L, from, len) => '⟦t:' + trIndexAt(L, from) + '-' + trIndexAt(L, from + Math.max(0, len - 1)) + '⟧';
 const SYS_SUM = `Dostajesz notatki z jednego wykładu. Korzystaj wyłącznie z nich: nie dodawaj definicji, pojęć ani faktów, których w notatkach nie ma. Odpowiedz po polsku dokładnie w tym układzie, bez pogrubień w pierwszej linii:
 TEMAT: <temat wykładu w maksymalnie 8 słowach>
 ## Najważniejsze
@@ -695,7 +742,7 @@ function notesUser(L, take){
   const ld = new Date(L.startedAt);
   return 'Przedmiot: ' + L.course + '\nData wykładu: ' + ymd(ld) + ' (' + ld.toLocaleDateString('pl-PL', {weekday:'long'}) + ')' +
     '\n\nNagłówki już w notatkach:\n' + (heads.length ? heads.join('\n') : '(jeszcze brak)') +
-    '\n\nKońcówka dotychczasowych notatek (tylko dla ciągłości):\n"""\n' + (L.notes ? L.notes.slice(-1200) : '(jeszcze brak)') + '\n"""' +
+    '\n\nKońcówka dotychczasowych notatek (tylko dla ciągłości):\n"""\n' + (L.notes ? stripMarks(L.notes).slice(-1200) : '(jeszcze brak)') + '\n"""' +
     '\n\nNowy fragment transkrypcji:\n"""\n' + take.trim() + '\n"""';
 }
 
@@ -773,13 +820,14 @@ async function maybeNotes(force){
       if (!force){ const cut = Math.max(pending.lastIndexOf('. '), pending.lastIndexOf('? '), pending.lastIndexOf('! ')); if (cut > pending.length * 0.5) take = pending.slice(0, cut + 1); }
       const user = notesUser(L, take);
       let add;
-      try { add = await chat(SYS_NOTES, user); R.notesErr = ''; }
+      try { add = await chat(notesSys(L), user); R.notesErr = ''; }
       catch (e){ R.notesErr = e.message; uiStatus(); R.notesHold = Date.now() + (e.daily ? 3600000 : Math.max((e.retryAfter || 0) * 1000, 15000)); if (force && (R.notesTries = (R.notesTries || 0) + 1) < 4){ await sleep(Math.max((e.retryAfter || 0) * 1000, 2500)); continue; } break; }
+      const mark = trMark(L, L.notedChars || 0, take.length);
       L.notedChars = (L.notedChars || 0) + take.length; R.lastNotesAt = Date.now();
       const sp = splitEvents(add); add = sp.notes;
       const fresh = addAutoEvents(L, sp.events);
       if (fresh.length){ R.events = (R.events || 0) + fresh.length; const e = fresh[0]; toast('W kalendarzu: ' + (e.date ? evDate(e.date).toLocaleDateString('pl-PL', {day:'numeric', month:'short'}) + (e.time ? ' ' + e.time : '') : 'bez daty') + ' – ' + e.text + (fresh.length > 1 ? ' (+' + (fresh.length - 1) + ')' : ''), 4500); }
-      if (add && !/^BRAK\.?$/i.test(add.trim())) L.notes = (L.notes ? L.notes + '\n\n' : '') + add.trim();
+      if (add && !/^BRAK\.?$/i.test(add.trim())) L.notes = (L.notes ? L.notes + '\n\n' : '') + mark + '\n' + add.trim();
       await DB.put(L); uiNotes(); uiStatus();
     }
   } finally { if (R) R.notesBusy = false; }
@@ -930,21 +978,57 @@ async function recoverPending(){
 }
 
 /* ================= markdown ================= */
-function mdBlocks(md){
-  const out = [];
-  for (const raw of String(md || '').split(/\r?\n/)){
+// "⟦t:3-9⟧" lines tie the notes that follow to transcript entries 3..9 (the fragment they were written from)
+const MARK_RE = /^⟦t:(\d+)-(\d+)⟧$/;
+const CALL_KINDS = {DEF:{lab:'Definicja', ic:'book', cls:'def', fill:'F3F2FB', col:'7F77DD'}, PRZ:{lab:'Przesłanki', ic:'list', cls:'prz', fill:'F4F3EF', col:'8A887F'}, EX:{lab:'Przykład z wykładu', ic:'bulb', cls:'ex', fill:'EEF7F2', col:'1D9E75'}, EGZ:{lab:'Na egzamin', ic:'alert', cls:'egz', fill:'FCEFEF', col:'D84A47'}};
+function mdLine(line){
+  let m;
+  if ((m = line.match(/^(\s*)[-*•–]\s+(.*)$/))) return {t:'li', lvl:Math.min(Math.floor(m[1].replace(/\t/g, '  ').length / 2), 2), text:m[2]};
+  if ((m = line.match(/^(\s*)(\d+)[.)]\s+(.*)$/))) return {t:'ol', lvl:Math.min(Math.floor(m[1].length / 2), 2), n:m[2], text:m[3]};
+  return {t:'p', text:line.trim()};
+}
+const splitRow = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+function mdBlocks(md, keepMarks){
+  const out = [], lines = String(md || '').split(/\r?\n/); let call = null, tab = null, rng = null;
+  const close = () => { if (call){ out.push(call); call = null; } if (tab){ if (tab.head.length) out.push(tab); tab = null; } };
+  for (const raw of lines){
     const line = raw.replace(/\s+$/, ''); let m;
+    if ((m = line.trim().match(MARK_RE))){ close(); rng = {a:+m[1], b:+m[2]}; if (keepMarks) out.push({t:'mark', a:rng.a, b:rng.b}); continue; }
+    // callout blocks: "> [!DEF] …" then "> …" lines
+    if ((m = line.match(/^\s*>\s?(.*)$/))){
+      const inner = m[1]; let k;
+      if ((k = inner.match(/^\[!(DEF|PRZ|EX|EGZ)\]\s*(.*)$/i))){
+        close(); const kind = k[1].toUpperCase();
+        call = {t:'call', kind, title:kind === 'PRZ' && k[2] && !/^\d+[.)]\s/.test(k[2]) ? k[2].replace(/[:：]\s*$/, '') : '', lines:[], rng};
+        if (k[2] && !call.title) call.lines.push(mdLine(k[2]));
+        continue;
+      }
+      if (call){ if (inner.trim()) call.lines.push(mdLine(inner)); continue; }
+      if (inner.trim()){ close(); out.push({t:'p', text:inner.trim(), rng}); }
+      continue;
+    }
+    if (call && !line.trim()) { close(); continue; }
+    if (call) close();
+    // tables
+    if (/^\s*\|.*\|\s*$/.test(line)){
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(line) && line.includes('-')) continue;
+      const cells = splitRow(line);
+      if (!tab){ tab = {t:'table', head:cells, rows:[], rng}; } else tab.rows.push(cells);
+      continue;
+    }
+    if (tab) close();
     if (!line.trim()) continue;
+    if ((m = line.match(/^\s*\?\?\s*(.+?)\s*(?:\|\||\s\|\s|→)\s*(.+)$/))){ out.push({t:'q', q:m[1], a:m[2], rng}); continue; }
     if (line.trim() === '<<<PB>>>'){ out.push({t:'pb'}); continue; }
     if ((m = line.match(/^!\[([^\]]*)\]\(img:([^)]+)\)$/))){ out.push({t:'img', alt:m[1], key:m[2]}); continue; }
-    if ((m = line.match(/^\s{0,3}(#{1,4})\s+(.*)$/))) out.push({t:'h', lvl:Math.min(m[1].length, 3), text:m[2].replace(/\s*#+\s*$/, '')});
-    else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) out.push({t:'hr'});
-    else if ((m = line.match(/^(\s*)[-*•–]\s+(.*)$/))) out.push({t:'li', lvl:Math.min(Math.floor(m[1].replace(/\t/g, '  ').length / 2), 2), text:m[2]});
-    else if ((m = line.match(/^(\s*)(\d+)[.)]\s+(.*)$/))) out.push({t:'ol', lvl:Math.min(Math.floor(m[1].length / 2), 2), n:m[2], text:m[3]});
-    else out.push({t:'p', text:line.trim()});
+    if ((m = line.match(/^\s{0,3}(#{1,4})\s+(.*)$/))){ out.push({t:'h', lvl:Math.min(m[1].length, 3), text:m[2].replace(/\s*#+\s*$/, '')}); continue; }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)){ out.push({t:'hr'}); continue; }
+    out.push({...mdLine(line), rng});
   }
+  close();
   return out;
 }
+const blockText = b => b.t === 'call' ? b.lines.map(l => l.text).join(' ') : b.t === 'q' ? b.q + ' ' + b.a : b.t === 'table' ? [b.head, ...b.rows].flat().join(' ') : (b.text || '');
 function inlineRuns(text){
   const runs = [], re = /\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\n]+)\*|`([^`]+)`/g; let last = 0, m;
   while ((m = re.exec(text))){
@@ -956,29 +1040,112 @@ function inlineRuns(text){
   return runs;
 }
 const runsHtml = t => inlineRuns(t).map(r => r.b ? '<b>' + esc(r.text) + '</b>' : r.i ? '<i>' + esc(r.text) + '</i>' : esc(r.text)).join('');
-function mdHtml(md){
-  return mdBlocks(md).filter(b => b.t !== 'pb' && b.t !== 'img').map(b => b.t === 'h' ? '<h' + b.lvl + '>' + runsHtml(b.text) + '</h' + b.lvl + '>' : b.t === 'hr' ? '<hr>' : b.t === 'li' ? '<div class="li l' + b.lvl + (/^\*\*Ważne:?\*\*/i.test(b.text) ? ' imp' : '') + '">' + runsHtml(b.text) + '</div>' : b.t === 'ol' ? '<div class="ol" style="margin-left:' + (b.lvl * 18) + 'px">' + esc(b.n) + '. ' + runsHtml(b.text) + '</div>' : '<p>' + runsHtml(b.text) + '</p>').join('');
+const lineHtml = l => l.t === 'ol' ? '<div class="cl-ol"><span class="n">' + esc(l.n) + '</span><span>' + runsHtml(l.text) + '</span></div>' : l.t === 'li' ? '<div class="li l' + l.lvl + '">' + runsHtml(l.text) + '</div>' : '<p>' + runsHtml(l.text) + '</p>';
+// jump: optional function(block) -> chip html (lecture view links notes to the transcript)
+function mdHtml(md, jump){
+  const bl = mdBlocks(md).filter(b => b.t !== 'pb' && b.t !== 'img');
+  const chip = b => jump ? jump(b) : '';
+  let num = 0;
+  return bl.map((b, i) => {
+    if (b.t === 'h') num = 0; else if (b.t === 'li' && !b.lvl) num++;
+    if (b.t === 'h') return '<h' + b.lvl + '>' + runsHtml(b.text) + '</h' + b.lvl + '>';
+    if (b.t === 'hr') return '<hr>';
+    if (b.t === 'li') return '<div class="li l' + b.lvl + (/^\*\*Ważne:?\*\*/i.test(b.text) ? ' imp' : '') + '"' + (b.lvl ? '' : ' data-n="' + num + '"') + '>' + runsHtml(b.text) + chip(b) + '</div>';
+    if (b.t === 'ol') return '<div class="ol" style="margin-left:' + (b.lvl * 18) + 'px">' + esc(b.n) + '. ' + runsHtml(b.text) + chip(b) + '</div>';
+    if (b.t === 'call'){ const k = CALL_KINDS[b.kind]; return '<div class="call ' + k.cls + '"><div class="call-lab">' + icon(k.ic) + esc(b.title || k.lab) + chip(b) + '</div>' + b.lines.map(lineHtml).join('') + '</div>'; }
+    if (b.t === 'table'){ const n = Math.max(b.head.length, ...b.rows.map(r => r.length)); const cell = (c, tag) => '<' + tag + '>' + runsHtml(c || '') + '</' + tag + '>';
+      return '<div class="ntab-w"><table class="ntab"><thead><tr>' + Array.from({length:n}, (_, j) => cell(b.head[j], 'th')).join('') + '</tr></thead><tbody>' + b.rows.map(r => '<tr>' + Array.from({length:n}, (_, j) => cell(r[j], 'td')).join('') + '</tr>').join('') + '</tbody></table></div>'; }
+    if (b.t === 'q') return (i === 0 || bl[i - 1].t !== 'q' ? '<div class="q-head">' + icon('cap') + 'Sprawdź się</div>' : '') + '<details class="qk"><summary>' + runsHtml(b.q) + '</summary><div>' + runsHtml(b.a) + '</div></details>';
+    return '<p>' + runsHtml(b.text) + chip(b) + '</p>';
+  }).join('');
 }
-function tidyNotes(md){
-  const lines = String(md || '').split(/\r?\n/), pre = [], secs = [], byKey = new Map(); let cur = null;
+function tidyNotes(md, keepMarks){
+  const lines = String(md || '').split(/\r?\n/), pre = {body:[]}, secs = [], byKey = new Map(); let cur = null, mark = '';
   const keyOf = t => t.toLowerCase().replace(/\*+/g, '').replace(/\((c\.\s*d\.|cd|ciąg dalszy)\)/g, '').replace(/[–—-]\s*ciąg dalszy/g, '').replace(/[\s.:;,–—-]+$/g, '').replace(/\s+/g, ' ').trim();
   for (const line of lines){
+    if (MARK_RE.test(line.trim())){ mark = line.trim(); continue; }
     const m = line.match(/^\s{0,3}(#{1,4})\s+(.*)$/);
     if (m){
       const title = m[2].replace(/\s*#+\s*$/, '').replace(/\s*\((c\.\s*d\.|cd|ciąg dalszy)\)\s*$/i, '').trim(), key = keyOf(title), lvl = m[1].length;
       if (byKey.has(key)){ cur = byKey.get(key); cur.lvl = Math.min(cur.lvl, lvl); }
       else { cur = {title, lvl, body:[]}; byKey.set(key, cur); secs.push(cur); }
-    } else (cur ? cur.body : pre).push(line);
+      continue;
+    }
+    const sec = cur || pre;
+    // the range travels with the content when sections are merged
+    if (keepMarks && mark && line.trim() && sec.mark !== mark){ sec.body.push('', mark); sec.mark = mark; }
+    sec.body.push(line);
   }
   const clean = arr => arr.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return [clean(pre), ...secs.map(x => '#'.repeat(Math.max(2, x.lvl)) + ' ' + x.title + '\n' + clean(x.body))].filter(Boolean).join('\n\n');
+  return [clean(pre.body), ...secs.map(x => '#'.repeat(Math.max(2, x.lvl)) + ' ' + x.title + '\n' + clean(x.body))].filter(Boolean).join('\n\n');
 }
+const stripMarks = md => String(md || '').split('\n').filter(l => !MARK_RE.test(l.trim())).join('\n');
+function mdPlain(md){
+  return mdBlocks(md).map(b => b.t === 'h' ? '\n' + b.text.toUpperCase() : b.t === 'hr' ? '' : b.t === 'li' ? '  '.repeat(b.lvl) + '• ' + b.text : b.t === 'ol' ? b.n + '. ' + b.text
+    : b.t === 'call' ? (b.title || CALL_KINDS[b.kind].lab).toUpperCase() + ':\n' + b.lines.map(l => (l.t === 'ol' ? l.n + '. ' : '  ') + l.text).join('\n')
+    : b.t === 'table' ? [b.head, ...b.rows].map(r => r.join(' | ')).join('\n')
+    : b.t === 'q' ? 'Pytanie: ' + b.q + '\nOdpowiedź: ' + b.a : (b.text || '')).join('\n').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*\n]+)\*/g, '$1').trim();
+}
+
+/* ---------- notes ↔ transcript ---------- */
+const STOP = new Set('jest oraz przez tylko jako tego albo ktory ktora ktore ktorzy moze musi bedzie jesli wiec takze czyli nawet tych tym sobie bardzo jednak wtedy kiedy gdzie ktos czego ktorym ktorej taki takie tutaj teraz panstwo prosze dobrze mamy jakis jakie sprawy sprawa wazne'.split(' '));
+function wordKeys(text){
+  const out = new Set();
+  for (const w of fold(String(text).replace(/\*\*|[*_`]/g, '')).split(/[^a-z0-9]+/)){
+    if (!w || STOP.has(w)) continue;
+    if (/^\d+$/.test(w)){ if (w.length <= 4) out.add('#' + w); continue; }
+    if (w.length < 4) continue;
+    out.add(w.length > 6 ? w.slice(0, 6) : w);
+  }
+  return out;
+}
+function makeMatcher(L){
+  const tr = L.transcript || [], keys = tr.map(x => wordKeys(showTr(x.text))), df = new Map();
+  keys.forEach(s => s.forEach(k => df.set(k, (df.get(k) || 0) + 1)));
+  const idf = k => Math.log(1 + tr.length / (df.get(k) || 1));
+  return (text, rng) => {
+    if (!tr.length) return null;
+    const q = wordKeys(text); if (!q.size && !rng) return null;
+    let a = 0, b = tr.length - 1;
+    if (rng){ a = Math.max(0, rng.a - 1); b = Math.min(tr.length - 1, rng.b + 1); }
+    let best = -1, score = 0;
+    for (let i = a; i <= b; i++){ let s = 0; q.forEach(k => { if (keys[i].has(k)) s += idf(k); }); if (s > score + 1e-9){ score = s; best = i; } }
+    if (best < 0 || (!rng && score < 2)) return rng ? {i:Math.min(tr.length - 1, rng.a), q} : null;
+    return {i:best, q};
+  };
+}
+// chip that jumps from a piece of the notes to the place in the transcript it came from
+function jumpChips(L){
+  const match = makeMatcher(L);
+  return b => {
+    if (b.t === 'h' || b.t === 'hr' || b.t === 'table' || b.t === 'q') return '';
+    const r = match(blockText(b), b.rng); if (!r) return '';
+    const x = L.transcript[r.i];
+    return '<button class="jump" data-act="jump" data-id="' + esc(L.id) + '" data-i="' + r.i + '" data-k="' + esc([...r.q].join(' ')) + '" aria-label="Pokaż w transkrypcji, ' + fmtDur(x.t || 0) + '">' + (lectureHasAudio(L) && x.a ? playIcon : icon('next')) + fmtDur(x.t || 0) + '</button>';
+  };
+}
+function highlightRow(L, i, keys){
+  const row = document.querySelector('.tseg[data-i="' + i + '"]'); if (!row) return;
+  document.querySelectorAll('.tseg.hit').forEach(r => { r.classList.remove('hit'); const t = r.querySelector('.tx'); if (t && t.dataset.raw) t.textContent = t.dataset.raw; });
+  const tx = row.querySelector('.tx'); tx.dataset.raw = tx.dataset.raw || tx.textContent;
+  const ks = new Set(String(keys || '').split(' ').filter(Boolean));
+  tx.innerHTML = tx.dataset.raw.split(/(\s+)/).map(w => { const k = [...wordKeys(w)][0]; return k && ks.has(k) ? '<mark>' + esc(w) + '</mark>' : esc(w); }).join('');
+  row.classList.add('hit');
+}
+function jumpTo(lid, i, keys){
+  const L = LECT.find(l => l.id === lid); if (!L) return;
+  const box = $('#trbox'); if (box) box.open = true;
+  highlightRow(L, i, keys);
+  const row = document.querySelector('.tseg[data-i="' + i + '"]');
+  if (row) row.scrollIntoView({behavior:'smooth', block:'center'});
+  if (lectureHasAudio(L) && L.transcript[i] && L.transcript[i].a) playEntry(lid, i, false);
+}
+
 function lectureMd(L){
   const title = L.course + (L.topic ? ' — ' + L.topic : '');
   const meta = fmtDate(L.startedAt) + ', ' + fmtTime(L.startedAt) + (L.durationSec ? ' · ' + fmtDur(L.durationSec) : '');
   return '# ' + title + '\n\n*' + meta + '*\n\n' + (L.summary ? L.summary + '\n\n---\n\n' : '') + (L.notes ? tidyNotes(L.notes) : '(brak notatek)');
 }
-function mdPlain(md){ return mdBlocks(md).map(b => b.t === 'h' ? '\n' + b.text.toUpperCase() : b.t === 'hr' ? '' : b.t === 'li' ? '  '.repeat(b.lvl) + '• ' + b.text : b.t === 'ol' ? b.n + '. ' + b.text : b.text).join('\n').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*\n]+)\*/g, '$1').trim(); }
 
 /* ================= .docx (minimal, no dependencies) ================= */
 const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -1013,7 +1180,19 @@ function buildDocx(md, images){
       return '<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + n + '" name="Zdjecie ' + n + '"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + n + '" name="img' + n + '.jpeg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg' + n + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>' + (b.alt ? '<w:p><w:pPr><w:spacing w:after="200"/></w:pPr>' + run({text:b.alt, i:true}) + '</w:p>' : '');
     }
     if (b.t === 'hr') return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="BBBBBB"/></w:pBdr></w:pPr></w:p>';
-    if (b.t === 'li') return '<w:p><w:pPr><w:numPr><w:ilvl w:val="' + b.lvl + '"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="40"/></w:pPr>' + runs(b.text) + '</w:p>';
+    if (b.t === 'li') return '<w:p><w:pPr><w:numPr><w:ilvl w:val="' + b.lvl + '"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="80"/></w:pPr>' + runs(b.text) + '</w:p>';
+    if (b.t === 'call'){
+      const k = CALL_KINDS[b.kind], pp = after => '<w:pPr><w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="' + k.col + '"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="' + k.fill + '"/><w:ind w:left="200" w:right="120"/><w:spacing w:before="0" w:after="' + after + '"/></w:pPr>';
+      const lab = '<w:p>' + pp(20) + '<w:r><w:rPr><w:b/><w:color w:val="666666"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">' + x(b.title || k.lab) + '</w:t></w:r></w:p>';
+      return lab + b.lines.map((l, i) => '<w:p>' + pp(i === b.lines.length - 1 ? 160 : 20) + (l.t === 'ol' ? run({text:l.n + '. '}) : l.t === 'li' ? run({text:'• '}) : '') + runs(l.text) + '</w:p>').join('');
+    }
+    if (b.t === 'table'){
+      const n = Math.max(b.head.length, ...b.rows.map(r => r.length)), bd = 'w:val="single" w:sz="6" w:space="0" w:color="7A7A7A"';
+      const cell = (t, h) => '<w:tc><w:tcPr><w:tcW w:w="' + Math.floor(5000 / n) + '" w:type="pct"/>' + (h ? '<w:shd w:val="clear" w:color="auto" w:fill="EDEBE5"/>' : '') + '</w:tcPr><w:p><w:pPr><w:spacing w:before="40" w:after="40"/></w:pPr>' + (h ? run({text:(t || '').replace(/\*\*/g, ''), b:true}) : runs(t || '')) + '</w:p></w:tc>';
+      return '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top ' + bd + '/><w:left ' + bd + '/><w:bottom ' + bd + '/><w:right ' + bd + '/><w:insideH ' + bd + '/><w:insideV ' + bd + '/></w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+        '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + Array.from({length:n}, (_, j) => cell(b.head[j], true)).join('') + '</w:tr>' + b.rows.map(r => '<w:tr>' + Array.from({length:n}, (_, j) => cell(r[j], false)).join('') + '</w:tr>').join('') + '</w:tbl><w:p><w:pPr><w:spacing w:after="60"/></w:pPr></w:p>';
+    }
+    if (b.t === 'q') return '<w:p><w:pPr><w:spacing w:after="0"/><w:ind w:left="200"/></w:pPr>' + run({text:'Pytanie: ', b:true}) + runs(b.q) + '</w:p><w:p><w:pPr><w:spacing w:after="100"/><w:ind w:left="200"/></w:pPr><w:r><w:rPr><w:color w:val="555555"/></w:rPr><w:t xml:space="preserve">Odpowiedź: </w:t></w:r>' + inlineRuns(b.a).map(r => run({...r, i:true})).join('') + '</w:p>';
     if (b.t === 'ol') return '<w:p><w:pPr><w:ind w:left="' + (360 + b.lvl * 360) + '" w:hanging="360"/><w:spacing w:after="40"/></w:pPr>' + run({text:b.n + '. '}) + runs(b.text) + '</w:p>';
     return '<w:p>' + runs(b.text) + '</w:p>';
   }).join('');
@@ -1064,6 +1243,9 @@ const ICONS = {
   search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   cap:'<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
   x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  list:'<line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
+  bulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  alert:'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
   plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
   camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   calendar:'<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
@@ -1151,7 +1333,7 @@ function archiveHtml(){
   const rows = LECT.filter(l => !FILTER.course || l.course === FILTER.course).map(l => {
     if (!q) return {l};
     const plain = t => String(t || '').replace(/^\s{0,3}#{1,4}\s*/gm, '').replace(/\*\*|__/g, '').replace(/^\s*[-*•–]\s+/gm, '').replace(/\s+/g, ' ').trim();
-    const fields = [l.topic, l.course, plain(l.summary), plain(l.notes), showTr(transcriptText(l))];
+    const fields = [l.topic, l.course, plain(l.summary), plain(stripMarks(l.notes)), showTr(transcriptText(l))];
     const hit = fields.find(x => fold(x).includes(q)); return hit === undefined ? null : {l, snip:snippet(String(hit), q)};
   }).filter(Boolean);
   const c = $('#acount'); if (c) c.textContent = rows.length === LECT.length ? LECT.length : rows.length + ' z ' + LECT.length;
@@ -1247,7 +1429,7 @@ function vLecture(L){
       '<div class="doc-actions"><button class="btn pri sm" data-act="share" data-id="' + esc(L.id) + '">' + icon('share') + 'Udostępnij</button><button class="btn sec sm" data-act="docx" data-id="' + esc(L.id) + '">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="copy" data-id="' + esc(L.id) + '">' + icon('copy') + 'Kopiuj</button></div>' +
       (L.summary ? '<div class="summary md">' + mdHtml(L.summary) + '</div>' : '') +
       ((L.events || []).length ? '<div class="events"><div class="mini-h">Terminy z wykładu</div>' + L.events.slice().sort(evSort).map(e => eventRow({...e, l:L, course:L.course}, true)).join('') + '</div>' : '') +
-      '<div class="md">' + (L.notes ? mdHtml(tidyNotes(L.notes)) : '<p class="placeholder">Brak notatek.</p>') + '</div>' +
+      '<div class="md">' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">Brak notatek.</p>') + '</div>' +
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
     '</article>' +
@@ -1371,7 +1553,7 @@ function extractTerms(lectures){
   const out = new Map();
   for (const L of lectures){
     for (const line of tidyNotes(L.notes || '').split('\n')){
-      const m = line.match(/^\s*[-*•]\s+\*\*([^*]{2,80})\*\*\s*(?:[–—-]|:)\s*(.{4,})$/);
+      const m = line.match(/^\s*(?:[-*•]|>\s*\[!DEF\])\s+\*\*([^*]{2,80})\*\*\s*(?:[–—-]|:)\s*(.{4,})$/i);
       if (!m || /^ważne:?$/i.test(m[1].trim())) continue;
       const term = m[1].trim().replace(/[:–-]+$/, '').trim(), k = fold(term);
       if (!out.has(k)) out.set(k, {term, defs:[]});
@@ -1432,6 +1614,7 @@ function vCourse(c){
     '<div class="eyebrow">Przedmiot</div><h1 class="page-title course-title">' + esc(c) + '</h1>' +
     '<div class="doc-meta course-meta">' + ls.length + ' ' + plural(ls.length, 'wykład', 'wykłady', 'wykładów') + (total ? ' · razem ' + fmtDur(total) : '') + '</div>' +
     '<div class="doc-actions course-actions"><button class="btn pri sm" data-act="script" data-c="' + esc(c) + '"' + none + '>' + icon('download') + 'Skrypt (Word)</button><button class="btn sec sm" data-act="quiz" data-kind="course" data-c="' + esc(c) + '"' + none + '>' + icon('cap') + (cc.quiz ? 'Powtórka (' + cc.quiz.items.length + ')' : 'Powtórka') + '</button></div>' +
+    '<section class="panel tight cstyle"><label class="lbl first" for="c-style">Styl notatek dla tego przedmiotu</label><select id="c-style" data-c="' + esc(c) + '"><option value="">Jak w ustawieniach (' + ((CFG.noteStyle || 'nauka') === 'nauka' ? 'tryb nauki' : 'zwykłe punkty') + ')</option><option value="nauka"' + (cc.style === 'nauka' ? ' selected' : '') + '>Tryb nauki</option><option value="zwykle"' + (cc.style === 'zwykle' ? ' selected' : '') + '>Zwykłe punkty</option></select></section>' +
     (withNotes.length ? askPanel('course', c, 'Zapytaj o cały przedmiot', 'np. Czym różni się zamiar bezpośredni od ewentualnego?', ASK['c:' + c]) : '') +
     (evs.length ? '<div class="sec-head"><h2>Terminy</h2></div><div class="list">' + evs.map(e => eventRow(e, true)).join('') + '</div>' : '') +
     '<details class="panel course-box"><summary>' + icon('next') + 'Słownik pojęć <span class="count">' + terms.length + '</span></summary>' +
@@ -1811,6 +1994,8 @@ function vSettings(){
     '<section class="panel"><h2 class="panel-title">Notatki i transkrypcja</h2>' +
     '<label class="lbl" for="sttModel">Model transkrypcji</label><input id="sttModel" list="sttList" value="' + esc(CFG.sttModel) + '" autocapitalize="off" spellcheck="false"><datalist id="sttList"></datalist>' +
     '<label class="lbl" for="llmModel">Model notatek</label><input id="llmModel" list="llmList" value="' + esc(CFG.llmModel) + '" autocapitalize="off" spellcheck="false"><datalist id="llmList"></datalist>' +
+    '<label class="lbl" for="nstyle">Styl notatek</label><select id="nstyle"><option value="nauka"' + ((CFG.noteStyle || 'nauka') === 'nauka' ? ' selected' : '') + '>Tryb nauki: definicje, przesłanki, tabele, pytania</option><option value="zwykle"' + (CFG.noteStyle === 'zwykle' ? ' selected' : '') + '>Zwykłe punkty</option></select>' +
+    '<p class="help" style="margin:6px 0 0">Dla jednego przedmiotu można to zmienić na ekranie przedmiotu. Starsze wykłady zmienią styl po „Napisz od nowa”.</p>' +
     '<label class="lbl" for="every">Nowe notatki co</label><select id="every">' + [2, 3, 4, 5].map(n => '<option value="' + n + '"' + (CFG.notesEveryMin === n ? ' selected' : '') + '>' + n + ' min</option>').join('') + '</select>' +
     '<label class="lbl" for="amode">Format dźwięku</label><select id="amode"><option value="auto"' + (CFG.audioMode === 'auto' ? ' selected' : '') + '>Automatyczny</option><option value="mr"' + (CFG.audioMode === 'mr' ? ' selected' : '') + '>Skompresowany, mniej danych</option><option value="wav"' + (CFG.audioMode === 'wav' ? ' selected' : '') + '>WAV, awaryjny (ok. 2 MB na minutę)</option></select>' +
     '<details style="margin-top:12px"><summary>' + icon('next') + 'Inny dostawca do notatek</summary><label class="check"><input type="checkbox" id="llmSame"' + (CFG.llmSame ? ' checked' : '') + '>Ten sam klucz i adres co transkrypcja</label><label class="lbl" for="llmBase">Adres API zgodny z OpenAI</label><input id="llmBase" value="' + esc(CFG.llmBase) + '" placeholder="https://openrouter.ai/api/v1" autocapitalize="off" spellcheck="false"><label class="lbl" for="llmKey">Klucz</label><input id="llmKey" type="password" value="' + esc(CFG.llmKey) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></details>' +
@@ -1838,6 +2023,7 @@ function readSettingsForm(){
   const v = id => { const e = $('#' + id); return e ? e.value.trim() : null; };
   if (v('sttKey') !== null) CFG.sttKey = v('sttKey'); if (v('sttBase')) CFG.sttBase = v('sttBase').replace(/\/+$/, '');
   if (v('sttModel')) CFG.sttModel = v('sttModel'); if (v('llmModel')) CFG.llmModel = v('llmModel');
+  if ($('#nstyle')) CFG.noteStyle = $('#nstyle').value;
   if ($('#every')) CFG.notesEveryMin = parseInt($('#every').value, 10) || 3; if ($('#amode')) CFG.audioMode = $('#amode').value;
   if ($('#llmSame')) CFG.llmSame = $('#llmSame').checked; if (v('llmBase') !== null) CFG.llmBase = v('llmBase').replace(/\/+$/, ''); if (v('llmKey') !== null) CFG.llmKey = v('llmKey');
   if (CFG.audioMode !== 'auto') CFG.autoWav = false;
@@ -1866,9 +2052,9 @@ async function finishLecture(L, redo){
       if (rest.length > 6000){ const cut = Math.max(take.lastIndexOf('. '), take.lastIndexOf('? '), take.lastIndexOf('! ')); if (cut > 3000) take = take.slice(0, cut + 1); }
       const user = notesUser(L, take);
       const pct = Math.round(before / Math.max(1, full.length) * 100);
-      const sp = splitEvents(await chat(SYS_NOTES, user, sec => { msg.textContent = 'Piszę notatki… ' + pct + '%. Czekam ' + sec + ' s na limit Groq'; }));
+      const sp = splitEvents(await chat(notesSys(L), user, sec => { msg.textContent = 'Piszę notatki… ' + pct + '%. Czekam ' + sec + ' s na limit Groq'; }));
       const add = sp.notes; addAutoEvents(L, sp.events);
-      L.notedChars = before + take.length; if (add && !/^BRAK\.?$/i.test(add.trim())) L.notes = (L.notes ? L.notes + '\n\n' : '') + add.trim();
+      L.notedChars = before + take.length; if (add && !/^BRAK\.?$/i.test(add.trim())) L.notes = (L.notes ? L.notes + '\n\n' : '') + trMark(L, before, take.length) + '\n' + add.trim();
       await DB.put(L);
     }
     msg.textContent = 'Robię podsumowanie…'; L.summaryErr = ''; await summarize(L);
@@ -1926,6 +2112,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'evsave') saveEvent(b.dataset.ev);
   else if (act === 'evdel') deleteEvent(b.dataset.ev);
   else if (act === 'evimport') go('evimport');
+  else if (act === 'jump') jumpTo(b.dataset.id, parseInt(b.dataset.i, 10), b.dataset.k);
   else if (act === 'impimg'){ IMP.text = ($('#imptext') || {}).value || ''; const f = $('#impimgf'); f.value = ''; f.click(); }
   else if (act === 'impdrop'){ IMP.text = ($('#imptext') || {}).value || ''; IMP.images.splice(parseInt(b.dataset.i, 10), 1); render(); }
   else if (act === 'impread') readImport();
@@ -1945,6 +2132,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'import') $('#impf').click();
 });
 document.addEventListener('change', async ev => {
+  if (ev.target.id === 'c-style'){ const c = ev.target.dataset.c; CFG.courses[c] = CFG.courses[c] || {}; if (ev.target.value) CFG.courses[c].style = ev.target.value; else delete CFG.courses[c].style; saveCfg(); toast('Styl zapisany. Nowe notatki z tego przedmiotu będą w tym stylu'); }
   if (ev.target.id === 'impimgf' && ev.target.files.length) addImportImages(ev.target.files);
   if (ev.target.classList && ev.target.classList.contains('imp-on') && IMP.items){ syncImportForm(); const n = IMP.items.filter(x => x.on).length; const bb = document.querySelector('[data-act=impadd]'); if (bb){ bb.textContent = 'Dodaj zaznaczone (' + n + ')'; bb.disabled = !n; } ev.target.closest('.imp-row').classList.toggle('off', !ev.target.checked); }
   if (ev.target.id === 'camf'){ const f = ev.target.files && ev.target.files[0]; if (f) takePhoto(f); setTimeout(() => { PICKING = false; }, 4000); }
@@ -1960,7 +2148,7 @@ document.addEventListener('input', ev => { if (ev.target.id === 'q'){ FILTER.q =
 $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('on'));
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-11-27.15';
+const APP_VERSION = '2026-11-30.16';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
