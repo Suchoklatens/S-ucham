@@ -395,6 +395,13 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area
 .md,.tx,.ask-out{overflow-wrap:anywhere}
 .md .call.ust{border-left-color:#1D9E75}
 .call.ust .call-lab{color:#13704f}
+
+#backnotes{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:41;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 16px 0 12px;border-radius:20px;border:1px solid var(--hit);background:var(--card);color:var(--hit);font:500 14px/1 var(--sans);box-shadow:0 4px 16px rgba(0,0,0,.14);cursor:pointer}
+#backnotes[hidden]{display:none}
+#backnotes svg{width:16px;height:16px;transform:rotate(90deg)}
+body.has-player #backnotes{bottom:calc(84px + env(safe-area-inset-bottom))}
+.srcflash{animation:srcflash 1.6s ease-out;border-radius:6px}
+@keyframes srcflash{0%{background:var(--hit-mark)}100%{background:transparent}}
 </style>
 </head>
 <body>
@@ -402,6 +409,7 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area
 <div id="blackout"><div>Nagrywanie trwa · <span id="bo-t">00:00</span><br>Dotknij, aby wrócić</div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="player" hidden></div>
+<button id="backnotes" data-act="backnotes" hidden></button>
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <script>
@@ -1192,6 +1200,28 @@ function highlightRow(L, i, keys){
   tx.innerHTML = (tx.dataset.spk || '') + tx.dataset.raw.split(/(\s+)/).map(w => { const k = [...wordKeys(w)][0]; return k && ks.has(k) ? '<mark>' + esc(w) + '</mark>' : esc(w); }).join('');
   row.classList.add('hit');
 }
+// "back to the notes": remembers where in the notes the jump started
+let BACK = null;
+function showBack(chip){
+  const src = chip.closest('.li, .ol, .call, p') || chip;
+  BACK = {el:src, y:window.scrollY, armed:false};
+  const b = $('#backnotes'); b.innerHTML = icon('back') + 'Wróć do notatek'; b.hidden = false;
+  setTimeout(() => { if (BACK) BACK.armed = true; }, 1200);
+}
+function hideBack(){ BACK = null; const b = $('#backnotes'); if (b) b.hidden = true; }
+function goBack(){
+  const t = BACK; hideBack(); if (!t) return;
+  if (t.el && document.body.contains(t.el)){
+    const y = t.el.getBoundingClientRect().top + window.scrollY - Math.max(80, window.innerHeight * 0.3);
+    window.scrollTo({top:Math.max(0, y), behavior:'smooth'});
+    t.el.classList.remove('srcflash'); void t.el.offsetWidth; t.el.classList.add('srcflash');
+  } else window.scrollTo({top:t.y, behavior:'smooth'});
+}
+// once the person scrolls back to that place by hand, the button is not needed
+window.addEventListener('scroll', () => {
+  if (!BACK || !BACK.armed || !BACK.el || !document.body.contains(BACK.el)) return;
+  const r = BACK.el.getBoundingClientRect(); if (r.bottom > 0 && r.top < window.innerHeight * 0.8) hideBack();
+}, {passive:true});
 function jumpTo(lid, i, keys){
   const L = LECT.find(l => l.id === lid); if (!L) return;
   const box = $('#trbox'); if (box) box.open = true;
@@ -1332,6 +1362,7 @@ const showTr = t => String(t || '').split(IMP_OPEN).join('[ważne]').split(IMP_C
 let VIEW = {name:'home', arg:null};
 const FILTER = {q:'', course:''};
 function go(name, arg){
+  hideBack();
   if (RELOAD_PENDING && !R && !WORKING && name === 'home'){ location.reload(); return; }
   VIEW = {name, arg}; render(); window.scrollTo(0, 0);
 }
@@ -2340,7 +2371,8 @@ document.addEventListener('click', async ev => {
   else if (act === 'evsave') saveEvent(b.dataset.ev);
   else if (act === 'evdel') deleteEvent(b.dataset.ev);
   else if (act === 'evimport') go('evimport');
-  else if (act === 'jump') jumpTo(b.dataset.id, parseInt(b.dataset.i, 10), b.dataset.k);
+  else if (act === 'jump'){ showBack(b); jumpTo(b.dataset.id, parseInt(b.dataset.i, 10), b.dataset.k); }
+  else if (act === 'backnotes') goBack();
   else if (act === 'impimg'){ IMP.text = ($('#imptext') || {}).value || ''; const f = $('#impimgf'); f.value = ''; f.click(); }
   else if (act === 'impdrop'){ IMP.text = ($('#imptext') || {}).value || ''; IMP.images.splice(parseInt(b.dataset.i, 10), 1); render(); }
   else if (act === 'impread') readImport();
@@ -2376,7 +2408,7 @@ document.addEventListener('input', ev => { if (ev.target.id === 'q'){ FILTER.q =
 $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('on'));
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-01.20';
+const APP_VERSION = '2026-12-01.21';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
