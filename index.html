@@ -379,6 +379,22 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area
 @keyframes hitflash{0%{background:var(--hit-mark)}100%{background:var(--hit-bg)}}
 .jump:active{color:var(--hit);border-color:var(--hit)}
 .cstyle{margin:0 0 12px}
+
+.mode-seg{margin:0 0 14px}
+.mode-seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.mode-seg svg{width:16px;height:16px}
+.eyebrow svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+.spk{display:inline-block;font:500 12px/18px var(--sans);padding:0 7px;border-radius:6px;margin-right:6px;vertical-align:1px;background:var(--raised);color:var(--ink)}
+.spk.s0{background:rgba(47,111,209,.14);color:#245aa8}.spk.s1{background:rgba(29,158,117,.15);color:#13704f}.spk.s2{background:rgba(216,90,48,.15);color:#9b3c1b}
+.spk.s3{background:rgba(127,119,221,.16);color:#4e45a8}.spk.s4{background:rgba(212,83,126,.15);color:#93324f}.spk.s5{background:rgba(186,117,23,.16);color:#7c4d0b}
+@media (prefers-color-scheme: dark){.spk.s0{color:#9cc0f5}.spk.s1{color:#7fd6b4}.spk.s2{color:#f2a383}.spk.s3{color:#bdb8f3}.spk.s4{color:#f0a2bd}.spk.s5{color:#efc27a}}
+.speakers summary svg{width:16px;height:16px}
+.sp-row{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.sp-row input{flex:1;min-width:0}
+.sp-row .spk{margin:0;min-width:26px;text-align:center}
+.md,.tx,.ask-out{overflow-wrap:anywhere}
+.md .call.ust{border-left-color:#1D9E75}
+.call.ust .call-lab{color:#13704f}
 </style>
 </head>
 <body>
@@ -440,6 +456,8 @@ const DB = {
     return new Promise(res => { try { const tx = this.db.transaction(store, 'readwrite'); tx.objectStore(store).put(r); tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res(); } catch { res(); } }); },
   byLid(store, lid){ if (!this.db) return Promise.resolve([]);
     return new Promise(res => { try { const rq = this.db.transaction(store).objectStore(store).index('lid').getAll(lid); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); } }); },
+  delKeys(store, keys){ if (!this.db || !keys.length) return Promise.resolve();
+    return new Promise(res => { try { const tx = this.db.transaction(store, 'readwrite'); const os = tx.objectStore(store); keys.forEach(k => os.delete(k)); tx.oncomplete = () => res(); tx.onerror = () => res(); } catch { res(); } }); },
   keysByLid(store, lid){ if (!this.db) return Promise.resolve([]);
     return new Promise(res => { try { const rq = this.db.transaction(store).objectStore(store).index('lid').getAllKeys(lid); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); } }); },
   async delByLid(store, lid){ const keys = await this.keysByLid(store, lid); if (!this.db || !keys.length) return 0;
@@ -454,7 +472,7 @@ const DB = {
 };
 let LECT = [];
 const sortLect = () => LECT.sort((a, b) => b.startedAt - a.startedAt);
-const transcriptText = L => (L.transcript || []).map(s => s.text).join(' ');
+const transcriptText = L => (L.transcript || []).map(s => entryText(L, s)).join(' ');
 
 /* ================= API ================= */
 function waitFromMsg(msg){
@@ -591,7 +609,7 @@ async function blobToWav(blob, ctx){
 
 /* ================= recorder ================= */
 class Rec {
-  constructor(onSegment, onLevel){ this.onSegment = onSegment; this.onLevel = onLevel; this.n = 0; this.pcm = []; this.ds = {acc:0, cnt:0, pos:0}; this.hist = []; }
+  constructor(onSegment, onLevel, opts){ this.opts = opts || {}; this.fullPart = 0; this.onSegment = onSegment; this.onLevel = onLevel; this.n = 0; this.pcm = []; this.ds = {acc:0, cnt:0, pos:0}; this.hist = []; }
   pickMime(){
     const c = isIOS ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'] : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
     if (typeof MediaRecorder === 'undefined') return '';
@@ -608,7 +626,21 @@ class Rec {
     const d = dbg(); this.minSeg = (d.minSeg || 22) * 1000; this.maxSeg = (d.maxSeg || 38) * 1000;
     this.segT0 = Date.now(); this.segPeak = 0; this.quietMs = 0;
     if (this.mode === 'mr') this.newMR(); else this.startPcm();
+    if (this.opts.full) this.startFull();
     this.timer = setInterval(() => this.tick(), 100);
+  }
+  // conversations: one continuous file (in 10 s pieces saved as they come) so voices can be told apart later
+  startFull(){
+    const mime = this.mime || this.pickMime(); if (!mime){ this.opts.full({part:this.fullPart, failed:true}); return; }
+    try {
+      const fr = new MediaRecorder(this.stream, {mimeType:mime, audioBitsPerSecond:32000}), part = this.fullPart; let n = 0;
+      this.opts.full({part, start:true, t0:Date.now(), mime});
+      fr.ondataavailable = e => { if (e.data && e.data.size) this.opts.full({part, n:n++, blob:e.data, mime}); };
+      fr.start(10000); this.fr = fr;
+    } catch { this.fr = null; this.opts.full({part:this.fullPart, failed:true}); }
+  }
+  stopFull(){
+    return new Promise(res => { const fr = this.fr; this.fr = null; if (!fr || fr.state === 'inactive') return res(); fr.onstop = () => setTimeout(res, 50); try { fr.stop(); } catch { res(); } setTimeout(res, 2500); });
   }
   newMR(){
     const mr = new MediaRecorder(this.stream, {mimeType:this.mime, audioBitsPerSecond:32000}); const chunks = [];
@@ -660,11 +692,12 @@ class Rec {
   switchToWav(){ if (this.mode === 'wav' || this.stopped) return; this.toWav = true; this.rotate(false); }
   async pause(){
     if (this.paused || this.stopped) return;
-    this.paused = true; await this.rotate(true);
+    this.paused = true; if (this.fr && this.fr.state === 'recording'){ try { this.fr.pause(); } catch {} } await this.rotate(true);
   }
   resume(){
     if (!this.paused || this.stopped) return;
     this.paused = false; this.segT0 = Date.now(); this.segPeak = 0; this.quietMs = 0; this.pcm = [];
+    if (this.fr && this.fr.state === 'paused'){ try { this.fr.resume(); } catch {} }
     if (this.mode === 'mr'){ try { this.newMR(); } catch { this.mode = 'wav'; this.startPcm(); } }
   }
   // the fragment being recorded right now (up to the tap) is marked as important
@@ -677,6 +710,7 @@ class Rec {
     clearInterval(this.timer);
     const wasMr = this.mode === 'mr';
     if (!this.paused){ try { await Promise.race([this.rotate(true), sleep(1500)]); } catch {} }
+    if (this.opts.full){ await this.stopFull(); this.fullPart++; }
     try { this.stream.getTracks().forEach(t => t.stop()); } catch {}
     try { if (this.sp) this.sp.disconnect(); this.ctx.close(); } catch {}
     this.sp = null; this.pcm = []; this.paused = false; this.stopped = false; this.mr = null;
@@ -693,6 +727,7 @@ class Rec {
   }
   async stop(){
     clearInterval(this.timer); await this.rotate(true); this.stopped = true;
+    if (this.opts.full) await this.stopFull();
     try { this.stream.getTracks().forEach(t => t.stop()); } catch {}
     try { if (this.sp) this.sp.disconnect(); this.ctx.close(); } catch {}
   }
@@ -736,8 +771,8 @@ Styl notatek: tryb nauki. Oprócz zwykłych punktów używaj poniższych bloków
 - Pytania kontrolne mają sprawdzać rozumienie treści merytorycznej: pojęcia, przesłanki, funkcje, różnice, uzasadnienia („czym różni się…”, „dlaczego…”, „jakie są przesłanki…”). Nie zadawaj pytań o sprawy organizacyjne, źródła materiałów, strony internetowe, tytuły filmów ani szczegóły anegdot. Gdy w fragmencie nie ma treści merytorycznej, nie dodawaj pytań.
 - Nie zamieniaj wszystkiego w bloki: blok tylko tam, gdzie pasuje, a resztę zapisuj zwykłymi punktami "- ".`;
 const noteStyle = L => ((CFG.courses[L.course] || {}).style) || CFG.noteStyle || 'nauka';
-const notesSys = L => SYS_NOTES + (noteStyle(L) === 'nauka' ? STYLE_NAUKA : '');
-function trIndexAt(L, off){ const t = L.transcript || []; let c = 0; for (let i = 0; i < t.length; i++){ c += t[i].text.length + (i ? 1 : 0); if (c > off) return i; } return Math.max(0, t.length - 1); }
+const notesSys = L => isTalk(L) ? SYS_TALK : SYS_NOTES + (noteStyle(L) === 'nauka' ? STYLE_NAUKA : '');
+function trIndexAt(L, off){ const t = L.transcript || []; let c = 0; for (let i = 0; i < t.length; i++){ c += entryText(L, t[i]).length + (i ? 1 : 0); if (c > off) return i; } return Math.max(0, t.length - 1); }
 const trMark = (L, from, len) => '⟦t:' + trIndexAt(L, from) + '-' + trIndexAt(L, from + Math.max(0, len - 1)) + '⟧';
 const SYS_SUM = `Dostajesz notatki z jednego wykładu. Korzystaj wyłącznie z nich: nie dodawaj definicji, pojęć ani faktów, których w notatkach nie ma. Odpowiedz po polsku dokładnie w tym układzie, bez pogrubień w pierwszej linii:
 TEMAT: <temat wykładu w maksymalnie 8 słowach>
@@ -856,7 +891,7 @@ async function summarize(L){
   if (!L.notes || L.notes.length < 200) return;
   try {
     // one request must fit the free plan's per-minute token limit: condense long notes evenly, all sections kept
-    const ask = n => chat(SYS_SUM, 'Przedmiot: ' + L.course + '\nData wykładu: ' + new Date(L.startedAt).toISOString().slice(0, 10) + ' (' + fmtDate(L.startedAt) + ')' + '\n\nNotatki' + (tidyNotes(L.notes).length > n ? ' (skrócone, każda sekcja zachowana)' : '') + ':\n"""\n' + condenseNotes(tidyNotes(L.notes), n) + '\n"""');
+    const ask = n => chat(isTalk(L) ? SYS_TALK_SUM : SYS_SUM, (isTalk(L) ? 'Rozmowa: ' + (L.topic || L.course) + '\nData rozmowy: ' : 'Przedmiot: ' + L.course + '\nData wykładu: ') + new Date(L.startedAt).toISOString().slice(0, 10) + ' (' + fmtDate(L.startedAt) + ')' + '\n\nNotatki' + (tidyNotes(L.notes).length > n ? ' (skrócone, każda sekcja zachowana)' : '') + ':\n"""\n' + condenseNotes(tidyNotes(L.notes), n) + '\n"""');
     let out;
     try { out = await ask(11000); }
     catch (e){ if (e.status === 413){ out = await ask(7000); } else throw e; }
@@ -872,12 +907,14 @@ async function summarize(L){
     L.summary = sum;
   } catch (e){ L.summaryErr = e.message; }
 }
-async function startRecording(course, hints){
+async function startRecording(course, hints, kind){
   if (R) return;
-  course = (course || '').trim() || 'Wykład';
-  CFG.courses[course] = Object.assign(CFG.courses[course] || {}, {hints:(hints || '').trim()}); CFG.lastCourse = course; saveCfg();
-  const L = {id:'L' + Date.now().toString(36), course, topic:'', startedAt:Date.now(), endedAt:0, durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'recording'};
-  R = {lecture:L, queue:[], done:0, skipped:0, failed:0, netErr:'', notesErr:'', lastNotesAt:Date.now(), tab:'notes', forceWav:false, paused:false, pausedMs:0, marks:0};
+  const talk = kind === 'talk', title = (course || '').trim();
+  course = talk ? 'Rozmowy' : (title || 'Wykład');
+  if (!talk){ CFG.courses[course] = Object.assign(CFG.courses[course] || {}, {hints:(hints || '').trim()}); CFG.lastCourse = course; saveCfg(); }
+  const L = {id:'L' + Date.now().toString(36), course, topic:talk ? title : '', startedAt:Date.now(), endedAt:0, durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'recording'};
+  if (talk){ L.kind = 'talk'; L.parts = []; L.fixedTopic = !!title; }
+  R = {lecture:L, queue:[], done:0, skipped:0, failed:0, netErr:'', notesErr:'', lastNotesAt:Date.now(), tab:talk ? 'tr' : 'notes', forceWav:false, paused:false, pausedMs:0, marks:0};
   WAVE.length = 0;
   const sess = R;
   R.rec = new Rec(async seg => {
@@ -887,12 +924,19 @@ async function startRecording(course, hints){
       if (R === sess && !sess.dropQueue){ sess.queue.push(seg); pump(); }
     }
     uiStatus();
-  }, pushLevel);
+  }, pushLevel, talk ? {full:async c => {
+    sess.persisting = (sess.persisting || 0) + 1;
+    try {
+      if (c.failed){ L.fullFailed = true; DB.put(L); return; }
+      if (c.start){ L.parts[c.part] = {t0:Math.max(0, (c.t0 - L.startedAt) / 1000), mime:c.mime}; await DB.put(L); return; }
+      await DB.putIn('audio', {key:L.id + ':full:' + c.part + ':' + String(c.n).padStart(5, '0'), lid:L.id, full:true, part:c.part, n:c.n, type:c.mime.split(';')[0], data:await c.blob.arrayBuffer()});
+    } finally { sess.persisting--; }
+  }} : null);
   try { await R.rec.start(); }
   catch (e){ R = null; toast(e && e.name === 'NotAllowedError' ? 'Brak zgody na mikrofon. Zezwól w ustawieniach Safari.' : 'Nie udało się uruchomić mikrofonu: ' + (e && e.message || e), 5000); return; }
   LECT.unshift(L); await DB.put(L); wakeOn();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
-  R.clock = setInterval(() => { if (!R) return; const s = recSeconds(); const t = $('#timer'); if (t) t.textContent = fmtDur(s); $('#bo-t').textContent = fmtDur(s); uiStatus(); if (!R.notesBusy) maybeNotes(false); }, 1000);
+  R.clock = setInterval(() => { if (!R) return; const s = recSeconds(); const t = $('#timer'); if (t) t.textContent = fmtDur(s); $('#bo-t').textContent = fmtDur(s); uiStatus(); if (!R.notesBusy && !isTalk(R.lecture)) maybeNotes(false); }, 1000);
   go('rec');
 }
 function recSeconds(){
@@ -928,6 +972,11 @@ async function stopRecording(){
   wakeOff(); pump();
   const t0 = Date.now();
   while (R.queue.length || R.pumping || R.persisting){ uiFinish('Rozpoznaję ostatnie fragmenty (' + R.queue.length + ')…' + (R.netErr ? '\n' + R.netErr : ''), Date.now() - t0 > 12000); await sleep(400); }
+  if (isTalk(L)){
+    L.status = 'interrupted'; L.talkState = {state:CFG.gladiaKey ? 'busy' : 'nokey'}; await DB.put(L);
+    const id = L.id; R = null; go('lecture', id);
+    diarizeTalk(L); return;
+  }
   uiFinish('Dopisuję notatki…');
   while (R.notesBusy) await sleep(300);
   await maybeNotes(true);
@@ -990,7 +1039,7 @@ async function recoverPending(){
 /* ================= markdown ================= */
 // "⟦t:3-9⟧" lines tie the notes that follow to transcript entries 3..9 (the fragment they were written from)
 const MARK_RE = /^⟦t:(\d+)-(\d+)⟧$/;
-const CALL_KINDS = {DEF:{lab:'Definicja', ic:'book', cls:'def', fill:'F3F2FB', col:'7F77DD'}, PRZ:{lab:'Przesłanki', ic:'list', cls:'prz', fill:'F4F3EF', col:'8A887F'}, EX:{lab:'Przykład z wykładu', ic:'bulb', cls:'ex', fill:'EEF7F2', col:'1D9E75'}, EGZ:{lab:'Na egzamin', ic:'alert', cls:'egz', fill:'FCEFEF', col:'D84A47'}};
+const CALL_KINDS = {DEF:{lab:'Definicja', ic:'book', cls:'def', fill:'F3F2FB', col:'7F77DD'}, PRZ:{lab:'Przesłanki', ic:'list', cls:'prz', fill:'F4F3EF', col:'8A887F'}, EX:{lab:'Przykład z wykładu', ic:'bulb', cls:'ex', fill:'EEF7F2', col:'1D9E75'}, EGZ:{lab:'Na egzamin', ic:'alert', cls:'egz', fill:'FCEFEF', col:'D84A47'}, UST:{lab:'Ustalenie', ic:'check', cls:'ust', fill:'EAF6EF', col:'1D9E75'}};
 function mdLine(line){
   let m;
   if ((m = line.match(/^(\s*)[-*•–]\s+(.*)$/))) return {t:'li', lvl:Math.min(Math.floor(m[1].replace(/\t/g, '  ').length / 2), 2), text:m[2]};
@@ -1007,7 +1056,7 @@ function mdBlocks(md, keepMarks){
     // callout blocks: "> [!DEF] …" then "> …" lines
     if ((m = line.match(/^\s*>\s?(.*)$/))){
       const inner = m[1]; let k;
-      if ((k = inner.match(/^\[!(DEF|PRZ|EX|EGZ)\]\s*(.*)$/i))){
+      if ((k = inner.match(/^\[!(DEF|PRZ|EX|EGZ|UST)\]\s*(.*)$/i))){
         close(); const kind = k[1].toUpperCase();
         call = {t:'call', kind, title:kind === 'PRZ' && k[2] && !/^\d+[.)]\s/.test(k[2]) ? k[2].replace(/[:：]\s*$/, '') : '', lines:[], rng};
         if (k[2] && !call.title) call.lines.push(mdLine(k[2]));
@@ -1136,10 +1185,10 @@ function jumpChips(L){
 }
 function highlightRow(L, i, keys){
   const row = document.querySelector('.tseg[data-i="' + i + '"]'); if (!row) return;
-  document.querySelectorAll('.tseg.hit').forEach(r => { r.classList.remove('hit'); const t = r.querySelector('.tx'); if (t && t.dataset.raw) t.textContent = t.dataset.raw; });
-  const tx = row.querySelector('.tx'); tx.dataset.raw = tx.dataset.raw || tx.textContent;
+  document.querySelectorAll('.tseg.hit').forEach(r => { r.classList.remove('hit'); const t = r.querySelector('.tx'); if (t && t.dataset.raw) t.innerHTML = (t.dataset.spk || '') + esc(t.dataset.raw); });
+  const tx = row.querySelector('.tx'), spk = tx.querySelector('.spk'); if (spk && !tx.dataset.spk) tx.dataset.spk = spk.outerHTML; if (!tx.dataset.raw){ const c = tx.cloneNode(true); const s2 = c.querySelector('.spk'); if (s2) s2.remove(); tx.dataset.raw = c.textContent; }
   const ks = new Set(String(keys || '').split(' ').filter(Boolean));
-  tx.innerHTML = tx.dataset.raw.split(/(\s+)/).map(w => { const k = [...wordKeys(w)][0]; return k && ks.has(k) ? '<mark>' + esc(w) + '</mark>' : esc(w); }).join('');
+  tx.innerHTML = (tx.dataset.spk || '') + tx.dataset.raw.split(/(\s+)/).map(w => { const k = [...wordKeys(w)][0]; return k && ks.has(k) ? '<mark>' + esc(w) + '</mark>' : esc(w); }).join('');
   row.classList.add('hit');
 }
 function jumpTo(lid, i, keys){
@@ -1261,6 +1310,8 @@ const ICONS = {
   list:'<line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
   bulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
   alert:'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
   camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   calendar:'<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
@@ -1320,8 +1371,13 @@ function vHome(){
   let main;
   if (R) main = '<section class="panel notice"><div class="rec-head"><span class="rec-dot"></span><b>' + (R.paused ? 'Pauza: ' : 'Nagrywanie trwa: ') + esc(R.lecture.course) + '</b></div><div class="row-btns"><button class="btn pri" data-act="back-rec">Wróć do nagrania</button></div></section>';
   else if (!ready) main = '<section class="panel notice"><h2 class="panel-title">Połącz z usługą transkrypcji</h2><p>Aplikacja potrzebuje klucza API, żeby zamieniać mowę na tekst i pisać notatki. Wpisujesz go raz, zostaje tylko w tym telefonie.</p><div class="row-btns"><button class="btn pri" data-act="settings">Dodaj klucz API</button></div></section>';
-  else main = '<section class="panel">' +
-    '<label class="lbl first" for="course">Przedmiot</label>' +
+  else if (START_MODE === 'talk') main = '<section class="panel">' + modeSwitch() +
+    '<label class="lbl" for="course">Tytuł rozmowy (opcjonalnie)</label>' +
+    '<input id="course" placeholder="np. Konsultacje z promotorem" autocomplete="off" autocapitalize="sentences">' +
+    '<button class="btn-rec" data-act="start" data-kind="talk"><span class="w" aria-hidden="true"></span>Nagraj rozmowę</button>' +
+    '<p class="help">' + (CFG.gladiaKey ? 'Po zakończeniu aplikacja rozpozna osoby po głosie (Gladia), a potem zrobi notatki: kto co powiedział, ustalenia i zadania. Telefon połóż między rozmówcami.' : 'Do rozpoznawania osób potrzebny jest darmowy klucz Gladia (10 godzin miesięcznie). Możesz nagrać rozmowę już teraz i dodać klucz w ustawieniach przed jej opracowaniem.') + '</p></section>';
+  else main = '<section class="panel">' + modeSwitch() +
+    '<label class="lbl" for="course">Przedmiot</label>' +
     '<input id="course" list="courses" placeholder="np. Prawo administracyjne" value="' + esc(cur) + '" autocomplete="off" autocapitalize="sentences">' +
     '<datalist id="courses">' + courses.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
     '<details class="hints"><summary>' + icon('next') + 'Słowa kluczowe dla transkrypcji</summary><textarea id="hints" placeholder="Zimmermann, k.p.a., decyzja administracyjna, WSA">' + esc((CFG.courses[cur] || {}).hints || '') + '</textarea><p class="help">Nazwiska, skróty i terminy, które mogą paść na wykładzie. Zapamiętuję je osobno dla każdego przedmiotu.</p></details>' +
@@ -1363,12 +1419,14 @@ function archiveHtml(){
 }
 
 /* ---------- recording ---------- */
+let START_MODE = 'lecture';
+const modeSwitch = () => '<div class="seg mode-seg" role="tablist" aria-label="Rodzaj nagrania"><button role="tab" data-act="mode" data-m="lecture" class="' + (START_MODE === 'lecture' ? 'on' : '') + '">' + icon('cap') + 'Wykład</button><button role="tab" data-act="mode" data-m="talk" class="' + (START_MODE === 'talk' ? 'on' : '') + '">' + icon('users') + 'Rozmowa</button></div>';
 function vRec(){
   const L = R.lecture;
   return '<header class="top"><div class="rec-head" id="rhead"><span class="rec-dot" aria-hidden="true"></span><b>' + esc(L.course) + '</b></div><button class="icon-btn" data-act="blackout" aria-label="Wygaś ekran">' + icon('moon') + '</button></header>' +
     '<section class="panel"><div class="mute" id="rlabel">Nagrywanie</div><div class="timer" id="timer">' + fmtDur(recSeconds()) + '</div><canvas id="wave" class="wave" aria-hidden="true"></canvas><div class="status" id="status"></div>' +
-    '<div class="rec-tools"><button class="btn sec" data-act="mark">' + icon('flag') + 'Ważne</button><button class="btn sec" data-act="photo">' + icon('camera') + 'Zdjęcie</button></div></section>' +
-    '<div class="seg" role="tablist"><button role="tab" data-act="tab" data-tab="notes" class="' + (R.tab === 'notes' ? 'on' : '') + '">Notatki</button><button role="tab" data-act="tab" data-tab="tr" class="' + (R.tab === 'tr' ? 'on' : '') + '">Transkrypcja</button></div>' +
+    (isTalk(L) ? '<p class="help" style="margin:12px 0 0">Rozmowa: po zakończeniu aplikacja rozpozna osoby po głosie i zrobi notatki z ustaleniami.</p>' : '<div class="rec-tools"><button class="btn sec" data-act="mark">' + icon('flag') + 'Ważne</button><button class="btn sec" data-act="photo">' + icon('camera') + 'Zdjęcie</button></div>') + '</section>' +
+    (isTalk(L) ? '' : '<div class="seg" role="tablist"><button role="tab" data-act="tab" data-tab="notes" class="' + (R.tab === 'notes' ? 'on' : '') + '">Notatki</button><button role="tab" data-act="tab" data-tab="tr" class="' + (R.tab === 'tr' ? 'on' : '') + '">Transkrypcja</button></div>') +
     '<section class="panel"><div id="notes" class="md"' + (R.tab === 'notes' ? '' : ' hidden') + '></div><div id="tr" class="tr"' + (R.tab === 'tr' ? '' : ' hidden') + '></div></section>' +
     '<div class="dock" id="bar"><button class="btn sec" id="pausebtn" data-act="pause">' + pauseIcon + 'Pauza</button><button class="btn pri" data-act="stop">' + stopIcon + 'Zakończ</button></div>';
 }
@@ -1435,9 +1493,10 @@ function vLecture(L){
   const ask = ASK[L.id];
   const nTr = (L.transcript || []).length;
   return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Archiwum</button><button class="icon-btn" data-act="edit" data-id="' + esc(L.id) + '" aria-label="Edytuj notatki">' + icon('edit') + '</button></header>' +
-    (unfinished ? '<section class="panel notice"><h2 class="panel-title">Notatki są niepełne</h2><p>Nagranie zostało przerwane albo nie wszystko zdążyło się przetworzyć. Transkrypcja jest zapisana, więc notatki można z niej dokończyć.</p><div class="row-btns"><button class="btn pri" data-act="finish" data-id="' + esc(L.id) + '">Dokończ notatki</button></div></section>' : '') +
+    (isTalk(L) ? talkPanel(L) : '') +
+    (unfinished && !(isTalk(L) && L.talkState && L.talkState.state !== 'done') ? '<section class="panel notice"><h2 class="panel-title">Notatki są niepełne</h2><p>Nagranie zostało przerwane albo nie wszystko zdążyło się przetworzyć. Transkrypcja jest zapisana, więc notatki można z niej dokończyć.</p><div class="row-btns"><button class="btn pri" data-act="finish" data-id="' + esc(L.id) + '">Dokończ notatki</button></div></section>' : '') +
     '<article class="paper">' +
-      '<button class="eyebrow linkish" data-act="course" data-c="' + esc(L.course) + '">' + esc(L.course) + '</button>' +
+      (isTalk(L) ? '<div class="eyebrow">' + icon('users') + 'Rozmowa</div>' : '<button class="eyebrow linkish" data-act="course" data-c="' + esc(L.course) + '">' + esc(L.course) + '</button>') +
       '<h1 class="doc-title">' + esc(L.topic || L.course) + '</h1>' +
       '<div class="doc-meta">' + esc(meta) + (L.marks ? ' · ' + L.marks + ' ' + plural(L.marks, 'oznaczenie', 'oznaczenia', 'oznaczeń') : '') + '</div>' +
       (gaps.length ? '<div class="gap-note">Przerwy w nagraniu: ' + gaps.length + ' (razem ' + fmtDur(gapSec) + '). Ekran był wtedy zablokowany albo aplikacja w tle.</div>' : '') +
@@ -1448,8 +1507,8 @@ function vLecture(L){
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
     '</article>' +
-    (L.notes ? askPanel('lecture', L.id, 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask) : '') +
-    (L.notes ? '<button class="btn sec wide" data-act="quiz" data-kind="lecture" data-id="' + esc(L.id) + '">' + icon('cap') + (L.quiz ? 'Pytania do powtórki (' + L.quiz.items.length + ')' : 'Pytania do powtórki') + '</button>' : '') +
+    (L.notes ? askPanel('lecture', L.id, isTalk(L) ? 'Zapytaj o tę rozmowę' : 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask) : '') +
+    (L.notes && !isTalk(L) ? '<button class="btn sec wide" data-act="quiz" data-kind="lecture" data-id="' + esc(L.id) + '">' + icon('cap') + (L.quiz ? 'Pytania do powtórki (' + L.quiz.items.length + ')' : 'Pytania do powtórki') + '</button>' : '') +
     '<div id="photos"></div>' +
     '<details class="panel" id="trbox"' + (PLAYER.lid === L.id ? ' open' : '') + '><summary>' + icon('next') + 'Pełna transkrypcja' + (hasAudio ? ' i nagranie' : '') + ' <span class="count">' + nTr + ' ' + plural(nTr, 'fragment', 'fragmenty', 'fragmentów') + '</span></summary>' +
       (hasAudio ? '<p class="help" style="margin:0 0 8px">Stuknij fragment, żeby go odsłuchać. Odtwarzanie idzie dalej po kolei.</p>' : '') +
@@ -1468,7 +1527,7 @@ function transcriptRows(L, hasAudio){
     while (pi < photos.length && photos[pi].t <= x.t) rows.push(photoRow(photos[pi++]));
     const playable = hasAudio && x.a;
     rows.push((playable ? '<button class="tseg" data-act="play" data-id="' + esc(L.id) + '" data-i="' + i + '">' : '<div class="tseg" data-i="' + i + '">') +
-      '<span class="tt">' + fmtDur(x.t || 0) + '</span><span class="tx">' + esc(showTr(x.text)) + '</span>' + (playable ? '</button>' : '</div>'));
+      '<span class="tt">' + fmtDur(x.t || 0) + '</span><span class="tx">' + (x.sp !== undefined && x.sp !== null ? '<span class="spk s' + (Number(x.sp) % 6) + '">' + esc(spName(L, x.sp)) + '</span>' : '') + esc(showTr(x.text)) + '</span>' + (playable ? '</button>' : '</div>'));
   });
   while (pi < photos.length) rows.push(photoRow(photos[pi++]));
   return rows.join('') || '<p class="mute">Brak transkrypcji.</p>';
@@ -1514,7 +1573,17 @@ const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAA
 function playerEl(){
   if (!PLAYER.el){
     PLAYER.el = new Audio(); PLAYER.el.preload = 'auto';
-    PLAYER.el.addEventListener('ended', () => { if (PLAYER.lid && PLAYER.el.src.startsWith('blob:')) playEntry(PLAYER.lid, PLAYER.i + 1, true); });
+    PLAYER.el.addEventListener('ended', () => {
+      if (!PLAYER.lid || !PLAYER.el.src.startsWith('blob:')) return;
+      if (PLAYER.cont){ const L = LECT.find(l => l.id === PLAYER.lid), nx = L ? L.transcript.findIndex((x, j) => j > PLAYER.i && x.a && x.a !== PLAYER.key) : -1; if (nx > 0) playEntry(PLAYER.lid, nx, true); else stopPlayer(); return; }
+      playEntry(PLAYER.lid, PLAYER.i + 1, true);
+    });
+    PLAYER.el.addEventListener('timeupdate', () => {
+      if (!PLAYER.cont || !PLAYER.lid) return; const L = LECT.find(l => l.id === PLAYER.lid); if (!L) return;
+      const t = PLAYER.el.currentTime; let k = PLAYER.i;
+      L.transcript.forEach((x, j) => { if (x.a === PLAYER.key && x.o !== undefined && x.o <= t + 0.05) k = j; });
+      if (k !== PLAYER.i){ PLAYER.i = k; uiPlayer(); }
+    });
     ['play', 'pause'].forEach(ev => PLAYER.el.addEventListener(ev, uiPlayer));
   }
   return PLAYER.el;
@@ -1525,15 +1594,24 @@ async function playEntry(lid, i, auto){
   if (!auto){ try { el.src = SILENT; const pr = el.play(); if (pr) pr.catch(() => {}); } catch {} }
   while (L && i < L.transcript.length && !L.transcript[i].a) i++;
   if (!L || i >= L.transcript.length){ stopPlayer(); return; }
-  const rec = await DB.get('audio', L.transcript[i].a);
-  if (!rec){ toast('Tego fragmentu nagrania nie ma już w telefonie'); stopPlayer(); return; }
-  if (PLAYER.url) URL.revokeObjectURL(PLAYER.url);
-  PLAYER.url = URL.createObjectURL(new Blob([rec.data], {type:rec.type || 'audio/mp4'}));
-  PLAYER.lid = lid; PLAYER.i = i; el.src = PLAYER.url;
+  const x = L.transcript[i];
+  if (x.o !== undefined && PLAYER.key === x.a && PLAYER.url){
+    PLAYER.lid = lid; PLAYER.i = i; PLAYER.cont = true; el.src = PLAYER.url;
+  } else {
+    const rec = await DB.get('audio', x.a);
+    if (!rec){ toast('Tego fragmentu nagrania nie ma już w telefonie'); stopPlayer(); return; }
+    if (PLAYER.url) URL.revokeObjectURL(PLAYER.url);
+    PLAYER.url = URL.createObjectURL(new Blob([rec.data], {type:rec.type || 'audio/mp4'}));
+    PLAYER.lid = lid; PLAYER.i = i; PLAYER.key = x.a; PLAYER.cont = x.o !== undefined; el.src = PLAYER.url;
+  }
+  if (x.o !== undefined){
+    await new Promise(r => { if (el.readyState >= 1) return r(); el.addEventListener('loadedmetadata', r, {once:true}); setTimeout(r, 3000); });
+    try { el.currentTime = x.o; } catch {}
+  }
   try { await el.play(); } catch { toast('Nie udało się odtworzyć nagrania'); }
   uiPlayer();
 }
-function stopPlayer(){ if (PLAYER.el){ try { PLAYER.el.pause(); } catch {} } PLAYER.lid = null; PLAYER.i = -1; uiPlayer(); }
+function stopPlayer(){ if (PLAYER.el){ try { PLAYER.el.pause(); } catch {} } PLAYER.lid = null; PLAYER.i = -1; PLAYER.cont = false; uiPlayer(); }
 function uiPlayer(){
   const bar = $('#player'); if (!bar) return;
   const L = PLAYER.lid && LECT.find(l => l.id === PLAYER.lid);
@@ -2000,6 +2078,115 @@ function addImported(){
   calOpen(first ? first.date : '');
 }
 
+/* ================= conversations: who said what ================= */
+const SYS_TALK = `Robisz notatki z rozmowy (spotkania, konsultacji, dyskusji), a nie z wykładu. Dostajesz kolejny fragment transkrypcji, w której każda wypowiedź zaczyna się od nazwy osoby i dwukropka, listę nagłówków, które już są w notatkach, i końcówkę dotychczasowych notatek.
+
+Najważniejsza zasada: zapisuj wyłącznie to, co padło w rozmowie. Nie dopisuj faktów, wniosków ani ustaleń, których nie było. Przypisuj wypowiedzi tylko tym osobom, przy których stoją w transkrypcji.
+
+Forma:
+- Markdown po polsku. Każdy temat rozmowy zaczynaj nagłówkiem "## ". Gdy temat już ma nagłówek na liście, użyj dokładnie tego samego.
+- Pod nagłówkiem zwięzłe punkty "- ". Gdy ważne jest, kto coś powiedział, zaproponował albo z czym się nie zgodził, zacznij punkt od nazwy osoby pogrubionej, np. "- **Osoba 1:** proponuje przesunąć termin".
+- Każde ustalenie zapisuj jako osobny blok "> [!UST] treść ustalenia", a zadania jako "- **Zadanie:** kto – co – do kiedy" (tylko te elementy, które padły).
+- Pomijaj powitania, małą rozmowę i powtórzenia. Gdy fragment jest niezrozumiały, napisz krótko, czego dotyczył, i dopisz "(niewyraźne w nagraniu)".
+- Jeśli w rozmowie pada konkretne wydarzenie z datą (spotkanie, termin oddania, egzamin), na samym końcu odpowiedzi dopisz osobną linię: @termin RRRR-MM-DD GG:MM | krótki opis. Datę ustal na podstawie daty rozmowy; godzinę pomiń, jeśli nie padła; gdy dzień nie padł, napisz „@termin bez daty | opis”.
+- Zwróć wyłącznie ciąg dalszy notatek, bez wstępów. Jeśli fragment nie wnosi nic nowego, zwróć dokładnie: BRAK`;
+const SYS_TALK_SUM = `Dostajesz notatki z jednej rozmowy. Korzystaj wyłącznie z nich. Odpowiedz po polsku dokładnie w tym układzie, bez pogrubień w pierwszej linii:
+TEMAT: <temat rozmowy w maksymalnie 8 słowach>
+## Najważniejsze
+- 3 do 7 punktów: o czym rozmawiano i jakie stanowiska zajęły osoby
+## Ustalenia
+- tylko to, co zostało ustalone; jeśli nic, pomiń całą sekcję
+## Zadania
+- kto – co – do kiedy, tylko zadania, które padły; jeśli żadnych, pomiń całą sekcję
+## Terminy
+- RRRR-MM-DD GG:MM | opis (godzinę pomiń, jeśli nie padła); jeśli żadnych, pomiń całą sekcję`;
+const isTalk = L => L && L.kind === 'talk';
+const spName = (L, sp) => ((L.speakers || {})[sp]) || ('Osoba ' + (Number(sp) + 1));
+const entryText = (L, s) => (s.sp !== undefined && s.sp !== null ? spName(L, s.sp) + ': ' : '') + s.text;
+const GLADIA = 'https://api.gladia.io/v2';
+async function gladia(path, opts){
+  const r = await fetch(GLADIA + path, {...opts, headers:{'x-gladia-key':CFG.gladiaKey, ...(opts && opts.headers || {})}});
+  let j = null; try { j = await r.json(); } catch {}
+  if (!r.ok){ const e = new Error((j && (j.message || (j.error && j.error.message))) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return j || {};
+}
+function talkMsg(t, err){ const m = $('#talkmsg'); if (m){ m.textContent = t; m.className = err ? 'err' : 'mute'; } }
+const TALK_BUSY = {};
+async function diarizeTalk(L){
+  if (TALK_BUSY[L.id]) return; TALK_BUSY[L.id] = true;
+  try {
+    if (!CFG.gladiaKey){ L.talkState = {state:'nokey'}; await DB.put(L); render(); return; }
+    const recs = (await DB.byLid('audio', L.id)).filter(r => r.full || r.talkPart !== undefined);
+    const parts = (L.parts || []).map((p, i) => ({...p, i})).filter(Boolean);
+    if (!parts.length){ L.talkState = {state:'error', msg:'Nie ma pełnego nagrania tej rozmowy w telefonie.'}; await DB.put(L); render(); return; }
+    L.talkState = {state:'busy'}; await DB.put(L); render();
+    const out = [];
+    for (const p of parts){
+      let whole = recs.find(r => r.talkPart === p.i);
+      if (!whole){
+        const ch = recs.filter(r => r.full && r.part === p.i).sort((a, b) => a.n - b.n); if (!ch.length) continue;
+        whole = {key:L.id + ':talk:' + p.i, lid:L.id, talkPart:p.i, type:(p.mime || 'audio/mp4').split(';')[0], data:await new Blob(ch.map(c => c.data)).arrayBuffer()};
+        await DB.putIn('audio', whole); await DB.delKeys('audio', ch.map(c => c.key));
+      }
+      const blob = new Blob([whole.data], {type:whole.type});
+      if (blob.size < 3000) continue;
+      const tag = parts.length > 1 ? ' (część ' + (p.i + 1) + ' z ' + parts.length + ')' : '';
+      talkMsg('Wysyłam nagranie' + tag + ', ' + (blob.size / 1048576).toFixed(1).replace('.', ',') + ' MB…');
+      const fd = new FormData(); fd.append('audio', blob, 'rozmowa.' + (whole.type.includes('mp4') ? 'm4a' : whole.type.includes('ogg') ? 'ogg' : 'webm'));
+      const up = await gladia('/upload', {method:'POST', body:fd});
+      const job = await gladia('/pre-recorded', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({audio_url:up.audio_url, diarization:true, language_config:{languages:['pl'], code_switching:false}})});
+      const t0 = Date.now(); let res;
+      for (;;){
+        await sleep(3000);
+        res = await gladia('/pre-recorded/' + job.id, {method:'GET'});
+        if (res.status === 'done') break;
+        if (res.status === 'error') throw new Error('Gladia zgłosiła błąd' + (res.error_code ? ' ' + res.error_code : ''));
+        talkMsg('Rozpoznaję osoby' + tag + '… ' + Math.round((Date.now() - t0) / 1000) + ' s');
+        if (Date.now() - t0 > 25 * 60000) throw new Error('Gladia nie skończyła w 25 minut. Spróbuj ponownie później.');
+      }
+      for (const u of ((res.result || {}).transcription || {}).utterances || []){
+        const text = String(u.text || '').trim(); if (!text) continue;
+        const prev = out[out.length - 1], sp = u.speaker === undefined || u.speaker === null ? 0 : u.speaker;
+        // glue very short consecutive turns of the same person
+        if (prev && prev.sp === sp && prev.a === whole.key && u.start - prev.end < 1.5 && prev.text.length < 400){ prev.text += ' ' + text; prev.end = u.end; continue; }
+        out.push({t:Math.round((p.t0 || 0) + u.start), text, sp, a:whole.key, o:Math.max(0, u.start - 0.15), end:u.end});
+      }
+    }
+    if (!out.length) throw new Error('Gladia nie zwróciła żadnej wypowiedzi.');
+    L.groqTranscript = L.groqTranscript || L.transcript;
+    L.transcript = out.map(({end, ...x}) => x);
+    L.speakers = L.speakers || {};
+    [...new Set(out.map(x => x.sp))].forEach(sp => { if (!L.speakers[sp]) L.speakers[sp] = 'Osoba ' + (Number(sp) + 1); });
+    L.multiPart = parts.length > 1;
+    L.talkState = {state:'done'}; await DB.put(L); render();
+    await finishLecture(L, true);
+  } catch (e){
+    L.talkState = {state:'error', msg:(e.status === 401 || e.status === 403 ? 'Gladia nie przyjęła klucza. Sprawdź go w ustawieniach.' : e.message)};
+    await DB.put(L); render();
+  } finally { delete TALK_BUSY[L.id]; }
+}
+function talkPanel(L){
+  const st = (L.talkState || {}).state;
+  if (st === 'busy') return '<section class="panel notice"><h2 class="panel-title">Rozpoznaję osoby</h2><p id="talkmsg" class="mute">Przygotowuję nagranie…</p><p class="help">Gladia potrzebuje ok. minuty na godzinę rozmowy. Możesz wyjść z tego ekranu, ale nie zamykaj aplikacji.</p></section>';
+  if (st === 'nokey') return '<section class="panel notice"><h2 class="panel-title">Potrzebny klucz Gladia</h2><p>Do rozpoznawania osób po głosie aplikacja używa darmowej usługi Gladia (10 godzin miesięcznie). Załóż konto na app.gladia.io, skopiuj klucz API i wpisz go w ustawieniach. Nagranie czeka w telefonie.</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button><button class="btn sec" data-act="diarize" data-id="' + esc(L.id) + '">Spróbuj ponownie</button></div><div class="row-btns" style="margin-top:8px"><button class="btn ghost sm" data-act="finish" data-id="' + esc(L.id) + '">Notatki bez podziału na osoby</button></div></section>';
+  if (st === 'error') return '<section class="panel notice"><h2 class="panel-title">Nie udało się rozpoznać osób</h2><p class="err">' + esc(L.talkState.msg || '') + '</p><div class="row-btns"><button class="btn pri" data-act="diarize" data-id="' + esc(L.id) + '">Spróbuj ponownie</button><button class="btn sec" data-act="finish" data-id="' + esc(L.id) + '">Notatki bez podziału</button></div></section>';
+  if (!L.speakers) return '';
+  const ids = Object.keys(L.speakers), counts = {};
+  (L.transcript || []).forEach(x => { counts[x.sp] = (counts[x.sp] || 0) + 1; });
+  return '<details class="panel speakers"><summary>' + icon('users') + 'Osoby w rozmowie <span class="count">' + ids.length + '</span></summary>' +
+    '<p class="help" style="margin:0 0 10px">Nadaj nazwy, np. „Promotor”, „Ja”. Zmienią się w transkrypcji, notatkach i podsumowaniu.' + (L.multiPart ? ' Rozmowa miała przerwę w nagrywaniu, więc numeracja osób w drugiej części może się różnić.' : '') + '</p>' +
+    ids.map(id => '<div class="sp-row"><span class="spk s' + (Number(id) % 6) + '">' + esc(String(Number(id) + 1)) + '</span><input id="sp-' + esc(id) + '" data-sp="' + esc(id) + '" value="' + esc(L.speakers[id]) + '" autocomplete="off"><span class="count">' + (counts[id] || 0) + '</span></div>').join('') +
+    '<div class="row-btns" style="margin-top:12px"><button class="btn pri sm" data-act="spsave" data-id="' + esc(L.id) + '">Zapisz nazwy</button></div></details>';
+}
+async function saveSpeakers(L){
+  const ch = [];
+  document.querySelectorAll('.sp-row input').forEach(inp => { const id = inp.dataset.sp, v = inp.value.trim().slice(0, 40); if (v && v !== L.speakers[id]){ ch.push([L.speakers[id], v]); L.speakers[id] = v; } });
+  if (!ch.length){ toast('Bez zmian'); return; }
+  const swap = t => ch.reduce((s, [a, b]) => s.split(a).join(b), String(t || ''));
+  L.notes = swap(L.notes); L.summary = swap(L.summary); L.topic = swap(L.topic);
+  await DB.put(L); render(); toast('Nazwy zapisane');
+}
+
 function vSettings(){
   return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Wróć</button></header><h1 class="page-title">Ustawienia</h1>' +
     '<section class="panel"><h2 class="panel-title">Klucz API</h2><p class="help" style="margin-top:0">Domyślnie Groq: jeden klucz do transkrypcji i notatek, tworzony na console.groq.com/keys. Klucz zostaje tylko w tej przeglądarce i jest wysyłany wyłącznie pod adres poniżej.</p>' +
@@ -2009,6 +2196,8 @@ function vSettings(){
     '<section class="panel"><h2 class="panel-title">Notatki i transkrypcja</h2>' +
     '<label class="lbl" for="sttModel">Model transkrypcji</label><input id="sttModel" list="sttList" value="' + esc(CFG.sttModel) + '" autocapitalize="off" spellcheck="false"><datalist id="sttList"></datalist>' +
     '<label class="lbl" for="llmModel">Model notatek</label><input id="llmModel" list="llmList" value="' + esc(CFG.llmModel) + '" autocapitalize="off" spellcheck="false"><datalist id="llmList"></datalist>' +
+    '<label class="lbl" for="gladiaKey">Klucz Gladia (rozpoznawanie osób w rozmowach)</label><input id="gladiaKey" type="password" value="' + esc(CFG.gladiaKey || '') + '" placeholder="opcjonalnie" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+    '<p class="help" style="margin:6px 0 0">Darmowe konto na app.gladia.io daje 10 godzin miesięcznie. Klucz zostaje tylko w tym telefonie. Potrzebny tylko w trybie „Rozmowa”.</p>' +
     '<label class="lbl" for="nstyle">Styl notatek</label><select id="nstyle"><option value="nauka"' + ((CFG.noteStyle || 'nauka') === 'nauka' ? ' selected' : '') + '>Tryb nauki: definicje, przesłanki, tabele, pytania</option><option value="zwykle"' + (CFG.noteStyle === 'zwykle' ? ' selected' : '') + '>Zwykłe punkty</option></select>' +
     '<p class="help" style="margin:6px 0 0">Dla jednego przedmiotu można to zmienić na ekranie przedmiotu. Starsze wykłady zmienią styl po „Napisz od nowa”.</p>' +
     '<label class="lbl" for="every">Nowe notatki co</label><select id="every">' + [2, 3, 4, 5].map(n => '<option value="' + n + '"' + (CFG.notesEveryMin === n ? ' selected' : '') + '>' + n + ' min</option>').join('') + '</select>' +
@@ -2039,6 +2228,7 @@ function readSettingsForm(){
   if (v('sttKey') !== null) CFG.sttKey = v('sttKey'); if (v('sttBase')) CFG.sttBase = v('sttBase').replace(/\/+$/, '');
   if (v('sttModel')) CFG.sttModel = v('sttModel'); if (v('llmModel')) CFG.llmModel = v('llmModel');
   if ($('#nstyle')) CFG.noteStyle = $('#nstyle').value;
+  if ($('#gladiaKey')) CFG.gladiaKey = $('#gladiaKey').value.trim();
   if ($('#every')) CFG.notesEveryMin = parseInt($('#every').value, 10) || 3; if ($('#amode')) CFG.audioMode = $('#amode').value;
   if ($('#llmSame')) CFG.llmSame = $('#llmSame').checked; if (v('llmBase') !== null) CFG.llmBase = v('llmBase').replace(/\/+$/, ''); if (v('llmKey') !== null) CFG.llmKey = v('llmKey');
   if (CFG.audioMode !== 'auto') CFG.autoWav = false;
@@ -2056,7 +2246,7 @@ async function testConn(){
 }
 async function finishLecture(L, redo){
   const msg = $('#msg') || {}; if (R){ toast('Najpierw zakończ bieżące nagranie.'); return; }
-  if (redo){ L.notes = ''; L.summary = ''; L.notedChars = 0; L.topic = ''; L.events = (L.events || []).filter(e => e.edited); }
+  if (redo){ L.notes = ''; L.summary = ''; L.notedChars = 0; L.topic = L.fixedTopic ? L.topic : ''; L.events = (L.events || []).filter(e => e.edited); }
   L.status = 'interrupted'; L.summaryErr = ''; await DB.put(L);
   R = {lecture:L, queue:[], done:0, skipped:0, failed:0, netErr:'', notesErr:'', lastNotesAt:0, virtual:true};
   try {
@@ -2082,7 +2272,10 @@ document.addEventListener('click', async ev => {
   if (act === 'settings') go('settings');
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
-  else if (act === 'start'){ stopPlayer(); b.disabled = true; await startRecording($('#course').value, ($('#hints') || {}).value); b.disabled = false; }
+  else if (act === 'start'){ stopPlayer(); b.disabled = true; await startRecording($('#course').value, ($('#hints') || {}).value, b.dataset.kind); b.disabled = false; }
+  else if (act === 'mode'){ START_MODE = b.dataset.m; render(); }
+  else if (act === 'diarize' && L) diarizeTalk(L);
+  else if (act === 'spsave' && L) saveSpeakers(L);
   else if (act === 'stop') stopRecording();
   else if (act === 'pause') pauseRecording();
   else if (act === 'resume') resumeRecording();
@@ -2163,7 +2356,7 @@ document.addEventListener('input', ev => { if (ev.target.id === 'q'){ FILTER.q =
 $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('on'));
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-11-30.17';
+const APP_VERSION = '2026-12-01.18';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
@@ -2196,6 +2389,7 @@ document.addEventListener('visibilitychange', () => {
   await DB.open(); LECT = await DB.all(); sortLect();
   for (const l of LECT){
     if (normalizeEvents(l)) DB.put(l);
+    if (l.talkState && l.talkState.state === 'busy'){ l.talkState = {state:'error', msg:'Rozpoznawanie przerwało zamknięcie aplikacji. Nagranie jest w telefonie.'}; DB.put(l); }
     if (l.status === 'recording'){ l.status = 'interrupted'; DB.put(l); }
     else if (l.status === 'done' && transcriptText(l).length - (l.notedChars || 0) > 200){ l.status = 'interrupted'; DB.put(l); }
   }
