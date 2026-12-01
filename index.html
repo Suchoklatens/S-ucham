@@ -750,6 +750,7 @@ Forma:
 - Pomijaj rozmowy z sali, żarty bez znaczenia, sprawy techniczne i powtórzenia.
 - Popraw błąd transkrypcji tylko wtedy, gdy z kontekstu jasno wynika, jakie słowo padło. Gdy nie wiadomo, zostaw słowo w brzmieniu z transkrypcji i dopisz "(?)". Nie zgaduj.
 - Gdy zdanie w transkrypcji jest tak zniekształcone, że jego sens jest niepewny, nie odtwarzaj go po swojemu. Zapisz krótko, czego dotyczyło, i dopisz "(niewyraźne w nagraniu)".
+- Jednostki i liczby zapisuj dokładnie tak, jak padły. Nie zamieniaj promili (‰) na procenty (%) ani odwrotnie.
 - Przeczenia i wyjątki („nie dotyczy”, „wyłącznie dla”, „chyba że”, „oprócz”) zapisuj dokładnie tak, jak padły. Nie odwracaj ich sensu.
 - Nie uzupełniaj wyliczeń. Jeśli wykładowca zapowiada na przykład trzy elementy, a w tym fragmencie padły dwa, zapisz dwa. Jeśli fragment kontynuuje wyliczenie z końcówki notatek, kontynuuj je zamiast zaczynać nowe.
 - Nie powtarzaj tego, co już jest w notatkach. Jeśli fragment ciągnie ostatni temat, dopisz same punkty bez nagłówka. Jeśli wykładowca wraca do tematu, który ma już nagłówek na liście, użyj dokładnie tego samego nagłówka (aplikacja połączy te części) i zapisz tylko nowe informacje.
@@ -765,10 +766,10 @@ Styl notatek: tryb nauki. Oprócz zwykłych punktów używaj poniższych bloków
 - Wskazówka co do egzaminu lub kolokwium albo coś, co wykładowca wyraźnie podkreślił jako ważne lub często mylone: "> [!EGZ] treść".
 - Gdy wykładowca porównuje dwa albo więcej pojęć według tych samych cech, dodaj tabelę Markdown: wiersz nagłówka, wiersz "|---|---|", potem wiersze z cechami. Tylko cechy, które padły; najwyżej 4 kolumny.
 - Na końcu tego, co zapisałeś z fragmentu, dodaj 1–3 pytania kontrolne, każde w osobnej linii: "?? pytanie || krótka odpowiedź". Pytania i odpowiedzi tylko z treści tego fragmentu. Gdy fragment jest za krótki na sensowne pytanie, pomiń je.
-- Każda informacja o egzaminie, kolokwium, zakresie materiału albo warunkach zaliczenia idzie do bloku [!EGZ].
+- Każda informacja o egzaminie, kolokwium, zakresie materiału albo warunkach zaliczenia idzie do bloku [!EGZ]. Blok [!EGZ] tylko wtedy, gdy wykładowca sam o tym powiedział (np. „to będzie na egzaminie”, „proszę to zapamiętać”). Nigdy nie zgaduj, co może być na egzaminie, i nie pisz zdań typu „Na egzaminie może pojawić się…”. Zapowiedzi spotkań i spraw organizacyjnych nie są blokiem [!EGZ].
 - Gdy wykładowca zestawia dwa albo więcej stanowisk, nurtów, funkcji czy pojęć i mówi, czym się różnią, zrób z tego tabelę zamiast osobnych akapitów.
 - Treść zapisana w bloku albo tabeli nie powtarza się w zwykłych punktach. Nie zapowiadaj bloku punktem typu „Funkcje kary:” – od razu daj blok.
-- Pytania kontrolne mają sprawdzać rozumienie treści merytorycznej: pojęcia, przesłanki, funkcje, różnice, uzasadnienia („czym różni się…”, „dlaczego…”, „jakie są przesłanki…”). Nie zadawaj pytań o sprawy organizacyjne, źródła materiałów, strony internetowe, tytuły filmów ani szczegóły anegdot. Gdy w fragmencie nie ma treści merytorycznej, nie dodawaj pytań.
+- Pytania kontrolne mają sprawdzać rozumienie treści merytorycznej: pojęcia, przesłanki, funkcje, różnice, uzasadnienia („czym różni się…”, „dlaczego…”, „jakie są przesłanki…”). Nie zadawaj pytań o sprawy organizacyjne, źródła materiałów, strony internetowe, tytuły filmów ani szczegóły anegdot. Nie pytaj o liczby, daty i procenty z przykładów, statystyk czy ćwiczeń (np. „jaką datę podano w przykładzie”), chyba że wykładowca kazał je zapamiętać – jak progi i terminy z przepisów. Najwyżej 2 pytania na fragment. Gdy w fragmencie nie ma treści merytorycznej, nie dodawaj pytań.
 - Nie zamieniaj wszystkiego w bloki: blok tylko tam, gdzie pasuje, a resztę zapisuj zwykłymi punktami "- ".`;
 const noteStyle = L => ((CFG.courses[L.course] || {}).style) || CFG.noteStyle || 'nauka';
 const notesSys = L => isTalk(L) ? SYS_TALK : SYS_NOTES + (noteStyle(L) === 'nauka' ? STYLE_NAUKA : '');
@@ -869,7 +870,7 @@ async function maybeNotes(force){
       catch (e){ R.notesErr = e.message; uiStatus(); R.notesHold = Date.now() + (e.daily ? 3600000 : Math.max((e.retryAfter || 0) * 1000, 15000)); if (force && (R.notesTries = (R.notesTries || 0) + 1) < 4){ await sleep(Math.max((e.retryAfter || 0) * 1000, 2500)); continue; } break; }
       const mark = trMark(L, L.notedChars || 0, take.length);
       L.notedChars = (L.notedChars || 0) + take.length; R.lastNotesAt = Date.now();
-      const sp = splitEvents(add); add = sp.notes;
+      const sp = splitEvents(add); add = cleanStudy(sp.notes);
       const fresh = addAutoEvents(L, sp.events);
       if (fresh.length){ R.events = (R.events || 0) + fresh.length; const e = fresh[0]; toast('W kalendarzu: ' + (e.date ? evDate(e.date).toLocaleDateString('pl-PL', {day:'numeric', month:'short'}) + (e.time ? ' ' + e.time : '') : 'bez daty') + ' – ' + e.text + (fresh.length > 1 ? ' (+' + (fresh.length - 1) + ')' : ''), 4500); }
       if (add && !/^BRAK\.?$/i.test(add.trim())) L.notes = (L.notes ? L.notes + '\n\n' : '') + mark + '\n' + add.trim();
@@ -1806,6 +1807,21 @@ function parseEvLine(line, needTag){
   const h = m[2] ? parseInt(m[2], 10) : -1;
   return {date, time:h >= 0 && h < 24 ? pad2(h) + ':' + m[3] : '', text:text.slice(0, 160)};
 }
+// drops guessed exam hints and trivia questions the model still produces now and then
+function cleanStudy(md){
+  const lines = String(md || '').split('\n'), out = []; let skip = false;
+  for (let i = 0; i < lines.length; i++){
+    const l = lines[i];
+    if (/^\s*>\s*\[!EGZ\]/i.test(l)){
+      const block = [l]; let j = i + 1; while (j < lines.length && /^\s*>/.test(lines[j]) && !/^\s*>\s*\[!/.test(lines[j])) block.push(lines[j++]);
+      if (/(mo[żz]e|mog[ąa])\s+(si[ęe]\s+)?pojawi|prawdopodobnie\s+(b[ęe]dzie|pojawi)|mo[żz]e\s+by[ćc]\s+pytanie/i.test(block.join(' '))){ i = j - 1; continue; }
+    }
+    const q = l.match(/^\s*\?\?.*?(?:\|\||\s\|\s|→)\s*(.+)$/);
+    if (q && /^[\d\s.,:%–\-\/]+(?:\s*(?:l|zł|r\.?|rok|roku|mln|tys\.?|osób|mieszkańców|pkt))?\.?$/i.test(q[1].trim())) continue;
+    out.push(l);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 function splitEvents(add){
   const events = [], keep = [];
   for (const line of String(add || '').split('\n')){
@@ -1824,7 +1840,9 @@ function sameEvent(a, b){
 // adds events found by the model to a lecture, skipping duplicates and ones the user deleted
 function addAutoEvents(L, list){
   L.events = L.events || []; const added = [];
+  const from = ymd(new Date(L.startedAt - 86400000));
   for (const e of list){
+    if (e.date && e.date < from) continue;
     if ((L.dismissed || []).some(d => sameEvent(d, e))) continue;
     // an undated event that later gets a date: update it instead of adding a second one
     const same = L.events.find(x => sameEvent(x, e)) || (e.date ? L.events.find(x => !x.date && sameEvent({...x, date:e.date}, e)) : null);
@@ -2258,7 +2276,7 @@ async function finishLecture(L, redo){
       const user = notesUser(L, take);
       const pct = Math.round(before / Math.max(1, full.length) * 100);
       const sp = splitEvents(await chat(notesSys(L), user, sec => { msg.textContent = 'Piszę notatki… ' + pct + '%. Czekam ' + sec + ' s na limit Groq'; }));
-      const add = sp.notes; addAutoEvents(L, sp.events);
+      const add = cleanStudy(sp.notes); addAutoEvents(L, sp.events);
       L.notedChars = before + take.length; if (add && !/^BRAK\.?$/i.test(add.trim())) L.notes = (L.notes ? L.notes + '\n\n' : '') + trMark(L, before, take.length) + '\n' + add.trim();
       await DB.put(L);
     }
@@ -2356,7 +2374,7 @@ document.addEventListener('input', ev => { if (ev.target.id === 'q'){ FILTER.q =
 $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('on'));
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-01.18';
+const APP_VERSION = '2026-12-01.19';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
