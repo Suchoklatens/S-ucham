@@ -755,7 +755,7 @@ Forma:
 - Nie uzupełniaj wyliczeń. Jeśli wykładowca zapowiada na przykład trzy elementy, a w tym fragmencie padły dwa, zapisz dwa. Jeśli fragment kontynuuje wyliczenie z końcówki notatek, kontynuuj je zamiast zaczynać nowe.
 - Nie powtarzaj tego, co już jest w notatkach. Jeśli fragment ciągnie ostatni temat, dopisz same punkty bez nagłówka. Jeśli wykładowca wraca do tematu, który ma już nagłówek na liście, użyj dokładnie tego samego nagłówka (aplikacja połączy te części) i zapisz tylko nowe informacje.
 - Tekst między ⟦WAŻNE⟧ a ⟦/WAŻNE⟧ użytkownik oznaczył w trakcie wykładu jako ważny. Zapisz z niego wszystkie konkretne informacje i zacznij każdy taki punkt od **Ważne:**. Samych znaczników nie przepisuj.
-- Jeśli w tym fragmencie wykładowca zapowiada konkretne wydarzenie (kolokwium, egzamin, termin oddania pracy, odwołane albo przeniesione zajęcia, konsultacje, dodatkowe zajęcia), zapisz je normalnie w notatkach, a dodatkowo na samym końcu odpowiedzi dopisz osobną linię: @termin RRRR-MM-DD GG:MM | krótki opis. Datę ustal na podstawie daty wykładu, także gdy padło na przykład „za tydzień” albo „w przyszły czwartek”. Godzinę pomiń, jeśli nie padła. Gdy dzień nie padł, napisz „@termin bez daty | opis”. Nie twórz takich linii dla wydarzeń, które już minęły, ani dla przykładów z wykładu.
+- Jeśli w tym fragmencie wykładowca zapowiada konkretne wydarzenie (kolokwium, egzamin, test, kartkówka, termin oddania pracy, odwołane albo przeniesione zajęcia, konsultacje, dodatkowe zajęcia poza planem), zapisz je normalnie w notatkach, a dodatkowo na samym końcu odpowiedzi dopisz osobną linię: @termin RRRR-MM-DD GG:MM | krótki opis. Datę ustal na podstawie daty wykładu, także gdy padło na przykład „za tydzień” albo „w przyszły czwartek”. Godzinę pomiń, jeśli nie padła. Gdy dzień nie padł, napisz „@termin bez daty | opis”. Nie twórz takich linii dla wydarzeń, które już minęły, dla przykładów z wykładu ani dla kolejnych zwykłych zajęć z tego przedmiotu w ich stałym terminie („widzimy się za tydzień”, „na następnym wykładzie”) – student zna plan zajęć.
 - Zwróć wyłącznie ciąg dalszy notatek, bez wstępów i komentarzy. Jeśli fragment nie zawiera treści merytorycznej ani terminów, albo wszystko już jest w notatkach, zwróć dokładnie: BRAK`;
 const STYLE_NAUKA = `
 
@@ -782,7 +782,7 @@ TEMAT: <temat wykładu w maksymalnie 8 słowach>
 ## Do zapamiętania
 - najwyżej 8 punktów: definicje i terminy, które padły w notatkach, zapowiedzi egzaminu i kolokwiów oraz zalecana literatura; treść każdego punktu notatek zaczynającego się od **Ważne:** musi się tu znaleźć, ale bez przedrostka „Ważne:”; nie powtarzaj punktów z sekcji Najważniejsze; jeśli nic takiego nie ma, pomiń całą tę sekcję
 ## Terminy
-- RRRR-MM-DD GG:MM | opis (godzinę pomiń, jeśli nie padła): tylko zapowiedziane w notatkach kolokwia, egzaminy, terminy oddania prac i inne wydarzenia z datą; datę ustal na podstawie daty wykładu, a jeśli dzień nie padł, napisz „bez daty | opis”; jeśli żadnych terminów nie było, pomiń całą tę sekcję`;
+- RRRR-MM-DD GG:MM | opis (godzinę pomiń, jeśli nie padła): tylko zapowiedziane w notatkach kolokwia, egzaminy, testy, terminy oddania prac oraz odwołane, przeniesione albo dodatkowe zajęcia, z datą; bez kolejnych zwykłych zajęć w stałym terminie; datę ustal na podstawie daty wykładu, a jeśli dzień nie padł, napisz „bez daty | opis”; jeśli żadnych terminów nie było, pomiń całą tę sekcję`;
 function notesUser(L, take){
   const heads = [...String(L.notes || '').matchAll(/^#{1,3}\s+(.+)$/gm)].map(m => '- ' + m[1].trim());
   const ld = new Date(L.startedAt);
@@ -1843,6 +1843,8 @@ function addAutoEvents(L, list){
   const from = ymd(new Date(L.startedAt - 86400000));
   for (const e of list){
     if (e.date && e.date < from) continue;
+    // on lectures the next regular class is in the timetable already
+    if (!isTalk(L) && /^\s*(kolejne\s+|następne\s+|najbliższe\s+)?(spotkanie|zajęcia|wykład|ćwiczenia|warsztaty|seminarium)\b/i.test(e.text) && !/kolokw|egzamin|test|sprawdzian|kartk|zaliczen|odda|przeniesion|odwoła|dodatkow|zamiast|konsultac|online|zdaln/i.test(e.text)) continue;
     if ((L.dismissed || []).some(d => sameEvent(d, e))) continue;
     // an undated event that later gets a date: update it instead of adding a second one
     const same = L.events.find(x => sameEvent(x, e)) || (e.date ? L.events.find(x => !x.date && sameEvent({...x, date:e.date}, e)) : null);
@@ -2374,7 +2376,7 @@ document.addEventListener('input', ev => { if (ev.target.id === 'q'){ FILTER.q =
 $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('on'));
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-01.19';
+const APP_VERSION = '2026-12-01.20';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
