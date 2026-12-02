@@ -1,6 +1,6 @@
 // słuch'am: keeps the app's own files on the phone so it opens without internet.
 // Bump VERSION with every deploy (together with APP_VERSION in index.html and version.json).
-const VERSION = '2026-12-01.21';
+const VERSION = '2026-12-02.22';
 const CACHE = 'slucham-' + VERSION;
 const FILES = ['./', 'index.html', 'manifest.json', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 
@@ -33,6 +33,8 @@ self.addEventListener('fetch', event => {
       cache.match(req, {ignoreSearch: true}).then(hit => {
         if (hit) return hit;
         if (req.mode === 'navigate') return cache.match('index.html').then(page => page || fetch(req));
+        // the PDF reader (vendor/) is kept after its first use, not at install
+        if (url.pathname.includes('/vendor/')) return fetch(req).then(res => { if (res.ok) cache.put(req, res.clone()); return res; });
         return fetch(req);
       })
     )
