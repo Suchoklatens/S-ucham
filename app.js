@@ -1237,6 +1237,14 @@ function vLecture(L){
     (isTalk(L) ? talkPanel(L) : '') +
     (unfinished && !(isTalk(L) && L.talkState && L.talkState.state !== 'done') ? '<section class="panel notice"><h2 class="panel-title">Notatki są niepełne</h2><p>Nagranie zostało przerwane albo nie wszystko zdążyło się przetworzyć. Transkrypcja jest zapisana, więc notatki można z niej dokończyć.</p><div class="row-btns"><button class="btn pri" data-act="finish" data-id="' + esc(L.id) + '">Dokończ notatki</button></div></section>' : '') +
     studyPanel(L) +
+    // tools first (ask, questions, slides, transcript, edit / write again / delete): nothing to scroll past the notes for
+    (L.notes ? askPanel('lecture', L.id, isTalk(L) ? 'Zapytaj o tę rozmowę' : 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask) : '') +
+    (L.notes && !isTalk(L) ? '<button class="btn sec wide" data-act="quiz" data-kind="lecture" data-id="' + esc(L.id) + '">' + icon('cap') + (nQuiz ? 'Pytania do powtórki (' + nQuiz + ')' : 'Pytania do powtórki') + '</button>' : '') +
+    (isTalk(L) ? '' : slidesPanel(L)) +
+    '<details class="panel" id="trbox"' + (PLAYER.lid === L.id ? ' open' : '') + '><summary>' + icon('next') + 'Pełna transkrypcja' + (hasAudio ? ' i nagranie' : '') + ' <span class="count">' + nTr + ' ' + plural(nTr, 'fragment', 'fragmenty', 'fragmentów') + '</span></summary>' +
+      (hasAudio ? '<p class="help" style="margin:0 0 8px">Stuknij fragment, żeby go odsłuchać. Odtwarzanie idzie dalej po kolei.</p>' : '') +
+      '<div class="tlist" id="tlist">' + transcriptRows(L, hasAudio) + '</div></details>' +
+    '<div class="quiet">' + (L.study && L.study.state === 'done' ? '<button class="btn ghost sm" data-act="studyredo" data-id="' + esc(L.id) + '">' + icon('redo') + 'Opracuj do nauki od nowa</button>' : '') + '<button class="btn ghost sm" data-act="edit" data-id="' + esc(L.id) + '">' + icon('edit') + 'Edytuj</button><button class="btn ghost sm" data-act="redo" data-id="' + esc(L.id) + '">' + icon('redo') + 'Napisz od nowa</button>' + (hasAudio ? '<button class="btn ghost sm" data-act="delaudio" data-id="' + esc(L.id) + '">' + icon('volume') + 'Usuń nagranie</button>' : '') + '<button class="btn ghost sm danger" data-act="del" data-id="' + esc(L.id) + '">' + icon('trash') + 'Usuń</button></div><div id="msg" class="mute"></div>' +
     '<article class="paper">' +
       (isTalk(L) ? '<div class="eyebrow">' + icon('users') + 'Rozmowa</div>' : '<button class="eyebrow linkish" data-act="course" data-c="' + esc(L.course) + '">' + esc(L.course) + '</button>') +
       '<h1 class="doc-title">' + esc(L.topic || L.course) + '</h1>' +
@@ -1251,14 +1259,7 @@ function vLecture(L){
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
     '</article>' +
-    (L.notes ? askPanel('lecture', L.id, isTalk(L) ? 'Zapytaj o tę rozmowę' : 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask) : '') +
-    (L.notes && !isTalk(L) ? '<button class="btn sec wide" data-act="quiz" data-kind="lecture" data-id="' + esc(L.id) + '">' + icon('cap') + (nQuiz ? 'Pytania do powtórki (' + nQuiz + ')' : 'Pytania do powtórki') + '</button>' : '') +
-    '<div id="photos"></div>' +
-    (isTalk(L) ? '' : slidesPanel(L)) +
-    '<details class="panel" id="trbox"' + (PLAYER.lid === L.id ? ' open' : '') + '><summary>' + icon('next') + 'Pełna transkrypcja' + (hasAudio ? ' i nagranie' : '') + ' <span class="count">' + nTr + ' ' + plural(nTr, 'fragment', 'fragmenty', 'fragmentów') + '</span></summary>' +
-      (hasAudio ? '<p class="help" style="margin:0 0 8px">Stuknij fragment, żeby go odsłuchać. Odtwarzanie idzie dalej po kolei.</p>' : '') +
-      '<div class="tlist" id="tlist">' + transcriptRows(L, hasAudio) + '</div></details>' +
-    '<div class="quiet">' + (L.study && L.study.state === 'done' ? '<button class="btn ghost sm" data-act="studyredo" data-id="' + esc(L.id) + '">' + icon('redo') + 'Opracuj do nauki od nowa</button>' : '') + '<button class="btn ghost sm" data-act="edit" data-id="' + esc(L.id) + '">' + icon('edit') + 'Edytuj</button><button class="btn ghost sm" data-act="redo" data-id="' + esc(L.id) + '">' + icon('redo') + 'Napisz od nowa</button>' + (hasAudio ? '<button class="btn ghost sm" data-act="delaudio" data-id="' + esc(L.id) + '">' + icon('volume') + 'Usuń nagranie</button>' : '') + '<button class="btn ghost sm danger" data-act="del" data-id="' + esc(L.id) + '">' + icon('trash') + 'Usuń</button></div><div id="msg" class="mute"></div>';
+    '<div id="photos"></div>';
 }
 const quizCount = q => Array.isArray(q && q.items) ? q.items.length : 0;
 const lectureHasAudio = L => !L.audioDeleted && (L.transcript || []).some(x => x.a);
@@ -3159,7 +3160,7 @@ async function importArchive(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.26';
+const APP_VERSION = '2026-12-03.27';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
