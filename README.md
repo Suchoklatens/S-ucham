@@ -1,3 +1,4 @@
+<!-- Robisz własną kopię (fork)? Podmień adres suchoklatens.github.io w tym pliku na adres swojej wersji. Szczegóły w sekcji „Bezpieczeństwo dla użytkowników” → „Najbezpieczniej: własna kopia”. -->
 <p align="center">
   <img src="docs/banner.png" alt="słuch'am – dyktafon AI na wykłady: nagrywa wykład i robi z niego notatki gotowe do nauki, ze źródłami z podręcznika, ustawy i prezentacji" width="100%">
 </p>
@@ -239,6 +240,8 @@ Jeśli nie chcesz polegać na aktualizacjach autora, uruchom własną kopię. Wt
 1. Zrób fork repozytorium na swoim koncie GitHub (przycisk „Fork”).
 2. W forku wejdź w Settings → Pages, w „Source” wybierz „Deploy from a branch”, gałąź `main`, folder `/ (root)`, i zapisz.
 3. Po minucie aplikacja działa pod `https://<twój-login>.github.io/S-ucham/`.
+4. Podmień w README wszystkie wystąpienia `suchoklatens.github.io` na adres swojej kopii, a w ustawieniach forka (koło zębate przy „About” → Website) wpisz swój link. Inaczej osoby, które trafią na Twoje repo, przycisk „Otwórz aplikację” zaprowadzi do wersji autora, a nie do Twojej.
+5. Jeśli zmieniasz działanie aplikacji, napisz to na początku README, np. „Zmieniona wersja słuch'am”. Wtedy nikt nie pomyli Twojej wersji z oryginałem ani nie będzie zgłaszał autorowi błędów z Twojej kopii. Plik `LICENSE` z nazwiskiem autora musi zostać, tego wymaga licencja MIT.
 
 Nowe wersje nie przyjdą same. Pobierasz je przyciskiem „Sync fork”, kiedy chcesz, i możesz wcześniej zobaczyć, co się zmieniło. Kod łatwo przejrzeć: aplikacja to w zasadzie dwa pliki, `index.html` i `app.js`, bez zależności z internetu, plus pdf.js w oryginalnej wersji Mozilli w `vendor/pdfjs/`.
 
