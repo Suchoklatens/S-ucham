@@ -46,21 +46,92 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 
 ## Jak to działa
 
+Aplikacja nie ma serwera. Wszystko, co da się zrobić na urządzeniu, dzieje się na urządzeniu: nagrywanie, czytanie PDF-ów, wyszukiwanie źródeł, sprawdzanie notatek i tworzenie plików Word. Do AI (Groq) idzie tylko to, czego nie da się zrobić lokalnie: rozpoznanie mowy i pisanie tekstu.
+
+### Na wykładzie
+
 ```mermaid
 flowchart TD
-  A["Mikrofon telefonu lub laptopa"] -->|fragmenty co ok. 30 s| B["Whisper na Groq"]
-  B --> C["Transkrypcja"]
-  C -->|co kilka minut| D["Notatki z zajęć"]
-  P["PDF: podręcznik, ustawa, slajdy"] --> E["Tekst z PDF-ów na urządzeniu"]
-  C --> F["Opracuj do nauki"]
-  E --> F
-  F --> G["Notatki do nauki ze źródłami"]
-  G --> H["Word, skrypt, fiszki"]
+  subgraph U["Na urządzeniu"]
+    M["Mikrofon"] --> S["Fragment<br>22–38 s,<br>cięty w ciszy"]
+    S -->|"sama cisza"| X["Pominięty"]
+    S --> Q["Kolejka<br>w pamięci"]
+    T["Transkrypcja"]
+    Z["Notatki<br>z zajęć"]
+    K["Kalendarz"]
+  end
+  subgraph G["Groq"]
+    W["Whisper<br>rozpoznaje mowę"]
+    N["Model AI<br>pisze notatki"]
+  end
+  Q -->|"HTTPS"| W
+  W --> T
+  T -->|"co 5 minut<br>nowy tekst"| N
+  N --> Z
+  N -->|"zapowiedziane<br>terminy"| K
 ```
 
-- Cała aplikacja to `index.html` (wygląd), `app.js` (działanie) i `sw.js`. Service worker trzyma ją na urządzeniu, więc otwiera się bez internetu i sama pobiera nowe wersje (nigdy w trakcie nagrywania).
-- Wykłady, nagrania i tekst z PDF-ów leżą w pamięci przeglądarki (IndexedDB). Same pliki PDF nie są przechowywane, tylko wyciągnięty z nich tekst.
-- PDF-y czyta pdf.js bezpośrednio na urządzeniu. Do AI trafiają tylko fragmenty potrzebne do danego tematu.
+1. Mikrofon nagrywa bez przerwy. Co 22–38 sekund aplikacja odcina fragment w chwili ciszy, żeby nie przeciąć słowa. Fragmenty, w których nic nie słychać, są pomijane i nie zużywają limitu.
+2. Każdy fragment najpierw trafia do kolejki w pamięci telefonu, a dopiero potem jest wysyłany do Whispera na Groq. Gdy brakuje internetu albo Groq odmawia, fragment czeka w kolejce i wysyła się później. Z transkrypcji nic nie ginie, nawet jeśli aplikacja zostanie zamknięta.
+3. Do Whispera razem z dźwiękiem idą nazwa przedmiotu, ważne pojęcia z przedmiotu i końcówka dotychczasowej transkrypcji. Dzięki temu lepiej rozpoznaje nazwiska i terminy, a zdania na granicy fragmentów się nie rwą.
+4. Co 5 minut (do ustawienia od 2 do 5) nowy fragment transkrypcji trafia do modelu, który dopisuje notatki. Model dostaje tylko tekst, który jeszcze nie został opracowany. Gdy skończy się dzienny limit głównego modelu, notatki pisze następny z listy zapasowej.
+5. Notatki zawierają znaczniki czasu, które łączą każdy punkt z miejscem w transkrypcji i w nagraniu. Terminy zapowiedziane na zajęciach (kolokwium, oddanie pracy) model oznacza osobno, a aplikacja wpisuje je do kalendarza z datą liczoną od dnia wykładu.
+6. Ekran nie gaśnie w trakcie nagrywania, a nagranie w całości zostaje na urządzeniu do odsłuchu.
+
+### Opracuj do nauki
+
+```mermaid
+flowchart TD
+  subgraph U["Na urządzeniu"]
+    P["PDF: podręcznik,<br>ustawa, slajdy"] --> J["pdf.js<br>czyta tekst"]
+    J --> C["Usunięcie nagłówków,<br>stopek i numerów"]
+    C --> F["Fragmenty:<br>strony, artykuły,<br>slajdy"]
+    F --> DB[("Pamięć<br>przeglądarki")]
+    SL["Slajdy<br>wykładu"] --> TM["Lista<br>tematów"]
+    TM --> R["3 najlepsze<br>fragmenty<br>na temat"]
+    DB --> R
+    TR["Transkrypcja"] --> AL["Pasujący<br>kawałek<br>nagrania"]
+    TM --> AL
+    V["Sprawdzenie<br>źródeł i liczb"]
+    OUT["Notatki<br>do nauki"]
+  end
+  subgraph G["Groq"]
+    AI["Model AI<br>pisze temat"]
+  end
+  R --> AI
+  AL --> AI
+  AI --> V
+  V --> OUT
+```
+
+1. **Import PDF.** pdf.js czyta plik na urządzeniu. Aplikacja usuwa powtarzające się nagłówki, stopki i numery stron, skleja wyrazy przeniesione do następnej linii i zachowuje indeksy górne, żeby art. 2¹ nie zamienił się w art. 21.
+2. **Podział na fragmenty.** Podręcznik dzieli się na kawałki po 1200–1800 znaków z numerami stron, ustawa na artykuły, prezentacja na slajdy. W pamięci zostaje tylko tekst, sam plik PDF nie jest przechowywany. Skany bez tekstu są odrzucane.
+3. **Tematy.** Aplikacja układa tematy z tytułów slajdów: łączy slajdy o tym samym tytule i pomija stronę tytułową, plan i bibliografię. Bez prezentacji tematy powstają z działów notatek z zajęć.
+4. **Dobór źródeł.** Do każdego tematu aplikacja wybiera na urządzeniu 3 najlepiej pasujące fragmenty ze wszystkich podręczników i ustaw przedmiotu. Numer artykułu w temacie ma pierwszeństwo przed podobieństwem słów. Do AI trafiają tylko te fragmenty, nie cała książka.
+5. **Fragment wykładu.** Aplikacja szuka w transkrypcji miejsca, w którym omawiano dany temat, i dołącza je, żeby notatka zawierała to, co prowadzący podkreślił.
+6. **Pisanie.** Model dostaje slajd, fragmenty źródeł i kawałek wykładu, z zasadą: definicje, przesłanki i liczby tylko ze źródeł pisanych. Każdy temat to jedno zapytanie, mieszczące się w limicie tokenów na minutę.
+7. **Sprawdzenie.** Na urządzeniu aplikacja przypina do każdego punktu jego źródło (strona, artykuł, slajd, czas nagrania), usuwa odwołania do źródeł, których model nie dostał, i oznacza „do sprawdzenia” liczby, których nie ma w materiałach.
+8. **Postęp.** Każdy gotowy temat zapisuje się od razu. Gdy skończy się dzienny limit albo zamkniesz aplikację, opracowanie wznowi się od następnego tematu.
+
+### Dokąd trafiają dane
+
+| Co | Gdzie |
+|---|---|
+| Nagranie dźwięku, zdjęcia, pliki PDF | tylko na urządzeniu |
+| Fragmenty dźwięku (co 22–38 s) | Groq, do transkrypcji |
+| Tekst transkrypcji i notatek | Groq, do notatek, quizu i pytań do notatek |
+| Wybrane fragmenty podręcznika, ustawy i slajdów | Groq, do opracowania tematu |
+| Zrzut ekranu z terminami | Groq, do odczytania dat |
+| Całe nagranie rozmowy (tryb „Rozmowa”) | Gladia, do rozpoznania osób; po zakończeniu aplikacja usuwa je z serwerów Gladii |
+| Klucze API | tylko do własnego dostawcy, zob. [Klucze API](#klucze-api) |
+
+### Budowa
+
+- Cała aplikacja to trzy pliki: `index.html` (wygląd), `app.js` (działanie) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu.
+- Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania.
+- Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania, zdjęcia, materiały i ich fragmenty.
+- Pliki Word, skrypty przedmiotu i pliki kalendarza (.ics) powstają w całości na urządzeniu.
+- Polityka bezpieczeństwa treści (CSP) pozwala uruchamiać tylko skrypty samej aplikacji i ładować obrazy oraz style tylko z jej plików. Połączenia sieciowe są możliwe tylko szyfrowane (HTTPS), poza lokalnym serwerem na tym samym komputerze.
 
 ## Ile to kosztuje
 
