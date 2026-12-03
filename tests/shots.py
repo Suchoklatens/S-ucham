@@ -1,0 +1,120 @@
+# Screenshots for the README (docs/shots/*.png), made from invented demo data.
+# Run from the repo root with the test server on :8766:  python3 tests/shots.py
+import asyncio, json, datetime as dt, os
+from playwright.async_api import async_playwright
+
+OUT = 'docs/shots'
+FONTS = """:root:root{--sans:Inter,-apple-system,system-ui,sans-serif;--serif:"TeX Gyre Pagella","Palatino Linotype",Palatino,serif}"""
+TODAY = dt.date.today()
+def day(n): return (TODAY + dt.timedelta(days=n)).isoformat()
+def ms(d, h, m): return int(dt.datetime(d.year, d.month, d.day, h, m).timestamp() * 1000)
+
+TR = [
+  'Dobrze, to tyle o błędzie. Przechodzimy do kolejnej wady oświadczenia woli, czyli podstępu.',
+  'Podstęp, artykuł osiemdziesiąty szósty kodeksu cywilnego. Ktoś umyślnie wprowadza nas w błąd albo utwierdza w nim, żebyśmy złożyli oświadczenie.',
+  'I tu uwaga, bo to państwo mylą na egzaminie: przy podstępie błąd nie musi być istotny ani dotyczyć treści czynności prawnej.',
+  'Przykład: sprzedawca zapewnia, że obraz jest oryginałem, choć wie, że to kopia. Kupujący działa pod wpływem podstępu.',
+  'A osoba trzecia? Jej podstęp liczy się jak podstęp strony, jeżeli strona o nim wiedziała i nie zawiadomiła drugiej strony, albo gdy czynność była nieodpłatna.',
+  'Termin na uchylenie się jest ten sam co przy błędzie: rok od wykrycia, artykuł osiemdziesiąty ósmy.',
+  'Na kolokwium piętnastego grudnia będzie kazus z podstępem, proszę to przećwiczyć.',
+]
+LIVE_NOTES = ('## Podstęp (art. 86 k.c.)\n> [!DEF] **Podstęp** – umyślne wprowadzenie w błąd albo utwierdzenie w nim, żeby skłonić do złożenia oświadczenia woli\n\n'
+  '> [!EGZ] Przy podstępie błąd nie musi być istotny ani dotyczyć treści czynności – często mylone na egzaminie\n\n'
+  '> [!EX] Sprzedawca zapewnia, że obraz jest oryginałem, choć wie, że to kopia\n\n- Podstęp osoby trzeciej liczy się, gdy strona o nim wiedziała albo czynność była nieodpłatna')
+
+STUDY = ('## Podstęp\n⟦t:1-5⟧\n'
+  '> [!DEF] **Podstęp** – umyślne wprowadzenie w błąd albo utwierdzenie w nim, w celu skłonienia do złożenia oświadczenia woli {@0}\n\n'
+  '- **Art. 86 § 1 k.c.** – gdy błąd wywołała druga strona podstępnie, można uchylić się od skutków oświadczenia także wtedy, gdy błąd nie był istotny ani nie dotyczył treści czynności prawnej {@1}\n\n'
+  '> [!PRZ] Przesłanki\n> 1. działanie umyślne {@0}\n> 2. wywołanie błędu albo utwierdzenie w nim {@0}\n> 3. błąd wpłynął na złożenie oświadczenia {@0}{@3}\n\n'
+  '> [!EX] Sprzedawca zapewnia, że obraz jest oryginałem, choć wie, że to kopia {W}\n\n'
+  '> [!WYK] Przy podstępie istotność błędu nie jest wymagana – „to państwo mylą na egzaminie” {W}\n\n'
+  '| Cecha | Błąd (art. 84) | Podstęp (art. 86) |\n|---|---|---|\n| Istotność | wymagana | niewymagana |\n| Osoba trzecia | – | gdy strona wiedziała albo czynność nieodpłatna |\n| Termin | rok od wykrycia | rok od wykrycia |\n{@1}{@2}\n\n'
+  '?? Czy przy podstępie błąd musi być istotny? || Nie. Art. 86 § 1 k.c. pozwala uchylić się od skutków oświadczenia także przy błędzie nieistotnym.\n'
+  '?? Kiedy podstęp osoby trzeciej działa jak podstęp strony? || Gdy strona o nim wiedziała i nie zawiadomiła drugiej strony albo gdy czynność była nieodpłatna (art. 86 § 2 k.c.).')
+REFS = [
+  {'kind':'book', 'mid':'MB', 'name':'Prawo cywilne – część ogólna', 'label':'s. 214–215', 'x':'Podstęp jest kwalifikowaną postacią błędu. Polega na umyślnym wprowadzeniu w błąd albo utwierdzeniu w nim, w celu skłonienia do złożenia oświadczenia woli określonej treści. Działanie podstępne może polegać także na przemilczeniu okoliczności, o których należało poinformować.'},
+  {'kind':'law', 'mid':'MU', 'name':'Kodeks cywilny', 'label':'art. 86', 'x':'Art. 86. § 1. Jeżeli błąd wywołała druga strona podstępnie, uchylenie się od skutków prawnych oświadczenia woli złożonego pod wpływem błędu może nastąpić także wtedy, gdy błąd nie był istotny, jak również wtedy, gdy nie dotyczył treści czynności prawnej.\n§ 2. Podstęp osoby trzeciej jest jednoznaczny z podstępem strony, jeżeli ta o podstępie wiedziała i nie zawiadomiła o nim drugiej strony albo jeżeli czynność prawna była nieodpłatna.'},
+  {'kind':'law', 'mid':'MU', 'name':'Kodeks cywilny', 'label':'art. 88', 'x':'Art. 88. § 1. Uchylenie się od skutków prawnych oświadczenia woli, które zostało złożone innej osobie pod wpływem błędu lub groźby, następuje przez oświadczenie tej osobie złożone na piśmie.\n§ 2. Uprawnienie do uchylenia się wygasa: w razie błędu – z upływem roku od jego wykrycia, a w razie groźby – z upływem roku od chwili, kiedy stan obawy ustał.'},
+  {'kind':'slides', 'mid':'MP', 'name':'Wady oświadczenia woli', 'label':'slajd 7', 'x':'Podstęp – przesłanki\n• umyślność\n• wywołanie błędu / utwierdzenie w błędzie\n• wpływ na treść oświadczenia'},
+]
+SUMMARY = 'TEMAT: Wady oświadczenia woli: błąd i podstęp\n## Najważniejsze\n- Podstęp to umyślne wywołanie błędu\n- Istotność błędu nie jest wymagana\n- Podstęp osoby trzeciej – gdy strona wiedziała albo czynność nieodpłatna\n- Rok na uchylenie się od wykrycia błędu'
+
+def lect(i, course, topic, d, h, m, dur, extra=None):
+    L = {'id':'L%d' % i, 'course':course, 'topic':topic, 'startedAt':ms(d, h, m), 'endedAt':ms(d, h, m) + dur * 1000, 'durationSec':dur,
+         'transcript':[{'t':j * 40, 'text':t} for j, t in enumerate(TR)], 'notes':'⟦t:0-6⟧\n' + LIVE_NOTES, 'summary':SUMMARY.replace('Wady oświadczenia woli: błąd i podstęp', topic), 'notedChars':0, 'status':'done'}
+    if extra: L.update(extra)
+    return L
+
+LECTS = [
+  lect(1, 'Prawo cywilne', 'Wady oświadczenia woli: błąd i podstęp', TODAY, 9, 50, 5320,
+       {'study':{'v':1, 'state':'done', 'topics':[{'title':'Podstęp', 'slides':[7], 'win':{'a':1, 'b':5}, 'ck':[], 'done':True, 'md':STUDY}], 'refs':REFS, 'startedAt':0}}),
+  lect(2, 'Prawo administracyjne', 'Decyzja administracyjna i jej elementy', TODAY - dt.timedelta(days=1), 11, 30, 5410),
+  lect(3, 'Legal English', 'Contract formation: offer and acceptance', TODAY - dt.timedelta(days=2), 8, 0, 4870),
+  lect(4, 'Prawo pracy', 'Rozwiązanie umowy o pracę bez wypowiedzenia', TODAY - dt.timedelta(days=6), 13, 15, 5180),
+  lect(5, 'Prawo cywilne', 'Czynności prawne i ich forma', TODAY - dt.timedelta(days=7), 9, 50, 5290),
+]
+EVENTS = [
+  {'id':'e1', 'date':day(4), 'time':'', 'text':'Oddanie eseju: contract law', 'course':'Legal English', 'src':'manual', 'created':1},
+  {'id':'e2', 'date':day(12), 'time':'10:00', 'text':'Kolokwium – wady oświadczenia woli', 'course':'Prawo cywilne', 'src':'auto', 'lid':'L1'},
+  {'id':'e3', 'date':day(15), 'time':'12:30', 'text':'Konsultacje w sprawie pracy semestralnej', 'course':'Prawo administracyjne', 'src':'manual', 'created':1},
+  {'id':'e4', 'date':day(19), 'time':'9:00', 'text':'Egzamin z prawa pracy', 'course':'Prawo pracy', 'src':'manual', 'created':1},
+]
+MATS = [
+  {'id':'MB', 'kind':'book', 'course':'Prawo cywilne', 'lid':'', 'name':'Prawo cywilne – część ogólna', 'pages':612, 'chars':1480000, 'chunks':980, 'added':1},
+  {'id':'MU', 'kind':'law', 'course':'Prawo cywilne', 'lid':'', 'name':'Kodeks cywilny', 'pages':402, 'chars':910000, 'chunks':1210, 'arts':1088, 'added':2},
+  {'id':'MP', 'kind':'slides', 'course':'Prawo cywilne', 'lid':'L1', 'name':'Wady oświadczenia woli', 'pages':24, 'chars':9100, 'chunks':24, 'added':3},
+]
+CFG = {'sttKey':'demo', 'lastCourse':'Prawo cywilne', 'events':EVENTS, 'lastBackupAt':int(dt.datetime.now().timestamp() * 1000),
+       'courses':{c:{} for c in ['Prawo cywilne', 'Prawo administracyjne', 'Legal English', 'Prawo pracy']}}
+
+async def main():
+    os.makedirs(OUT, exist_ok=True)
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-sandbox'])
+        ctx = await b.new_context(viewport={'width':390, 'height':844}, device_scale_factor=3, service_workers='block', color_scheme='light')
+        await ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent=%s;document.head.appendChild(s)})" % json.dumps(FONTS))
+        page = await ctx.new_page(); n = {'s':0}
+        async def h(route):
+            u = route.request.url
+            if 'transcriptions' in u:
+                i = n['s']; n['s'] += 1; return await route.fulfill(json={'text':TR[i % len(TR)]})
+            sm = json.loads(route.request.post_data)['messages'][0]['content']
+            txt = SUMMARY if 'TEMAT:' in sm else LIVE_NOTES
+            await route.fulfill(json={'choices':[{'message':{'content':txt}}]})
+        await page.route('https://api.groq.com/**', h)
+        await page.goto('http://localhost:8766/index.html')
+        await page.evaluate("cfg => { localStorage.clear(); localStorage.setItem('slucham_cfg', JSON.stringify(cfg)); localStorage.setItem('slucham_debug', JSON.stringify({minSeg:2,maxSeg:3,notesEverySec:7,noSkip:true,tpm:100000})); }", CFG)
+        await page.reload(); await page.wait_for_timeout(500)
+        await page.evaluate("async ([ls, ms]) => { for (const l of ls) await DB.put(l); for (const m of ms) await DB.putIn('materials', m); }", [LECTS, MATS])
+        await page.reload(); await page.wait_for_timeout(600)
+        await page.screenshot(path=OUT + '/home.png')
+
+        # lecture: study notes
+        await page.click('[data-act=open][data-id=L1]'); await page.wait_for_timeout(600)
+        await page.evaluate("document.querySelector('.study-tabs').scrollIntoView({block:'start'}); window.scrollBy(0,-12)"); await page.wait_for_timeout(300)
+        await page.screenshot(path=OUT + '/study.png')
+        await page.click('.src-chip.k-law'); await page.wait_for_timeout(700)
+        await page.screenshot(path=OUT + '/source.png')
+        await page.click('[data-act=srcclose]'); await page.wait_for_timeout(300)
+
+        # calendar
+        await page.goto('http://localhost:8766/index.html'); await page.wait_for_timeout(500)
+        await page.click('[data-act=cal]'); await page.wait_for_timeout(500)
+        await page.screenshot(path=OUT + '/calendar.png')
+
+        # live recording
+        await page.goto('http://localhost:8766/index.html'); await page.wait_for_timeout(500)
+        await page.click('[data-act=start]'); await page.wait_for_selector('#timer')
+        await page.wait_for_function("document.querySelector('#app').innerText.includes('Podstęp')", timeout=40000)
+        await page.wait_for_timeout(2500)
+        await page.screenshot(path=OUT + '/recording.png')
+        await page.click('[data-act=stop]'); await page.wait_for_timeout(1500)
+
+        # banner (also the social preview) and the screenshot strip
+        for name, w, hgt in [('banner', 1280, 640), ('screens', 1600, 0)]:
+            c2 = await b.new_context(viewport={'width':w, 'height':hgt or 900}, device_scale_factor=2)
+            pg = await c2.new_page(); await pg.goto('http://localhost:8766/docs/src/%s.html' % name); await pg.wait_for_timeout(500)
+            await pg.screenshot(path='docs/%s.png' % name, full_page=not hgt); await c2.close()
+        await b.close()
+
+asyncio.run(main())
