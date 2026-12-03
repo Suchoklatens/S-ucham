@@ -1,8 +1,9 @@
 import asyncio, json, re
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 D='/tmp/upd/'
 def bump(v):
-    for f in ['index.html','sw.js','version.json']:
+    for f in ['index.html','app.js','sw.js','version.json']:
         s=open(D+f,encoding='utf-8').read(); s=re.sub(r'2026-11-27\.\d+', v, s); open(D+f,'w',encoding='utf-8').write(s)
 async def main():
     bump('2026-11-27.12')

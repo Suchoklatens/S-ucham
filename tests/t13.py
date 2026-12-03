@@ -1,5 +1,6 @@
 import asyncio, json
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 URL = 'http://localhost:8766/index.html'
 RES = []
 def ok(name, cond, extra=''):

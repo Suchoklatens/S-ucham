@@ -1,6 +1,7 @@
 import asyncio, json, zipfile, io, sys, os
 VER = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'version.json')))['version']
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 URL = 'http://localhost:8766/index.html'
 NOTES = ('## Wina umyślna\n- **Zamiar ewentualny** – sprawca przewiduje możliwość popełnienia czynu i na to się godzi (art. 9 § 1 k.k.)\n'
          '- zabójstwo z art. 148 k.k. i art. 148 § 2 k.k.\n- **Ważne:** to będzie na kolokwium\n')
@@ -92,6 +93,7 @@ async def main():
 
         # 7. subject screen
         now = await page.evaluate('Date.now()')
+        await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
         await page.evaluate("async L => { for (const l of L){ await DB.put(l); LECT.push(l); } sortLect(); }", [
             {'id': 'Lk2', 'course': 'Prawo karne', 'topic': 'Formy stadialne', 'startedAt': now - 7 * 86400e3, 'durationSec': 5400, 'status': 'done', 'transcript': [{'t': 0, 'text': 'usiłowanie'}],
              'notes': '## Usiłowanie\n- **Usiłowanie** – zmierzanie bezpośrednio do dokonania (art. 13 § 1 k.k.)\n- **zamiar ewentualny**: przy usiłowaniu sporne\n', 'summary': '## Najważniejsze\n- usiłowanie', 'events': [{'date': '2026-12-20', 'text': 'kazus na zajęcia'}]}])

@@ -1,5 +1,6 @@
 import asyncio, json
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 SENT = ' '.join(f'Zdanie numer {i} o funkcjach kary, zemście i przywracaniu porządku społecznego w prawie karnym.' for i in range(1,140))
 async def main():
     async with async_playwright() as p:
@@ -21,6 +22,7 @@ async def main():
         await page.goto('http://localhost:8766/index.html')
         await page.evaluate("localStorage.setItem('slucham_cfg', JSON.stringify({sttKey:'k', notesEveryMin:3})); localStorage.setItem('slucham_debug', JSON.stringify({tpm:100000}))")
         now = await page.evaluate('Date.now()')
+        await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
         await page.evaluate("async l => { await DB.put(l); }", {'id':'LF','course':'Prawo karne','topic':'','startedAt':now-3600e3,'endedAt':now-1800e3,'durationSec':1830,'status':'interrupted','transcript':[{'t':0,'text':SENT}],'notes':'','summary':'','notedChars':0})
         await page.reload(); await page.wait_for_timeout(500)
         print('migrated notesEveryMin:', await page.evaluate("JSON.parse(localStorage.slucham_cfg).notesEveryMin"))

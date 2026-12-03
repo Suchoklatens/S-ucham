@@ -58,7 +58,7 @@ flowchart TD
   G --> H["Word, skrypt, fiszki"]
 ```
 
-- Cała aplikacja to `index.html` i `sw.js`. Service worker trzyma ją na urządzeniu, więc otwiera się bez internetu i sama pobiera nowe wersje (nigdy w trakcie nagrywania).
+- Cała aplikacja to `index.html` (wygląd), `app.js` (działanie) i `sw.js`. Service worker trzyma ją na urządzeniu, więc otwiera się bez internetu i sama pobiera nowe wersje (nigdy w trakcie nagrywania).
 - Wykłady, nagrania i tekst z PDF-ów leżą w pamięci przeglądarki (IndexedDB). Same pliki PDF nie są przechowywane, tylko wyciągnięty z nich tekst.
 - PDF-y czyta pdf.js bezpośrednio na urządzeniu. Do AI trafiają tylko fragmenty potrzebne do danego tematu.
 
@@ -129,6 +129,7 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 - Zapytania idą prosto z przeglądarki do dostawcy, szyfrowanym połączeniem (HTTPS). GitHub Pages, z którego ładuje się aplikacja, ich nie widzi.
 - Jeśli zmienisz w ustawieniach adres API, klucz pójdzie pod nowy adres. Wpisuj tam tylko adresy dostawców, którym ufasz. Aplikacja przyjmuje tylko adresy `https://` (i `http://localhost` dla lokalnego serwera), więc klucz nigdy nie idzie niezaszyfrowanym połączeniem.
 - Klucz nigdy nie trafia do adresu URL, do logów w konsoli ani do komunikatów o błędach. Aplikacja nie ma analityki ani skryptów z cudzych serwerów; czytnik PDF jest w repozytorium.
+- Strona ma politykę bezpieczeństwa treści (Content-Security-Policy): przeglądarka uruchamia tylko skrypty z plików aplikacji, a kod wstrzyknięty do strony (np. przez błąd w wyświetlaniu danych) się nie wykona.
 - Service worker obsługuje tylko pliki aplikacji z jej własnego adresu. Zapytań do API nie przechwytuje ani nie zapisuje.
 
 **Gdzie klucza nie ma**
@@ -168,7 +169,7 @@ Jeśli nie chcesz polegać na aktualizacjach autora, uruchom własną kopię. Wt
 2. W forku wejdź w Settings → Pages, w „Source” wybierz „Deploy from a branch”, gałąź `main`, folder `/ (root)`, i zapisz.
 3. Po minucie aplikacja działa pod `https://<twój-login>.github.io/S-ucham/`.
 
-Nowe wersje nie przyjdą same. Pobierasz je przyciskiem „Sync fork”, kiedy chcesz, i możesz wcześniej zobaczyć, co się zmieniło. Kod łatwo przejrzeć: aplikacja to w zasadzie jeden plik `index.html` bez zależności z internetu, plus pdf.js w oryginalnej wersji Mozilli w `vendor/pdfjs/`.
+Nowe wersje nie przyjdą same. Pobierasz je przyciskiem „Sync fork”, kiedy chcesz, i możesz wcześniej zobaczyć, co się zmieniło. Kod łatwo przejrzeć: aplikacja to w zasadzie dwa pliki, `index.html` i `app.js`, bez zależności z internetu, plus pdf.js w oryginalnej wersji Mozilli w `vendor/pdfjs/`.
 
 Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na komputerze wystarczy też lokalny serwer, np. `python3 -m http.server`, i adres `http://localhost:8000`. Telefon połączony z takim serwerem przez sieć domową nie dostanie jednak dostępu do mikrofonu, bo przeglądarki pozwalają na to tylko przez HTTPS albo na `localhost`.
 
@@ -195,6 +196,8 @@ Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na kompu
 ## Dla programistów
 
 - Bez kroku budowania: wystarczy dowolny serwer plików, np. `python3 -m http.server 8766`.
+- Przy każdym wydaniu numer wersji zmienia się w czterech miejscach: `APP_VERSION` w `app.js`, `?v=` przy `app.js` w `index.html`, `VERSION` w `sw.js` i `version.json`.
+- W `index.html` nie ma skryptów ani atrybutów `on…=`: polityka CSP by je zablokowała. Nowy kod idzie do `app.js`.
 - `tests/run.sh` uruchamia testy przeglądarkowe (Playwright w Pythonie, Chrome w `/usr/bin/google-chrome`); odpowiedzi Groq i Gladii są w nich podstawione. `tests/make_pdfs.py` tworzy testowe PDF-y.
 - `tests/shots.py` robi zrzuty do tego pliku z wymyślonych danych, a z `docs/src/` powstają `docs/banner.png` i `docs/screens.png`.
 - Czytnik PDF: [pdf.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache 2.0) w `vendor/pdfjs/`.

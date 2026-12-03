@@ -1,8 +1,8 @@
 // słuch'am: keeps the app's own files on the phone so it opens without internet.
-// Bump VERSION with every deploy (together with APP_VERSION in index.html and version.json).
+// Bump VERSION with every deploy, together with APP_VERSION in app.js, the ?v= after app.js in index.html and version.json.
 const VERSION = '2026-12-03.23';
 const CACHE = 'slucham-' + VERSION;
-const FILES = ['./', 'index.html', 'manifest.json', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'app.js', 'manifest.json', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(

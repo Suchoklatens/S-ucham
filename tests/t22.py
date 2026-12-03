@@ -2,6 +2,7 @@
 Run tests/make_pdfs.py first. Serves the repo at http://localhost:8766 (python3 -m http.server 8766 in the repo root)."""
 import asyncio, json, re, zipfile, io, os
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 from rt import roundtrip
 HERE = os.path.dirname(os.path.abspath(__file__)); FX = os.path.join(HERE, 'fixtures')
 URL = 'http://localhost:8766/index.html'
@@ -54,12 +55,13 @@ async def main():
         await ctx0.close()
 
         ctx = await b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True, service_workers='block')
-        page = await ctx.new_page(); errs = []; reqs = []; state = {'daily': False, 'n': 0, 'hold': False}
+        page = await ctx.new_page(); errs = []; reqs = []; state = {'daily': False, 'n': 0, 'hold': False, 'limit_after': None}
         page.on('pageerror', lambda e: errs.append(str(e)))
         page.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
         async def groq(route):
             body = json.loads(route.request.post_data); sm = body['messages'][0]['content']; us = body['messages'][1]['content']
             if 'Opracowujesz jeden temat' in sm:
+                if state['limit_after'] is not None and state['n'] >= state['limit_after']: state['daily'] = True
                 if state['daily']: return await route.fulfill(status=429, json={'error': {'message': 'Rate limit reached for model on tokens per day (TPD): Limit 200000, Used 199000. Please try again in 7m12s.'}})
                 while state['hold']: await asyncio.sleep(0.2)
                 reqs.append(us); state['n'] += 1
@@ -74,6 +76,7 @@ async def main():
              'transcript': [{'t': i * 300, 'text': t} for i, t in enumerate(TR)], 'notes': NOTES, 'summary': '## Najważniejsze\n- z zajęć', 'notedChars': 99999}
         L2 = {'id': 'Ladm2', 'course': 'Prawo administracyjne', 'topic': 'Bez prezentacji', 'startedAt': start - 7 * 86400e3, 'durationSec': 3000, 'status': 'done',
               'transcript': [{'t': i * 300, 'text': t} for i, t in enumerate(TR)], 'notes': NOTES, 'summary': '', 'notedChars': 99999}
+        await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
         await page.evaluate("async ls => { for (const l of ls){ await DB.put(l); LECT.push(l); } sortLect(); render(); }", [L, L2])
 
         # ---------- 1. materials ----------
@@ -120,14 +123,13 @@ async def main():
         ok('estimate shown', 'tys. tokenów' in await page.inner_text('#studybox'))
 
         # ---------- 4/6. run, daily limit, resume ----------
-        state['daily'] = False
+        # the daily limit hits after three topics (set before the start, so a fast run cannot finish first)
+        state['daily'] = False; state['limit_after'] = state['n'] + 3
         await page.click('[data-act=studygo]')
-        await page.wait_for_function("LECT.find(l=>l.id==='Ladm').study.topics.filter(t=>t.done).length >= 3", timeout=30000)
-        state['daily'] = True
         await page.wait_for_function("LECT.find(l=>l.id==='Ladm').study.state==='paused'", timeout=30000); await page.wait_for_timeout(300)
         done_at_pause = await page.evaluate("LECT.find(l=>l.id==='Ladm').study.topics.filter(t=>t.done).length")
-        ok('daily limit pauses with a message', 'dzienny limit' in (await page.inner_text('#studybox')).lower() and await page.locator('[data-act=studyrun]').count() == 1, done_at_pause)
-        state['daily'] = False
+        ok('daily limit pauses with a message', 'dzienny limit' in (await page.inner_text('#studybox')).lower() and await page.locator('[data-act=studyrun]').count() == 1 and done_at_pause == 3, done_at_pause)
+        state['daily'] = False; state['limit_after'] = None
         await page.evaluate("CFG.exhausted = {}; saveCfg()")
         state['hold'] = True
         await page.click('[data-act=studyrun]'); await page.wait_for_timeout(600)

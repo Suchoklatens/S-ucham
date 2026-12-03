@@ -1,5 +1,6 @@
 import asyncio, json, zipfile, io
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 RES=[]
 def ok(n,c,e=''):
     print(('PASS ' if c else 'FAIL ')+n+(' | '+str(e) if e!='' else '')); RES.append(bool(c))

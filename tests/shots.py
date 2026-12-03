@@ -2,6 +2,7 @@
 # Run from the repo root with the test server on :8766:  python3 tests/shots.py
 import asyncio, json, datetime as dt, os
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 
 OUT = 'docs/shots'
 FONTS = """:root:root{--sans:Inter,-apple-system,system-ui,sans-serif;--serif:"TeX Gyre Pagella","Palatino Linotype",Palatino,serif}"""
@@ -85,6 +86,7 @@ async def main():
         await page.goto('http://localhost:8766/index.html')
         await page.evaluate("cfg => { localStorage.clear(); localStorage.setItem('slucham_cfg', JSON.stringify(cfg)); localStorage.setItem('slucham_debug', JSON.stringify({minSeg:2,maxSeg:3,notesEverySec:7,noSkip:true,tpm:100000})); }", CFG)
         await page.reload(); await page.wait_for_timeout(500)
+        await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
         await page.evaluate("async ([ls, ms]) => { for (const l of ls) await DB.put(l); for (const m of ms) await DB.putIn('materials', m); }", [LECTS, MATS])
         await page.reload(); await page.wait_for_timeout(600)
         await page.screenshot(path=OUT + '/home.png')

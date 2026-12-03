@@ -1,5 +1,6 @@
 import asyncio, json, time
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 SENT = ' '.join(f'Zdanie {i} o winie, zamiarze bezpośrednim i ewentualnym w prawie karnym.' for i in range(1,70))
 async def main():
     async with async_playwright() as p:
@@ -53,6 +54,7 @@ async def main():
         print('quiz word file:', (await dl.value).suggested_filename)
         # ---- 5. archive: search, subject filter, backup reminder, course quiz
         now = await page.evaluate('Date.now()')
+        await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
         await page.evaluate("async L => { for (const l of L){ await DB.put(l); LECT.push(l); } sortLect(); }", [
           {'id':'Lx1','course':'Prawo cywilne','topic':'Wady oświadczenia woli','startedAt':now-10*86400e3,'durationSec':5400,'status':'done','transcript':[{'t':0,'text':'błąd istotny i podstęp'}],'notes':'## Błąd\n- **Błąd istotny** – uzasadnia przekonanie, że gdyby składający nie działał pod wpływem błędu, nie złożyłby oświadczenia','summary':'','notedChars':999},
           {'id':'Lx2','course':'Prawo cywilne','topic':'Przedawnienie','startedAt':now-9*86400e3,'durationSec':5100,'status':'done','transcript':[{'t':0,'text':'terminy przedawnienia roszczeń'}],'notes':'## Przedawnienie\n- termin podstawowy sześć lat','summary':'','notedChars':999}])

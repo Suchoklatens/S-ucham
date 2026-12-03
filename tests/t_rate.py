@@ -1,5 +1,6 @@
 import asyncio, json, time
 from playwright.async_api import async_playwright
+import cspwait  # noqa: F401 (wait_for_function under the CSP)
 SENT = ' '.join(f'Zdanie numer {i} o funkcjach kary, zemście i przywracaniu porządku społecznego w prawie karnym.' for i in range(1,95))
 async def main():
     async with async_playwright() as p:
@@ -24,6 +25,7 @@ async def main():
         now = await page.evaluate('Date.now()')
         lec = {'id':'LX','course':'Prawo karne','topic':'Stary','startedAt':now-3600e3,'endedAt':now-1800e3,'durationSec':1830,'status':'done','transcript':[{'t':0,'text':SENT}],'notes':'## Stare\n- x','summary':'','notedChars':len(SENT)//2}
         await page.evaluate("localStorage.setItem('slucham_cfg', JSON.stringify({sttKey:'k'})); localStorage.setItem('slucham_debug', JSON.stringify({tpm:5000}))")
+        await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
         await page.evaluate("async l => { await DB.put(l); }", lec)
         await page.reload(); await page.wait_for_timeout(500)
         print('boot fix (half-done shows as unfinished):', await page.inner_text('.entry-meta'))
