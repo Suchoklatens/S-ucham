@@ -1,15 +1,29 @@
 <!-- Robisz własną kopię (fork)? Podmień adres suchoklatens.github.io w tym pliku na adres swojej wersji. Szczegóły w sekcji „Bezpieczeństwo dla użytkowników” → „Najbezpieczniej: własna kopia”. -->
 <p align="center">
-  <img src="docs/banner.png" alt="słuch'am – dyktafon AI na wykłady: nagrywa wykład i robi z niego notatki gotowe do nauki, ze źródłami z podręcznika, ustawy i prezentacji" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.png">
+    <img src="docs/banner-light.png" alt="słuch'am – dyktafon AI na wykłady: nagrywa wykład i robi z niego notatki gotowe do nauki, ze źródłami z podręcznika, ustawy i prezentacji" width="100%">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://suchoklatens.github.io/S-ucham/"><b>Otwórz aplikację</b></a> ·
-  <a href="#czego-potrzebujesz">Czego potrzebujesz</a> ·
+  <a href="https://suchoklatens.github.io/S-ucham/"><img src="docs/open-app.svg" alt="Otwórz aplikację" height="44"></a>
+</p>
+
+<p align="center">
   <a href="#co-potrafi">Co potrafi</a> ·
+  <a href="#pierwsze-uruchomienie">Pierwsze uruchomienie</a> ·
   <a href="#ile-to-kosztuje">Ile to kosztuje</a> ·
-  <a href="#klucze-api">Klucze API</a> ·
+  <a href="#jak-to-działa">Jak to działa</a> ·
+  <a href="#prywatność">Prywatność</a> ·
   <a href="#bezpieczeństwo-dla-użytkowników">Bezpieczeństwo</a>
+</p>
+
+<p align="center">
+  <a href="https://suchoklatens.github.io/S-ucham/"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fsuchoklatens.github.io%2FS-ucham%2Fversion.json&query=%24.version&label=wersja&color=5e554a" alt="Aktualna wersja aplikacji"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-MIT-5e554a" alt="Licencja MIT"></a>
+  <img src="https://img.shields.io/badge/serwer-brak-5e554a" alt="Bez serwera">
+  <img src="https://img.shields.io/badge/koszt-0_z%C5%82-5e554a" alt="Za darmo">
 </p>
 
 **słuch'am** to darmowy dyktafon AI na wykłady, działający w przeglądarce na telefonie i komputerze. Telefon albo laptop leży na ławce, a aplikacja na bieżąco zamienia mowę na tekst i co kilka minut dopisuje uporządkowane notatki. Po zajęciach łączy nagranie z podręcznikiem, ustawą i prezentacją w PDF i pisze z tego notatki do nauki, w których przy każdej definicji widać, skąd pochodzi.
@@ -17,7 +31,10 @@
 Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, którą można zainstalować jak zwykłą aplikację, a transkrypcję i notatki robi darmowe API Groq na kluczu użytkownika.
 
 <p align="center">
-  <img src="docs/screens.png" alt="Cztery ekrany aplikacji: nagrywanie z notatkami na żywo, notatka do nauki ze źródłami przy każdym punkcie, podgląd artykułu ustawy i kalendarz terminów" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens-1-dark.png">
+    <img src="docs/screens-1-light.png" alt="Trzy ekrany aplikacji: ekran startowy z przyciskiem „Zacznij słuchać”, powtórką na dziś i terminami; nagrywanie z notatkami dopisywanymi na żywo; wykład po zajęciach z paskiem narzędzi i notatką do nauki ze źródłami" width="100%">
+  </picture>
 </p>
 
 ## Co potrafi
@@ -51,107 +68,12 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 **Rozmowy**
 - Osobny tryb na konsultacje i spotkania: rozpoznaje osoby po głosie (Gladia) i robi notatki z ustaleniami, zadaniami i terminami.
 
-## Jak to działa
-
-Aplikacja nie ma serwera. Wszystko, co da się zrobić na urządzeniu, dzieje się na urządzeniu: nagrywanie, czytanie PDF-ów, wyszukiwanie źródeł, sprawdzanie notatek i tworzenie plików Word. Do AI (Groq) idzie tylko to, czego nie da się zrobić lokalnie: rozpoznanie mowy i pisanie tekstu.
-
-### Na wykładzie
-
-```mermaid
-flowchart TD
-  subgraph U["Na urządzeniu"]
-    M["Mikrofon"] --> S["Fragment<br>22–38 s,<br>cięty w ciszy"]
-    S -->|"sama cisza"| X["Pominięty"]
-    S --> Q["Kolejka<br>w pamięci"]
-    T["Transkrypcja"]
-    Z["Notatki<br>z zajęć"]
-    K["Kalendarz"]
-  end
-  subgraph G["Groq"]
-    W["Whisper<br>rozpoznaje mowę"]
-    N["Model AI<br>pisze notatki"]
-  end
-  Q -->|"HTTPS"| W
-  W --> T
-  T -->|"co 5 minut<br>nowy tekst"| N
-  N --> Z
-  N -->|"zapowiedziane<br>terminy"| K
-```
-
-1. Mikrofon nagrywa bez przerwy. Co 22–38 sekund aplikacja odcina fragment w chwili ciszy, żeby nie przeciąć słowa. Fragmenty, w których nic nie słychać, są pomijane i nie zużywają limitu.
-2. Każdy fragment najpierw trafia do kolejki w pamięci telefonu, a dopiero potem jest wysyłany do Whispera na Groq. Gdy brakuje internetu albo Groq odmawia, fragment czeka w kolejce i wysyła się później. Z transkrypcji nic nie ginie, nawet jeśli aplikacja zostanie zamknięta.
-3. Do Whispera razem z dźwiękiem idą nazwa przedmiotu, ważne pojęcia z przedmiotu i końcówka dotychczasowej transkrypcji. Dzięki temu lepiej rozpoznaje nazwiska i terminy, a zdania na granicy fragmentów się nie rwą.
-4. Co 5 minut (do ustawienia od 2 do 5) nowy fragment transkrypcji trafia do modelu, który dopisuje notatki. Model dostaje tylko tekst, który jeszcze nie został opracowany. Gdy skończy się dzienny limit głównego modelu, notatki pisze następny z listy zapasowej.
-5. Notatki zawierają znaczniki czasu, które łączą każdy punkt z miejscem w transkrypcji i w nagraniu. Terminy zapowiedziane na zajęciach (kolokwium, oddanie pracy) model oznacza osobno, a aplikacja wpisuje je do kalendarza z datą liczoną od dnia wykładu.
-6. Ekran nie gaśnie w trakcie nagrywania, a nagranie w całości zostaje na urządzeniu do odsłuchu.
-
-### Opracuj do nauki
-
-```mermaid
-flowchart TD
-  subgraph U["Na urządzeniu"]
-    P["PDF: podręcznik,<br>ustawa, slajdy"] --> J["pdf.js<br>czyta tekst"]
-    J --> C["Usunięcie nagłówków,<br>stopek i numerów"]
-    C --> F["Fragmenty:<br>strony, artykuły,<br>slajdy"]
-    F --> DB[("Pamięć<br>przeglądarki")]
-    SL["Slajdy<br>wykładu"] --> TM["Lista<br>tematów"]
-    TM --> R["3 najlepsze<br>fragmenty<br>na temat"]
-    DB --> R
-    TR["Transkrypcja"] --> AL["Pasujący<br>kawałek<br>nagrania"]
-    TM --> AL
-    V["Sprawdzenie<br>źródeł i liczb"]
-    OUT["Notatki<br>do nauki"]
-  end
-  subgraph G["Groq"]
-    AI["Model AI<br>pisze temat"]
-  end
-  R --> AI
-  AL --> AI
-  AI --> V
-  V --> OUT
-```
-
-1. **Import PDF.** pdf.js czyta plik na urządzeniu. Aplikacja usuwa powtarzające się nagłówki, stopki i numery stron, skleja wyrazy przeniesione do następnej linii i zachowuje indeksy górne, żeby art. 2¹ nie zamienił się w art. 21.
-2. **Podział na fragmenty.** Podręcznik dzieli się na kawałki po 1200–1800 znaków z numerami stron, ustawa na artykuły, prezentacja na slajdy. W pamięci zostaje tylko tekst, sam plik PDF nie jest przechowywany. Skany bez tekstu są odrzucane.
-3. **Tematy.** Aplikacja układa tematy z tytułów slajdów: łączy slajdy o tym samym tytule i pomija stronę tytułową, plan i bibliografię. Bez prezentacji tematy powstają z działów notatek z zajęć.
-4. **Dobór źródeł.** Do każdego tematu aplikacja wybiera na urządzeniu 3 najlepiej pasujące fragmenty ze wszystkich podręczników i ustaw przedmiotu. Numer artykułu w temacie ma pierwszeństwo przed podobieństwem słów. Do AI trafiają tylko te fragmenty, nie cała książka.
-5. **Fragment wykładu.** Aplikacja szuka w transkrypcji miejsca, w którym omawiano dany temat, i dołącza je, żeby notatka zawierała to, co prowadzący podkreślił.
-6. **Pisanie.** Model dostaje slajd, fragmenty źródeł i kawałek wykładu, z zasadą: definicje, przesłanki i liczby tylko ze źródeł pisanych. Każdy temat to jedno zapytanie, mieszczące się w limicie tokenów na minutę.
-7. **Sprawdzenie.** Na urządzeniu aplikacja przypina do każdego punktu jego źródło (strona, artykuł, slajd, czas nagrania), usuwa odwołania do źródeł, których model nie dostał, i oznacza „do sprawdzenia” liczby, których nie ma w materiałach.
-8. **Postęp.** Każdy gotowy temat zapisuje się od razu. Gdy skończy się dzienny limit albo zamkniesz aplikację, opracowanie wznowi się od następnego tematu.
-
-### Dokąd trafiają dane
-
-| Co | Gdzie |
-|---|---|
-| Nagranie dźwięku, zdjęcia, pliki PDF | tylko na urządzeniu |
-| Fragmenty dźwięku (co 22–38 s) | Groq, do transkrypcji |
-| Tekst transkrypcji i notatek | Groq, do notatek, quizu i pytań do notatek |
-| Wybrane fragmenty podręcznika, ustawy i slajdów | Groq, do opracowania tematu |
-| Zrzut ekranu z terminami | Groq, do odczytania dat |
-| Nazwa szukanej ustawy | ISAP (api.sejm.gov.pl), bez kluczy i danych o Tobie |
-| Całe nagranie rozmowy (tryb „Rozmowa”) | Gladia, do rozpoznania osób; po zakończeniu aplikacja usuwa je z serwerów Gladii |
-| Klucze API | tylko do własnego dostawcy, zob. [Klucze API](#klucze-api) |
-
-### Budowa
-
-- Cała aplikacja to trzy pliki: `index.html` (wygląd), `app.js` (działanie) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu; dwie biblioteki (pdf.js i ts-fsrs) leżą w `vendor/`.
-- Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania. Biblioteki z `vendor/` mają osobną pamięć, której aktualizacje aplikacji nie kasują.
-- Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania, zdjęcia, materiały i ich fragmenty.
-- Pliki Word, skrypty przedmiotu i pliki kalendarza (.ics) powstają w całości na urządzeniu.
-- Polityka bezpieczeństwa treści (CSP) pozwala uruchamiać tylko skrypty samej aplikacji i ładować obrazy oraz style tylko z jej plików. Połączenia sieciowe są możliwe tylko szyfrowane (HTTPS), poza lokalnym serwerem na tym samym komputerze.
-
-## Ile to kosztuje
-
-Nic, dopóki wystarczają dzienne limity darmowego planu Groq:
-
-| Usługa | Model | Limit na dzień |
-|---|---|---|
-| Transkrypcja | `whisper-large-v3` | 8 godzin nagrania |
-| Notatki | `openai/gpt-oss-120b` | 200 tys. tokenów |
-| Zapas, gdy limit się skończy | `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` | po 200 tys. tokenów |
-
-Gdy jeden model wyczerpie limit, notatki pisze następny. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens-2-dark.png">
+    <img src="docs/screens-2-light.png" alt="Trzy ekrany aplikacji: podgląd artykułu ustawy jako źródła punktu notatki; powtórka z czterema ocenami i źródłem przy odpowiedzi; kalendarz z terminami kolokwiów i egzaminów" width="100%">
+  </picture>
+</p>
 
 ## Czego potrzebujesz
 
@@ -184,6 +106,118 @@ Najlepiej sprawdzona jest na iPhonie w Safari i w Chrome na komputerze. Na Andro
 **4. Próba.** Zrób najpierw pięciominutowe nagranie i sprawdź notatki.
 
 Aplikacja może też korzystać z innego API zgodnego z OpenAI: adres i nazwy modeli zmienia się w ustawieniach.
+
+## Ile to kosztuje
+
+Nic, dopóki wystarczają dzienne limity darmowego planu Groq:
+
+| Usługa | Model | Limit na dzień |
+|---|---|---|
+| Transkrypcja | `whisper-large-v3` | 8 godzin nagrania |
+| Notatki | `openai/gpt-oss-120b` | 200 tys. tokenów |
+| Zapas, gdy limit się skończy | `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` | po 200 tys. tokenów |
+
+Gdy jeden model wyczerpie limit, notatki pisze następny. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
+
+## Jak to działa
+
+Aplikacja nie ma serwera. Wszystko, co da się zrobić na urządzeniu, dzieje się na urządzeniu: nagrywanie, czytanie PDF-ów, wyszukiwanie źródeł, sprawdzanie notatek i tworzenie plików Word. Do AI (Groq) idzie tylko to, czego nie da się zrobić lokalnie: rozpoznanie mowy i pisanie tekstu.
+
+### Na wykładzie
+
+```mermaid
+flowchart TD
+  subgraph U["Na urządzeniu"]
+    M["Mikrofon"] --> S["Fragment<br>22–38 s,<br>cięty w ciszy"]
+    S -->|"sama cisza"| X["Pominięty"]
+    S --> Q["Kolejka<br>w pamięci"]
+    T["Transkrypcja"]
+    Z["Notatki<br>z zajęć"]
+    K["Kalendarz"]
+  end
+  subgraph G["Groq"]
+    W["Whisper<br>rozpoznaje mowę"]
+    N["Model AI<br>pisze notatki"]
+  end
+  Q -->|"HTTPS"| W
+  W --> T
+  T -->|"co 5 minut<br>nowy tekst"| N
+  N --> Z
+  N -->|"zapowiedziane<br>terminy"| K
+```
+
+<details>
+<summary><b>Krok po kroku</b></summary>
+
+1. Mikrofon nagrywa bez przerwy. Co 22–38 sekund aplikacja odcina fragment w chwili ciszy, żeby nie przeciąć słowa. Fragmenty, w których nic nie słychać, są pomijane i nie zużywają limitu.
+2. Każdy fragment najpierw trafia do kolejki w pamięci telefonu, a dopiero potem jest wysyłany do Whispera na Groq. Gdy brakuje internetu albo Groq odmawia, fragment czeka w kolejce i wysyła się później. Z transkrypcji nic nie ginie, nawet jeśli aplikacja zostanie zamknięta.
+3. Do Whispera razem z dźwiękiem idą nazwa przedmiotu, ważne pojęcia z przedmiotu i końcówka dotychczasowej transkrypcji. Dzięki temu lepiej rozpoznaje nazwiska i terminy, a zdania na granicy fragmentów się nie rwą.
+4. Co 5 minut (do ustawienia od 2 do 5) nowy fragment transkrypcji trafia do modelu, który dopisuje notatki. Model dostaje tylko tekst, który jeszcze nie został opracowany. Gdy skończy się dzienny limit głównego modelu, notatki pisze następny z listy zapasowej.
+5. Notatki zawierają znaczniki czasu, które łączą każdy punkt z miejscem w transkrypcji i w nagraniu. Terminy zapowiedziane na zajęciach (kolokwium, oddanie pracy) model oznacza osobno, a aplikacja wpisuje je do kalendarza z datą liczoną od dnia wykładu.
+6. Ekran nie gaśnie w trakcie nagrywania, a nagranie w całości zostaje na urządzeniu do odsłuchu.
+
+</details>
+
+### Opracuj do nauki
+
+```mermaid
+flowchart TD
+  subgraph U["Na urządzeniu"]
+    P["PDF: podręcznik,<br>ustawa, slajdy"] --> J["pdf.js<br>czyta tekst"]
+    J --> C["Usunięcie nagłówków,<br>stopek i numerów"]
+    C --> F["Fragmenty:<br>strony, artykuły,<br>slajdy"]
+    F --> DB[("Pamięć<br>przeglądarki")]
+    SL["Slajdy<br>wykładu"] --> TM["Lista<br>tematów"]
+    TM --> R["3 najlepsze<br>fragmenty<br>na temat"]
+    DB --> R
+    TR["Transkrypcja"] --> AL["Pasujący<br>kawałek<br>nagrania"]
+    TM --> AL
+    V["Sprawdzenie<br>źródeł i liczb"]
+    OUT["Notatki<br>do nauki"]
+  end
+  subgraph G["Groq"]
+    AI["Model AI<br>pisze temat"]
+  end
+  R --> AI
+  AL --> AI
+  AI --> V
+  V --> OUT
+```
+
+<details>
+<summary><b>Krok po kroku</b></summary>
+
+1. **Import PDF.** pdf.js czyta plik na urządzeniu. Aplikacja usuwa powtarzające się nagłówki, stopki i numery stron, skleja wyrazy przeniesione do następnej linii i zachowuje indeksy górne, żeby art. 2¹ nie zamienił się w art. 21.
+2. **Podział na fragmenty.** Podręcznik dzieli się na kawałki po 1200–1800 znaków z numerami stron, ustawa na artykuły, prezentacja na slajdy. W pamięci zostaje tylko tekst, sam plik PDF nie jest przechowywany. Skany bez tekstu są odrzucane.
+3. **Tematy.** Aplikacja układa tematy z tytułów slajdów: łączy slajdy o tym samym tytule i pomija stronę tytułową, plan i bibliografię. Bez prezentacji tematy powstają z działów notatek z zajęć.
+4. **Dobór źródeł.** Do każdego tematu aplikacja wybiera na urządzeniu 3 najlepiej pasujące fragmenty ze wszystkich podręczników i ustaw przedmiotu. Numer artykułu w temacie ma pierwszeństwo przed podobieństwem słów. Do AI trafiają tylko te fragmenty, nie cała książka.
+5. **Fragment wykładu.** Aplikacja szuka w transkrypcji miejsca, w którym omawiano dany temat, i dołącza je, żeby notatka zawierała to, co prowadzący podkreślił.
+6. **Pisanie.** Model dostaje slajd, fragmenty źródeł i kawałek wykładu, z zasadą: definicje, przesłanki i liczby tylko ze źródeł pisanych. Każdy temat to jedno zapytanie, mieszczące się w limicie tokenów na minutę.
+7. **Sprawdzenie.** Na urządzeniu aplikacja przypina do każdego punktu jego źródło (strona, artykuł, slajd, czas nagrania), usuwa odwołania do źródeł, których model nie dostał, i oznacza „do sprawdzenia” liczby, których nie ma w materiałach.
+8. **Postęp.** Każdy gotowy temat zapisuje się od razu. Gdy skończy się dzienny limit albo zamkniesz aplikację, opracowanie wznowi się od następnego tematu.
+
+</details>
+
+### Dokąd trafiają dane
+
+| Co | Gdzie |
+|---|---|
+| Nagranie dźwięku, zdjęcia, pliki PDF | tylko na urządzeniu |
+| Fragmenty dźwięku (co 22–38 s) | Groq, do transkrypcji |
+| Tekst transkrypcji i notatek | Groq, do notatek, quizu i pytań do notatek |
+| Wybrane fragmenty podręcznika, ustawy i slajdów | Groq, do opracowania tematu |
+| Zrzut ekranu z terminami | Groq, do odczytania dat |
+| Nazwa szukanej ustawy | ISAP (api.sejm.gov.pl), bez kluczy i danych o Tobie |
+| Całe nagranie rozmowy (tryb „Rozmowa”) | Gladia, do rozpoznania osób; po zakończeniu aplikacja usuwa je z serwerów Gladii |
+| Klucze API | tylko do własnego dostawcy, zob. [Klucze API](#klucze-api) |
+
+### Budowa
+
+- Cała aplikacja to trzy pliki: `index.html` (wygląd), `app.js` (działanie) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu; dwie biblioteki (pdf.js i ts-fsrs) leżą w `vendor/`.
+- Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania. Biblioteki z `vendor/` mają osobną pamięć, której aktualizacje aplikacji nie kasują.
+- Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania, zdjęcia, materiały i ich fragmenty.
+- Pliki Word, skrypty przedmiotu i pliki kalendarza (.ics) powstają w całości na urządzeniu.
+- Polityka bezpieczeństwa treści (CSP) pozwala uruchamiać tylko skrypty samej aplikacji i ładować obrazy oraz style tylko z jej plików. Połączenia sieciowe są możliwe tylko szyfrowane (HTTPS), poza lokalnym serwerem na tym samym komputerze.
 
 ## Prywatność
 
@@ -280,7 +314,7 @@ Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na kompu
 - Przy każdym wydaniu numer wersji zmienia się w czterech miejscach: `APP_VERSION` w `app.js`, `?v=` przy `app.js` w `index.html`, `VERSION` w `sw.js` i `version.json`.
 - W `index.html` nie ma skryptów ani atrybutów `on…=`: polityka CSP by je zablokowała. Nowy kod idzie do `app.js`.
 - `tests/run.sh` uruchamia testy przeglądarkowe (Playwright w Pythonie, Chrome w `/usr/bin/google-chrome`); odpowiedzi Groq i Gladii są w nich podstawione. `tests/make_pdfs.py` tworzy testowe PDF-y.
-- `tests/shots.py` robi zrzuty do tego pliku z wymyślonych danych, a z `docs/src/` powstają `docs/banner.png` i `docs/screens.png`.
+- `tests/shots.py` robi obrazki do tego pliku z wymyślonych danych, w jasnym i ciemnym motywie: baner, dwa rzędy ekranów (układ w `docs/src/`) i `docs/social-preview.png` do podglądu linku w ustawieniach repozytorium.
 - Czytnik PDF: [pdf.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache 2.0) w `vendor/pdfjs/`. Pliki są identyczne z oficjalnym pakietem `pdfjs-dist` 6.5.438 (`legacy/build` i `cmaps`); sumy kontrolne w `tests/vendor.sha256` sprawdza `tests/run.sh`.
 - Powtórki: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) (Open Spaced Repetition, MIT) w `vendor/ts-fsrs/`, plik `dist/index.umd.js` z pakietu `ts-fsrs` 6.0.1, też w sumach kontrolnych.
 - Ustawy: publiczne [API ELI Sejmu](https://api.sejm.gov.pl/eli.html), które pozwala na zapytania z przeglądarki. `tests/t26live.py` sprawdza je na prawdziwym serwerze.

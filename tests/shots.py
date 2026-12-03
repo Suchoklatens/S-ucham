@@ -1,6 +1,11 @@
-# Screenshots for the README (docs/shots/*.png), made from invented demo data.
+# Pictures for the README, made from invented demo data, in the light and the dark theme:
+#   docs/banner-light.png, docs/banner-dark.png        banner (rounded card)
+#   docs/screens-1-*.png, docs/screens-2-*.png          two rows of three screens, transparent background
+#   docs/social-preview.png                              1280x640, for Settings -> Social preview on GitHub
+# The single screens go to docs/shots/<theme>/ (not kept in the repository); docs/src/*.html lays them out.
 # Run from the repo root with the test server on :8766:  python3 tests/shots.py
-import asyncio, json, datetime as dt, os
+# Smaller files when the imagequant package is installed (pip install imagequant).
+import asyncio, io, json, datetime as dt, os
 from playwright.async_api import async_playwright
 import cspwait  # noqa: F401 (wait_for_function under the CSP)
 
@@ -46,13 +51,26 @@ def lect(i, course, topic, d, h, m, dur, extra=None):
     if extra: L.update(extra)
     return L
 
+NOW = int(dt.datetime.now().timestamp() * 1000); DAY = 86400000
+QUIZ1 = {'at':NOW - 4 * DAY, 'from':'study', 'items':[
+  {'q':'Czy przy podstępie błąd musi być istotny?', 'a':'Nie. Art. 86 § 1 k.c. pozwala uchylić się od skutków oświadczenia także wtedy, gdy błąd nie był istotny ani nie dotyczył treści czynności prawnej.', 'r':[['L1', 1]],
+   'due':NOW - 3600000, 'f':{'due':NOW - 3600000, 's':1.4, 'd':6.2, 'sd':1, 'r':2, 'l':0, 'ls':0, 'st':2, 'lr':NOW - DAY - 3600000}},
+  {'q':'Kiedy podstęp osoby trzeciej działa jak podstęp strony?', 'a':'Gdy strona o nim wiedziała i nie zawiadomiła drugiej strony albo gdy czynność była nieodpłatna.', 'r':[['L1', 1]]},
+  {'q':'Jakie są przesłanki podstępu?', 'a':'Działanie umyślne, wywołanie błędu albo utwierdzenie w nim oraz wpływ błędu na złożenie oświadczenia.', 'r':[['L1', 0], ['L1', 3]]},
+  {'q':'W jakim terminie można uchylić się od skutków oświadczenia?', 'a':'W ciągu roku od wykrycia błędu.', 'r':[['L1', 2]]},
+]}
+QUIZ5 = {'at':NOW - 9 * DAY, 'from':'notes', 'items':[
+  {'q':'Czym różni się forma pisemna od dokumentowej?', 'a':'Forma pisemna wymaga własnoręcznego podpisu, dokumentowa tylko oświadczenia w postaci dokumentu.'},
+  {'q':'Jaki jest skutek niezachowania formy ad probationem?', 'a':'Ograniczenia dowodowe, a nie nieważność czynności.'},
+  {'q':'Kiedy forma aktu notarialnego jest wymagana?', 'a':'Między innymi przy przeniesieniu własności nieruchomości.', 'due':NOW + 6 * DAY, 'box':3},
+]}
 LECTS = [
   lect(1, 'Prawo cywilne', 'Wady oświadczenia woli: błąd i podstęp', TODAY, 9, 50, 5320,
-       {'study':{'v':1, 'state':'done', 'topics':[{'title':'Podstęp', 'slides':[7], 'win':{'a':1, 'b':5}, 'ck':[], 'done':True, 'md':STUDY}], 'refs':REFS, 'startedAt':0}}),
+       {'study':{'v':1, 'state':'done', 'topics':[{'title':'Podstęp', 'slides':[7], 'win':{'a':1, 'b':5}, 'ck':[], 'done':True, 'md':STUDY}], 'refs':REFS, 'startedAt':0}, 'quiz':QUIZ1}),
   lect(2, 'Prawo administracyjne', 'Decyzja administracyjna i jej elementy', TODAY - dt.timedelta(days=1), 11, 30, 5410),
   lect(3, 'Legal English', 'Contract formation: offer and acceptance', TODAY - dt.timedelta(days=2), 8, 0, 4870),
   lect(4, 'Prawo pracy', 'Rozwiązanie umowy o pracę bez wypowiedzenia', TODAY - dt.timedelta(days=6), 13, 15, 5180),
-  lect(5, 'Prawo cywilne', 'Czynności prawne i ich forma', TODAY - dt.timedelta(days=7), 9, 50, 5290),
+  lect(5, 'Prawo cywilne', 'Czynności prawne i ich forma', TODAY - dt.timedelta(days=7), 9, 50, 5290, {'quiz':QUIZ5}),
 ]
 EVENTS = [
   {'id':'e1', 'date':day(4), 'time':'', 'text':'Oddanie eseju: contract law', 'course':'Legal English', 'src':'manual', 'created':1},
@@ -68,55 +86,73 @@ MATS = [
 CFG = {'sttKey':'demo', 'lastCourse':'Prawo cywilne', 'events':EVENTS, 'lastBackupAt':int(dt.datetime.now().timestamp() * 1000),
        'courses':{c:{} for c in ['Prawo cywilne', 'Prawo administracyjne', 'Legal English', 'Prawo pracy']}}
 
+IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+BASE = 'http://localhost:8766/'
+
+async def screens(b, theme):
+    """The single screens of one theme -> docs/shots/<theme>/*.png"""
+    out = OUT + '/' + theme; os.makedirs(out, exist_ok=True)
+    ctx = await b.new_context(viewport={'width':390, 'height':844}, device_scale_factor=3, service_workers='block', color_scheme=theme, user_agent=IPHONE)
+    await ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent=%s;document.head.appendChild(s)})" % json.dumps(FONTS))
+    page = await ctx.new_page(); n = {'s':0}; errs = []
+    page.on('pageerror', lambda e: errs.append(str(e)))
+    async def h(route):
+        u = route.request.url
+        if 'transcriptions' in u:
+            i = n['s']; n['s'] += 1; return await route.fulfill(json={'text':TR[i % len(TR)]})
+        sm = json.loads(route.request.post_data)['messages'][0]['content']
+        await route.fulfill(json={'choices':[{'message':{'content':SUMMARY if 'TEMAT:' in sm else LIVE_NOTES}}]})
+    await page.route('https://api.groq.com/**', h)
+    await page.goto(BASE + 'index.html')
+    await page.evaluate("cfg => { localStorage.clear(); localStorage.setItem('slucham_cfg', JSON.stringify(cfg)); localStorage.setItem('slucham_debug', JSON.stringify({minSeg:2,maxSeg:3,notesEverySec:7,noSkip:true,tpm:100000})); }", CFG)
+    await page.reload(); await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
+    await page.evaluate("async ([ls, ms]) => { for (const l of ls) await DB.put(l); for (const m of ms) await DB.putIn('materials', m); }", [LECTS, MATS])
+    await page.reload(); await page.wait_for_function('!!DB.db && LECT.length > 0'); await page.wait_for_timeout(600)
+    async def shot(name): await page.wait_for_timeout(700); await page.screenshot(path=out + '/' + name + '.png')
+
+    # home: subject typed in, review of the day, upcoming dates
+    await page.fill('#course', 'Prawo cywilne'); await page.evaluate("document.activeElement.blur()"); await shot('home')
+    # lecture: the tools and the start of the study notes
+    await page.evaluate("go('lecture','L1')"); await shot('lecture')
+    # the study notes, and a source opened from them
+    await page.evaluate("document.querySelector('.study-tabs').scrollIntoView({block:'start'}); window.scrollBy(0,-12)"); await shot('study')
+    await page.click('.src-chip.k-law'); await shot('source'); await page.click('[data-act=srcclose]')
+    # review of the day: an answered question with its source and the four grades
+    await page.evaluate("go('home')"); await page.click('.review-btn'); await page.wait_for_selector('.study-q')
+    await page.click('[data-act=reveal]'); await page.wait_for_selector('.study-btns.four'); await shot('review')
+    # calendar
+    await page.evaluate("go('cal')"); await shot('calendar')
+    # live recording (last: it adds a lecture)
+    await page.evaluate("go('home')"); await page.fill('#course', 'Prawo cywilne'); await page.click('[data-act=start]'); await page.wait_for_selector('#timer')
+    await page.wait_for_function("document.querySelector('#app').innerText.includes('Podstęp')", timeout=40000)
+    await page.wait_for_timeout(2500); await page.screenshot(path=out + '/recording.png')
+    await page.evaluate("stopRecording()"); await page.wait_for_function('!R', timeout=30000)
+    if errs: print(theme, 'page errors:', errs)
+    await ctx.close()
+
+def save_png(data, path, colours=256):
+    """Writes the PNG with a 256-colour palette when imagequant is there (about a third of the size, no visible change)."""
+    try:
+        import imagequant; from PIL import Image
+        imagequant.quantize_pil_image(Image.open(io.BytesIO(data)).convert('RGBA'), dithering_level=1.0, max_colors=colours).save(path, optimize=True)
+    except ImportError:
+        open(path, 'wb').write(data)
+
+async def layouts(b):
+    jobs = [('banner.html?theme=%s' % t, 'docs/banner-%s.png' % t, 1280, 640, True) for t in ('light', 'dark')]
+    jobs += [('screens.html?theme=%s&row=%d' % (t, r), 'docs/screens-%d-%s.png' % (r, t), 1200, 0, True) for t in ('light', 'dark') for r in (1, 2)]
+    jobs += [('banner.html?theme=light&social=1', 'docs/social-preview.png', 1280, 640, False)]
+    for url, path, w, hgt, clear in jobs:
+        c = await b.new_context(viewport={'width':w, 'height':hgt or 900}, device_scale_factor=2)
+        pg = await c.new_page(); await pg.goto(BASE + 'docs/src/' + url); await pg.wait_for_timeout(700)
+        save_png(await pg.screenshot(full_page=not hgt, omit_background=clear), path); await c.close()
+        print(path, os.path.getsize(path) // 1024, 'kB')
+
 async def main():
-    os.makedirs(OUT, exist_ok=True)
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-sandbox'])
-        ctx = await b.new_context(viewport={'width':390, 'height':844}, device_scale_factor=3, service_workers='block', color_scheme='light')
-        await ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent=%s;document.head.appendChild(s)})" % json.dumps(FONTS))
-        page = await ctx.new_page(); n = {'s':0}
-        async def h(route):
-            u = route.request.url
-            if 'transcriptions' in u:
-                i = n['s']; n['s'] += 1; return await route.fulfill(json={'text':TR[i % len(TR)]})
-            sm = json.loads(route.request.post_data)['messages'][0]['content']
-            txt = SUMMARY if 'TEMAT:' in sm else LIVE_NOTES
-            await route.fulfill(json={'choices':[{'message':{'content':txt}}]})
-        await page.route('https://api.groq.com/**', h)
-        await page.goto('http://localhost:8766/index.html')
-        await page.evaluate("cfg => { localStorage.clear(); localStorage.setItem('slucham_cfg', JSON.stringify(cfg)); localStorage.setItem('slucham_debug', JSON.stringify({minSeg:2,maxSeg:3,notesEverySec:7,noSkip:true,tpm:100000})); }", CFG)
-        await page.reload(); await page.wait_for_timeout(500)
-        await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
-        await page.evaluate("async ([ls, ms]) => { for (const l of ls) await DB.put(l); for (const m of ms) await DB.putIn('materials', m); }", [LECTS, MATS])
-        await page.reload(); await page.wait_for_timeout(600)
-        await page.screenshot(path=OUT + '/home.png')
-
-        # lecture: study notes
-        await page.click('[data-act=open][data-id=L1]'); await page.wait_for_timeout(600)
-        await page.evaluate("document.querySelector('.study-tabs').scrollIntoView({block:'start'}); window.scrollBy(0,-12)"); await page.wait_for_timeout(300)
-        await page.screenshot(path=OUT + '/study.png')
-        await page.click('.src-chip.k-law'); await page.wait_for_timeout(700)
-        await page.screenshot(path=OUT + '/source.png')
-        await page.click('[data-act=srcclose]'); await page.wait_for_timeout(300)
-
-        # calendar
-        await page.goto('http://localhost:8766/index.html'); await page.wait_for_timeout(500)
-        await page.click('[data-act=cal]'); await page.wait_for_timeout(500)
-        await page.screenshot(path=OUT + '/calendar.png')
-
-        # live recording
-        await page.goto('http://localhost:8766/index.html'); await page.wait_for_timeout(500)
-        await page.click('[data-act=start]'); await page.wait_for_selector('#timer')
-        await page.wait_for_function("document.querySelector('#app').innerText.includes('Podstęp')", timeout=40000)
-        await page.wait_for_timeout(2500)
-        await page.screenshot(path=OUT + '/recording.png')
-        await page.click('[data-act=stop]'); await page.wait_for_timeout(1500)
-
-        # banner (also the social preview) and the screenshot strip
-        for name, w, hgt in [('banner', 1280, 640), ('screens', 1600, 0)]:
-            c2 = await b.new_context(viewport={'width':w, 'height':hgt or 900}, device_scale_factor=2)
-            pg = await c2.new_page(); await pg.goto('http://localhost:8766/docs/src/%s.html' % name); await pg.wait_for_timeout(500)
-            await pg.screenshot(path='docs/%s.png' % name, full_page=not hgt); await c2.close()
+        for theme in ('light', 'dark'): await screens(b, theme)
+        await layouts(b)
         await b.close()
 
 asyncio.run(main())

@@ -1,3 +1,4 @@
 tests/*.png
 tests/*.docx
 tests/__pycache__/
+docs/shots/

@@ -1,18 +1,32 @@
 <!DOCTYPE html>
+<!-- A row of three phone screens for the README, on a transparent background.
+     tests/shots.py opens it as screens.html?theme=light|dark&row=1|2 -->
 <html lang="pl"><head><meta charset="utf-8">
 <style>
-  html,body{margin:0}
-  body{width:1600px;background:#f7f4ee;font-family:Inter,system-ui,sans-serif;color:#1f1b16}
-  .row{display:flex;justify-content:center;gap:48px;padding:64px 56px 56px}
+  html,body{margin:0;background:transparent}
+  body{width:1200px;font-family:Inter,system-ui,sans-serif;color:var(--ink)}
+  :root{--ink:#1f1b16;--ink3:#6f675c;--bezel:#1f1b16;--bezel-edge:rgba(31,27,22,.08);--shadow:rgba(60,40,20,.30)}
+  [data-theme=dark]{--ink:#ededed;--ink3:#9a9aa0;--bezel:#2b2b2f;--bezel-edge:rgba(237,237,237,.16);--shadow:rgba(0,0,0,.55)}
+  .row{display:flex;justify-content:center;gap:54px;padding:28px 30px 34px}
   figure{margin:0;width:332px}
-  .phone{width:332px;height:718px;border-radius:50px;background:#1f1b16;padding:10px;box-sizing:border-box;box-shadow:0 24px 48px -20px rgba(60,40,20,.32),0 0 0 1px rgba(31,27,22,.08)}
+  .phone{width:332px;height:718px;border-radius:50px;background:var(--bezel);padding:10px;box-sizing:border-box;box-shadow:0 24px 44px -22px var(--shadow),0 0 0 1px var(--bezel-edge)}
   .phone img{width:100%;height:100%;border-radius:41px;display:block;object-fit:cover;object-position:top}
-  figcaption{margin-top:24px;text-align:center}
-  figcaption b{display:block;font:500 21px/1.3 Inter,sans-serif}
-  figcaption span{display:block;font:400 17px/1.4 Inter,sans-serif;color:#7b7266;margin-top:4px}
-</style></head><body><div class="row">
-  <figure><div class="phone"><img src="../shots/recording.png"></div><figcaption><b>Na wykładzie</b><span>notatki dopisują się na żywo</span></figcaption></figure>
-  <figure><div class="phone"><img src="../shots/study.png"></div><figcaption><b>Do nauki</b><span>przy każdym punkcie źródło</span></figcaption></figure>
-  <figure><div class="phone"><img src="../shots/source.png"></div><figcaption><b>Podgląd źródła</b><span>artykuł albo strona podręcznika</span></figcaption></figure>
-  <figure><div class="phone"><img src="../shots/calendar.png"></div><figcaption><b>Kalendarz</b><span>terminy zapowiedziane na zajęciach</span></figcaption></figure>
-</div></body></html>
+  figcaption{margin-top:26px;text-align:center}
+  figcaption b{display:block;font:600 24px/1.3 Inter,sans-serif}
+  figcaption span{display:block;font:400 19px/1.4 Inter,sans-serif;color:var(--ink3);margin-top:5px}
+</style></head><body><div class="row" id="row"></div>
+<script>
+  const ROWS = {
+    1: [['home', 'Start', 'jedno stuknięcie i słucha'], ['recording', 'Na wykładzie', 'notatki dopisują się na żywo'], ['lecture', 'Po wykładzie', 'notatki do nauki ze źródłami']],
+    2: [['source', 'Źródła', 'artykuł albo strona podręcznika'], ['review', 'Powtórki', 'pytania wracają w porę'], ['calendar', 'Kalendarz', 'terminy z zajęć same się dopisują']]
+  };
+  const q = new URLSearchParams(location.search), theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  for (const [shot, title, sub] of ROWS[q.get('row') === '2' ? 2 : 1]){
+    const f = document.createElement('figure'), ph = document.createElement('div'), img = document.createElement('img'), cap = document.createElement('figcaption');
+    ph.className = 'phone'; img.src = '../shots/' + theme + '/' + shot + '.png'; ph.appendChild(img);
+    const b = document.createElement('b'), s = document.createElement('span'); b.textContent = title; s.textContent = sub; cap.append(b, s);
+    f.append(ph, cap); document.getElementById('row').appendChild(f);
+  }
+</script>
+</body></html>

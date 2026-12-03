@@ -1,28 +1,42 @@
 <!DOCTYPE html>
+<!-- Banner for the README and the social preview. tests/shots.py opens it as
+     banner.html?theme=light|dark (rounded card, transparent corners) and banner.html?theme=light&social=1 (square, 1280x640). -->
 <html lang="pl"><head><meta charset="utf-8">
 <style>
-  html,body{margin:0}
-  body{width:1280px;height:640px;overflow:hidden;background:#f7f4ee;color:#1f1b16;font-family:Inter,system-ui,sans-serif;position:relative}
+  html,body{margin:0;background:transparent}
+  body{width:1280px;height:640px;overflow:hidden;font-family:Inter,system-ui,sans-serif}
+  .card{position:relative;width:1280px;height:640px;overflow:hidden;box-sizing:border-box;border-radius:28px;background:var(--bg);color:var(--ink);border:1px solid var(--edge)}
+  [data-social] .card{border-radius:0;border:0}
+  :root{--bg:#f7f4ee;--ink:#1f1b16;--ink2:#5e554a;--ink3:#7b7266;--dot:#c9bfb1;--edge:rgba(31,27,22,.08);--bezel:#1f1b16;--bezel-edge:rgba(31,27,22,.08);--shadow:rgba(60,40,20,.35)}
+  [data-theme=dark]{--bg:#17171a;--ink:#ededed;--ink2:#b3b3b8;--ink3:#8b8b91;--dot:#4a4a50;--edge:rgba(237,237,237,.10);--bezel:#2b2b2f;--bezel-edge:rgba(237,237,237,.14);--shadow:rgba(0,0,0,.6)}
   .text{position:absolute;left:88px;top:0;bottom:0;width:560px;display:flex;flex-direction:column;justify-content:center;padding-bottom:12px}
   .mark{display:flex;align-items:center;gap:14px;margin-bottom:28px}
   .mark i{width:18px;height:18px;border-radius:50%;background:#b42318;display:block}
-  .mark span{font:500 17px/1 "DejaVu Sans Mono",monospace;color:#7b7266;letter-spacing:0}
+  .mark span{font:500 17px/1 "DejaVu Sans Mono",monospace;color:var(--ink3)}
   h1{font:400 112px/0.95 "TeX Gyre Pagella",Palatino,serif;margin:0 0 28px;letter-spacing:-1px}
-  p{font:400 27px/1.38 Inter,sans-serif;color:#5e554a;margin:0 0 36px;max-width:520px}
-  p b{color:#1f1b16;font-weight:500}
-  .facts{display:flex;gap:28px;font:400 17px/1 "DejaVu Sans Mono",monospace;color:#7b7266}
-  .facts span::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#c9bfb1;margin-right:10px;vertical-align:3px}
-  .phone{position:absolute;width:300px;height:649px;border-radius:46px;background:#1f1b16;padding:9px;box-sizing:border-box;box-shadow:0 30px 60px -20px rgba(60,40,20,.35),0 0 0 1px rgba(31,27,22,.08)}
+  p{font:400 27px/1.38 Inter,sans-serif;color:var(--ink2);margin:0 0 36px;max-width:520px}
+  p b{color:var(--ink);font-weight:500}
+  .facts{display:flex;gap:28px;font:400 17px/1 "DejaVu Sans Mono",monospace;color:var(--ink3)}
+  .facts span::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--dot);margin-right:10px;vertical-align:3px}
+  .phone{position:absolute;width:300px;height:649px;border-radius:46px;background:var(--bezel);padding:9px;box-sizing:border-box;box-shadow:0 30px 60px -20px var(--shadow),0 0 0 1px var(--bezel-edge)}
   .phone img{width:100%;height:100%;border-radius:38px;display:block;object-fit:cover;object-position:top}
   .p1{left:690px;top:96px}
   .p2{left:940px;top:40px}
 </style></head><body>
+<div class="card">
   <div class="text">
     <div class="mark"><i></i><span>dyktafon AI na wykłady</span></div>
     <h1>słuch'am</h1>
     <p>Nagrywa wykład i robi z niego <b>notatki gotowe do nauki</b>, ze źródłami z podręcznika, ustawy i prezentacji.</p>
     <div class="facts"><span>telefon i komputer</span><span>za darmo</span><span>bez serwera</span></div>
   </div>
-  <div class="phone p1"><img src="../shots/recording.png"></div>
-  <div class="phone p2"><img src="../shots/study.png"></div>
+  <div class="phone p1"><img data-shot="recording"></div>
+  <div class="phone p2"><img data-shot="study"></div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search), theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  if (q.get('social')) document.documentElement.dataset.social = '1';
+  document.querySelectorAll('img[data-shot]').forEach(i => { i.src = '../shots/' + theme + '/' + i.dataset.shot + '.png'; });
+</script>
 </body></html>
