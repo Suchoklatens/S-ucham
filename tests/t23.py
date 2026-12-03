@@ -107,6 +107,25 @@ async def main():
         await page.evaluate("go('lecture','Lfx1lect')"); await page.wait_for_timeout(300)
         ok('imported study notes still show sources', await page.locator('#studymd .src-chip').count() == 2)
 
+        # 8. API address: https only
+        await page.evaluate("go('settings')"); await page.fill('#sttBase', 'http://example.com/v1'); await page.click('[data-act=savecfg]'); await page.wait_for_timeout(200)
+        ok('http address not saved, with a message', await page.evaluate('CFG.sttBase') == 'https://api.groq.com/openai/v1' and 'https://' in await page.inner_text('#testmsg'))
+        n0 = len(net)
+        await page.fill('#sttBase', 'http://example.com/v1'); await page.click('[data-act=test]') if await page.locator('[data-act=test]').count() else None
+        await page.wait_for_timeout(300)
+        r = await page.evaluate("api('http://evil.test/v1','k','/models').then(()=>'sent', e=>e.config ? 'refused' : 'other: '+e.message)")
+        r2 = await page.evaluate("api('https://u:p@api.groq.com/openai/v1','k','/models').then(()=>'sent', e=>e.config ? 'refused' : 'other')")
+        ok('api() refuses http and logins before any request', r == 'refused' and r2 == 'refused' and len(net) == n0, [r, r2, net[n0:]])
+        ok('localhost allowed', await page.evaluate("[baseOk('http://localhost:1234/v1'), baseOk('http://127.0.0.1:8080'), baseOk('http://[::1]:8080'), baseOk('http://localhost.evil.test'), baseOk('javascript:alert(1)'), baseOk('')]") == [True, True, True, False, False, False])
+        await page.fill('#sttBase', 'http://localhost:1234/v1'); await page.click('[data-act=savecfg]'); await page.wait_for_timeout(100)
+        ok('localhost saved', await page.evaluate('CFG.sttBase') == 'http://localhost:1234/v1')
+        await page.evaluate("CFG.sttBase='http://example.com/v1'; saveCfg(); go('home')"); await page.wait_for_timeout(200)
+        ok('old http address blocks recording', await page.locator('[data-act=start]').count() == 0 and 'Popraw adres API' in await page.inner_text('#app'))
+        await page.evaluate("CFG.sttBase='https://api.groq.com/openai/v1'; CFG.llmSame=false; CFG.llmBase=''; CFG.llmKey='k2'; saveCfg(); go('home')"); await page.wait_for_timeout(200)
+        ok('empty second provider address blocks recording', await page.locator('[data-act=start]').count() == 0)
+        await page.evaluate("CFG.llmSame=true; saveCfg(); go('home')"); await page.wait_for_timeout(200)
+        ok('default address works', await page.locator('[data-act=start]').count() == 1)
+
         ok('no page errors', not errs, errs)
         await b.close()
     print('\n%d/%d passed' % (sum(RES), len(RES)))

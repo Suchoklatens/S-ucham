@@ -127,7 +127,7 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 - Klucz Groq trafia tylko w nagłówku `Authorization: Bearer …` zapytań pod adres API z ustawień (domyślnie `https://api.groq.com/openai/v1`). Są trzy rodzaje zapytań: transkrypcja (`/audio/transcriptions`), notatki i pozostałe funkcje AI (`/chat/completions`) oraz sprawdzenie klucza (`/models`).
 - Klucz Gladii trafia tylko w nagłówku `x-gladia-key` zapytań do `https://api.gladia.io/v2` i tylko w trybie „Rozmowa”.
 - Zapytania idą prosto z przeglądarki do dostawcy, szyfrowanym połączeniem (HTTPS). GitHub Pages, z którego ładuje się aplikacja, ich nie widzi.
-- Jeśli zmienisz w ustawieniach adres API, klucz pójdzie pod nowy adres. Wpisuj tam tylko adresy dostawców, którym ufasz.
+- Jeśli zmienisz w ustawieniach adres API, klucz pójdzie pod nowy adres. Wpisuj tam tylko adresy dostawców, którym ufasz. Aplikacja przyjmuje tylko adresy `https://` (i `http://localhost` dla lokalnego serwera), więc klucz nigdy nie idzie niezaszyfrowanym połączeniem.
 - Klucz nigdy nie trafia do adresu URL, do logów w konsoli ani do komunikatów o błędach. Aplikacja nie ma analityki ani skryptów z cudzych serwerów; czytnik PDF jest w repozytorium.
 - Service worker obsługuje tylko pliki aplikacji z jej własnego adresu. Zapytań do API nie przechwytuje ani nie zapisuje.
 

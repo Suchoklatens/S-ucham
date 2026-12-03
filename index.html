@@ -550,8 +550,15 @@ function waitFromMsg(msg){
   g(/(\d+(?:\.\d+)?)h/, 3600); g(/(\d+(?:\.\d+)?)m(?!s)/, 60); g(/(\d+(?:\.\d+)?)s/, 1); g(/(\d+(?:\.\d+)?)ms/, 0.001);
   return t;
 }
+// the key goes only to https addresses (plain http only to this computer, for a local server)
+function baseOk(u){
+  try { const x = new URL(String(u || '')); if (x.username || x.password) return false;
+    return x.protocol === 'https:' || (x.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(x.hostname)); } catch { return false; }
+}
+const BASE_MSG = 'Adres API musi zaczynać się od https://';
 async function api(base, key, path, opts = {}){
   let r;
+  if (!baseOk(base)){ const e = new Error(BASE_MSG + ' – popraw go w ustawieniach.'); e.config = true; throw e; }
   try { r = await fetch(String(base).replace(/\/+$/, '') + path, {...opts, headers:{Authorization:'Bearer ' + key, ...(opts.headers || {})}}); }
   catch { const e = new Error('Brak połączenia z API (sieć albo blokada w przeglądarce).'); e.net = true; throw e; }
   if (!r.ok){
@@ -1461,13 +1468,15 @@ function backupDue(){
 }
 function vHome(){
   const courses = Object.keys(CFG.courses), cur = CFG.lastCourse || '';
-  const ready = CFG.sttKey && (CFG.llmSame || CFG.llmKey);
+  const basesOk = baseOk(CFG.sttBase) && (CFG.llmSame || baseOk(CFG.llmBase));
+  const ready = CFG.sttKey && (CFG.llmSame || CFG.llmKey) && basesOk;
   const head = '<header class="top"><span class="brand"><span class="rec-dot" aria-hidden="true"></span>słuch&#39;am</span><span class="top-btns"><button class="icon-btn" data-act="cal" aria-label="Kalendarz">' + icon('calendar') + '</button><button class="icon-btn" data-act="settings" aria-label="Ustawienia">' + icon('settings') + '</button></span></header>';
   const hint = isStandalone()
     ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. Nie blokuj ekranu: w aplikacji z ekranu początkowego iPhone wycisza wtedy mikrofon. Telefon przyciemnisz przyciskiem z księżycem.'
     : 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. W Safari nagrywanie zwykle trwa też po zablokowaniu ekranu, ale sprawdź to najpierw na krótkiej próbie.';
   let main;
   if (R) main = '<section class="panel notice"><div class="rec-head"><span class="rec-dot"></span><b>' + (R.paused ? 'Pauza: ' : 'Nagrywanie trwa: ') + esc(R.lecture.course) + '</b></div><div class="row-btns"><button class="btn pri" data-act="back-rec">Wróć do nagrania</button></div></section>';
+  else if (!ready && CFG.sttKey && !basesOk) main = '<section class="panel notice"><h2 class="panel-title">Popraw adres API</h2><p>' + BASE_MSG + '. Aplikacja nie wyśle klucza pod adres bez szyfrowania. Popraw go w ustawieniach (domyślny adres Groq: https://api.groq.com/openai/v1).</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button></div></section>';
   else if (!ready) main = '<section class="panel notice"><h2 class="panel-title">Połącz z usługą transkrypcji</h2><p>Aplikacja potrzebuje klucza API, żeby zamieniać mowę na tekst i pisać notatki. Wpisujesz go raz, zostaje tylko w tym telefonie.</p><div class="row-btns"><button class="btn pri" data-act="settings">Dodaj klucz API</button></div></section>';
   else if (START_MODE === 'talk') main = '<section class="panel">' + modeSwitch() +
     '<label class="lbl" for="course">Tytuł rozmowy (opcjonalnie)</label>' +
@@ -2949,17 +2958,22 @@ async function deleteOldAudio(days){
 }
 function readSettingsForm(){
   const v = id => { const e = $('#' + id); return e ? e.value.trim() : null; };
-  if (v('sttKey') !== null) CFG.sttKey = v('sttKey'); if (v('sttBase')) CFG.sttBase = v('sttBase').replace(/\/+$/, '');
+  const bad = [];
+  if (v('sttKey') !== null) CFG.sttKey = v('sttKey');
+  if (v('sttBase')){ if (baseOk(v('sttBase'))) CFG.sttBase = v('sttBase').replace(/\/+$/, ''); else bad.push('sttBase'); }
   if (v('sttModel')) CFG.sttModel = v('sttModel'); if (v('llmModel')) CFG.llmModel = v('llmModel');
   if ($('#nstyle')) CFG.noteStyle = $('#nstyle').value;
   if ($('#gladiaKey')) CFG.gladiaKey = $('#gladiaKey').value.trim();
   if ($('#every')) CFG.notesEveryMin = parseInt($('#every').value, 10) || 3; if ($('#amode')) CFG.audioMode = $('#amode').value;
-  if ($('#llmSame')) CFG.llmSame = $('#llmSame').checked; if (v('llmBase') !== null) CFG.llmBase = v('llmBase').replace(/\/+$/, ''); if (v('llmKey') !== null) CFG.llmKey = v('llmKey');
+  if ($('#llmSame')) CFG.llmSame = $('#llmSame').checked; if (v('llmBase') !== null){ if (!v('llmBase') || baseOk(v('llmBase'))) CFG.llmBase = v('llmBase').replace(/\/+$/, ''); else bad.push('llmBase'); } if (v('llmKey') !== null) CFG.llmKey = v('llmKey');
   if (CFG.audioMode !== 'auto') CFG.autoWav = false;
   saveCfg();
+  return bad;
 }
 async function testConn(){
-  readSettingsForm(); const m = $('#testmsg'); m.className = 'mute'; m.textContent = 'Sprawdzam…';
+  const bad = readSettingsForm(), m = $('#testmsg');
+  if (bad.length){ m.className = 'err'; m.textContent = BASE_MSG + '. Ten adres nie został zapisany.'; return; }
+  m.className = 'mute'; m.textContent = 'Sprawdzam…';
   try {
     const j = await api(CFG.sttBase, CFG.sttKey, '/models'); const ids = (j.data || []).map(x => x.id).sort();
     const stt = ids.filter(i => /whisper|transcri/i.test(i)), llm = ids.filter(i => !/whisper|transcri|tts|guard|embed|speech|orpheus|playai/i.test(i));
@@ -3072,7 +3086,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'finish' && L) finishLecture(L, false);
   else if (act === 'redo' && L){ if (confirm('Napisać notatki od nowa z zapisanej transkrypcji?')) finishLecture(L, true); }
   else if (act === 'test') testConn();
-  else if (act === 'savecfg'){ readSettingsForm(); toast('Zapisane'); }
+  else if (act === 'savecfg'){ const bad = readSettingsForm(); if (bad.length){ const m = $('#testmsg'); if (m){ m.className = 'err'; m.textContent = BASE_MSG + '. Ten adres nie został zapisany.'; } toast(BASE_MSG, 4000); } else toast('Zapisane'); }
   else if (act === 'export'){
     const ok = await saveFile(new Blob([JSON.stringify({app:'slucham', v:1, lectures:LECT, courses:CFG.courses, events:CFG.events || []})], {type:'application/json'}), 'slucham-archiwum-' + new Date().toISOString().slice(0, 10) + '.json');
     if (ok){ CFG.lastBackupAt = Date.now(); CFG.backupSnooze = 0; saveCfg(); if (VIEW.name === 'home') render(); }
