@@ -122,3 +122,7 @@ Aplikacja może też korzystać z innego API zgodnego z OpenAI: adres i nazwy mo
 - `tests/run.sh` uruchamia testy przeglądarkowe (Playwright w Pythonie, Chrome w `/usr/bin/google-chrome`); odpowiedzi Groq i Gladii są w nich podstawione. `tests/make_pdfs.py` tworzy testowe PDF-y.
 - `tests/shots.py` robi zrzuty do tego pliku z wymyślonych danych, a z `docs/src/` powstają `docs/banner.png` i `docs/screens.png`.
 - Czytnik PDF: [pdf.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache 2.0) w `vendor/pdfjs/`.
+
+## Licencja
+
+[MIT](LICENSE) © 2026 Damian Bronowicki. Kod można swobodnie używać, zmieniać i rozpowszechniać, także komercyjnie, pod warunkiem zachowania informacji o autorze i treści licencji we wszystkich kopiach. pdf.js w `vendor/pdfjs/` ma własną licencję Apache 2.0.
