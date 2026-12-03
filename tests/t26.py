@@ -1,12 +1,13 @@
 """v.26: statutes from ISAP, terms for speech recognition from the materials, questions from the study notes with sources,
 FSRS repetitions (ts-fsrs) planned around exams from the calendar, Anki export.
-Run tests/make_pdfs.py first. Serves the repo at http://localhost:8766. ISAP is mocked here; t26live.py checks the real API."""
+Run tests/make_pdfs.py first. Serves the repo at http://localhost:8766. ISAP is mocked here; t26live.py checks the real API.
+T26_URL=<address of the page> runs it against another copy, e.g. the live site."""
 import asyncio, json, os, re, time
 from playwright.async_api import async_playwright
 import cspwait  # noqa: F401 (wait_for_function under the CSP)
 from rt import roundtrip
 HERE = os.path.dirname(os.path.abspath(__file__)); FX = os.path.join(HERE, 'fixtures')
-URL = 'http://localhost:8766/index.html'
+URL = os.environ.get('T26_URL', 'http://localhost:8766/index.html')
 RES = []
 def ok(n, c, e=''):
     print(('PASS ' if c else 'FAIL ') + n + (' | ' + str(e)[:300] if e != '' else '')); RES.append(bool(c))
@@ -40,8 +41,10 @@ def lect(id, course, started, study=True, notes='## Notatki\n- dobra policyjne\n
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-sandbox'])
-        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', accept_downloads=True)
+        # T26_URL=https://suchoklatens.github.io/S-ucham/index.html runs the same checks on the live site (through HTTPS_PROXY if set)
+        px = os.environ.get('HTTPS_PROXY') if URL.startswith('https:') else None
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-sandbox'], proxy={'server': px} if px else None)
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', accept_downloads=True, ignore_https_errors=bool(px))
         page = await ctx.new_page(); errs = []; csp = []
         page.on('pageerror', lambda e: errs.append(str(e)))
         page.on('console', lambda m: csp.append(m.text) if 'Content Security Policy' in m.text else None)
