@@ -120,12 +120,13 @@ async def main():
         ok('learn button shows due count', '3 do powtórki' in await page.inner_text('[data-act=studyon]'))
         await page.click('[data-act=studyon]'); await page.click('[data-act=reveal]')
         ok('answer revealed in study', await page.locator('.study-a').count() == 1)
-        await page.click('[data-act=grade][data-g="1"]'); await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="0"]')
-        items = await page.evaluate("CFG.courses['Prawo karne'].quiz.items.map(i=>[i.box||0, Math.round(((i.due||0)-Date.now())/3600000)])")
-        ok('grades stored (box, hours till due)', items[0][0] == 1 and items[0][1] >= 22 and items[1][0] == 0, items)
+        # v.26: FSRS with four grades ("Łatwe" = 4, "Nie pamiętam" = 1) instead of the fixed boxes
+        await page.click('[data-act=grade][data-g="4"]'); await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="1"]')
+        items = await page.evaluate("CFG.courses['Prawo karne'].quiz.items.map(i=>[i.f ? i.f.st : -1, Math.round(((i.due||0)-Date.now())/360000)/10])")
+        ok('grades stored (FSRS state, hours till due)', items[0][0] == 2 and items[0][1] >= 22 and items[1][0] == 1 and items[1][1] <= 0.1, items)
         ok('still due: 2', 'Do powtórki teraz: 2' in await page.inner_text('.study'))
-        await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="1"]')
-        await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="1"]')
+        await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="4"]')
+        await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="4"]')
         ok('done for today', 'Na dziś wszystko powtórzone' in await page.inner_text('#app'))
         await page.click('[data-act=studyoff]'); await page.click('.back'); ok('back to subject screen', 'Słownik pojęć' in await page.inner_text('#app'))
 

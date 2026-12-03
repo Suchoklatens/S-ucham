@@ -279,6 +279,12 @@ body.has-player #app{padding-bottom:96px}
 .study-q{font-size:19px;line-height:27px;color:var(--ink);margin:4px 0 20px}
 .study-a{font-size:16px;line-height:24px;color:var(--ink2);padding:16px 0 20px;border-top:1px solid var(--line)}
 .study-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.study-btns.four{grid-template-columns:1fr 1fr}
+.study-btns .btn small{display:block;font-size:12px;font-weight:400;opacity:.75;margin-top:2px}
+.study-btns.four .btn{flex-direction:column;line-height:18px;padding-top:8px;padding-bottom:8px;height:auto;min-height:52px}
+.q-src{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.q-src .src-chip{margin-left:0}
+.exam-note{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:20px;color:var(--ink2);border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;margin:10px 0 12px}
+.exam-note .ic{flex:none;margin-top:2px}
 
 .top-btns{display:flex;gap:4px}
 .icon-btn.flip svg{transform:scaleX(-1)}
@@ -414,6 +420,7 @@ body.has-player #backnotes{bottom:calc(84px + env(safe-area-inset-bottom))}
 .mat-name{font-size:15px;line-height:21px;color:var(--ink);overflow-wrap:anywhere}
 .mat-meta{font-size:13px;line-height:18px;color:var(--ink3)}
 .matform{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:4px}
+.isap-row{display:flex;gap:8px;align-items:center}.isap-row input{flex:1;min-width:0}.isap-list{margin-top:10px}
 .mat-seg{margin-top:4px}
 .bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:var(--hit);transition:width .2s}
@@ -458,6 +465,6 @@ body.has-player #backnotes{bottom:calc(84px + env(safe-area-inset-bottom))}
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
-<script src="app.js?v=2026-12-03.25"></script>
+<script src="app.js?v=2026-12-03.26"></script>
 </body>
 </html>

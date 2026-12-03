@@ -26,9 +26,10 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Transkrypcja na żywo i notatki dopisywane co kilka minut, z pauzą i wznowieniem w tym samym wykładzie.
 - „Oznacz jako ważne” wrzuca ostatnie ok. 30 sekund do notatek, a „Zdjęcie” dołącza slajd albo tablicę w miejscu, w którym padły.
 - Bez zasięgu nic nie ginie: niewysłane fragmenty czekają na urządzeniu i wysyłają się później.
+- Pojęcia z prezentacji i podręcznika przedmiotu trafiają do rozpoznawania mowy jako podpowiedź, więc fachowe słowa rzadziej są przekręcane. Prezentację wystarczy dodać przed zajęciami.
 
 **Po wykładzie: notatki do nauki**
-- Do przedmiotu dodajesz podręcznik i ustawę w PDF, do wykładu prezentację. Aplikacja układa tematy ze slajdów i do każdego dobiera strony podręcznika, artykuły ustawy oraz właściwy kawałek nagrania.
+- Do przedmiotu dodajesz podręcznik i ustawę w PDF, do wykładu prezentację. Ustawę można też pobrać prosto z ISAP: wpisujesz nazwę, a aplikacja bierze aktualny tekst ujednolicony (albo najnowszy jednolity) i potem sprawdza, czy nie ma nowszego. Aplikacja układa tematy ze slajdów i do każdego dobiera strony podręcznika, artykuły ustawy oraz właściwy kawałek nagrania.
 - Definicje, przesłanki i liczby pochodzą tylko ze źródeł pisanych, a z wykładu to, co prowadzący podkreślił. Przy każdym punkcie jest źródło: strona, artykuł, slajd albo czas nagrania.
 - Liczby, których nie ma w materiałach, są oznaczone „do sprawdzenia”, a rozbieżności między nagraniem a ustawą opisane.
 - Stuknięcie w czas przy punkcie przewija do zdania w transkrypcji i odtwarza nagranie od tego miejsca.
@@ -36,7 +37,9 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 **Nauka**
 - Ramki z definicjami, przesłankami, przykładami i uwagami na egzamin, tabele porównawcze i pytania kontrolne.
 - Plik Word z wykładu albo skrypt z całego przedmiotu, ze spisem treści, słownikiem pojęć i listą przepisów.
-- Fiszki z powtarzaniem (1, 3, 7, 14 i 30 dni) oraz pytania do notatek, na które odpowiedź pochodzi tylko z notatek.
+- Pytania do powtórki z opracowania do nauki, ze źródłem przy każdej odpowiedzi (strona, artykuł, slajd).
+- Powtórki układa algorytm FSRS: oceniasz odpowiedź w czterech stopniach, a pytanie wraca wtedy, gdy zaczniesz je zapominać. Przed kolokwium albo egzaminem z kalendarza każde pytanie wraca najpóźniej dzień wcześniej.
+- Eksport pytań do Anki (plik tekstowy z talią, tagami i źródłami) i pytania do notatek, na które odpowiedź pochodzi tylko z notatek.
 
 **Kalendarz**
 - Kolokwia, egzaminy i terminy oddania prac zapowiedziane na zajęciach dopisują się same, z datą liczoną od dnia wykładu.
@@ -123,12 +126,13 @@ flowchart TD
 | Tekst transkrypcji i notatek | Groq, do notatek, quizu i pytań do notatek |
 | Wybrane fragmenty podręcznika, ustawy i slajdów | Groq, do opracowania tematu |
 | Zrzut ekranu z terminami | Groq, do odczytania dat |
+| Nazwa szukanej ustawy | ISAP (api.sejm.gov.pl), bez kluczy i danych o Tobie |
 | Całe nagranie rozmowy (tryb „Rozmowa”) | Gladia, do rozpoznania osób; po zakończeniu aplikacja usuwa je z serwerów Gladii |
 | Klucze API | tylko do własnego dostawcy, zob. [Klucze API](#klucze-api) |
 
 ### Budowa
 
-- Cała aplikacja to trzy pliki: `index.html` (wygląd), `app.js` (działanie) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu.
+- Cała aplikacja to trzy pliki: `index.html` (wygląd), `app.js` (działanie) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu; dwie biblioteki (pdf.js i ts-fsrs) leżą w `vendor/`.
 - Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania.
 - Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania, zdjęcia, materiały i ich fragmenty.
 - Pliki Word, skrypty przedmiotu i pliki kalendarza (.ics) powstają w całości na urządzeniu.
@@ -243,7 +247,7 @@ Jeśli nie chcesz polegać na aktualizacjach autora, uruchom własną kopię. Wt
 4. Podmień w README wszystkie wystąpienia `suchoklatens.github.io` na adres swojej kopii, a w ustawieniach forka (koło zębate przy „About” → Website) wpisz swój link. Inaczej osoby, które trafią na Twoje repo, przycisk „Otwórz aplikację” zaprowadzi do wersji autora, a nie do Twojej.
 5. Jeśli zmieniasz działanie aplikacji, napisz to na początku README, np. „Zmieniona wersja słuch'am”. Wtedy nikt nie pomyli Twojej wersji z oryginałem ani nie będzie zgłaszał autorowi błędów z Twojej kopii. Plik `LICENSE` z nazwiskiem autora musi zostać, tego wymaga licencja MIT.
 
-Nowe wersje nie przyjdą same. Pobierasz je przyciskiem „Sync fork”, kiedy chcesz, i możesz wcześniej zobaczyć, co się zmieniło. Kod łatwo przejrzeć: aplikacja to w zasadzie dwa pliki, `index.html` i `app.js`, bez zależności z internetu, plus pdf.js w oryginalnej wersji Mozilli w `vendor/pdfjs/`.
+Nowe wersje nie przyjdą same. Pobierasz je przyciskiem „Sync fork”, kiedy chcesz, i możesz wcześniej zobaczyć, co się zmieniło. Kod łatwo przejrzeć: aplikacja to w zasadzie dwa pliki, `index.html` i `app.js`, bez zależności z internetu, plus pdf.js w oryginalnej wersji Mozilli w `vendor/pdfjs/` i ts-fsrs w oryginalnej wersji w `vendor/ts-fsrs/`.
 
 Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na komputerze wystarczy też lokalny serwer, np. `python3 -m http.server`, i adres `http://localhost:8000`. Telefon połączony z takim serwerem przez sieć domową nie dostanie jednak dostępu do mikrofonu, bo przeglądarki pozwalają na to tylko przez HTTPS albo na `localhost`.
 
@@ -275,7 +279,9 @@ Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na kompu
 - `tests/run.sh` uruchamia testy przeglądarkowe (Playwright w Pythonie, Chrome w `/usr/bin/google-chrome`); odpowiedzi Groq i Gladii są w nich podstawione. `tests/make_pdfs.py` tworzy testowe PDF-y.
 - `tests/shots.py` robi zrzuty do tego pliku z wymyślonych danych, a z `docs/src/` powstają `docs/banner.png` i `docs/screens.png`.
 - Czytnik PDF: [pdf.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache 2.0) w `vendor/pdfjs/`. Pliki są identyczne z oficjalnym pakietem `pdfjs-dist` 6.5.438 (`legacy/build` i `cmaps`); sumy kontrolne w `tests/vendor.sha256` sprawdza `tests/run.sh`.
+- Powtórki: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) (Open Spaced Repetition, MIT) w `vendor/ts-fsrs/`, plik `dist/index.umd.js` z pakietu `ts-fsrs` 6.0.1, też w sumach kontrolnych.
+- Ustawy: publiczne [API ELI Sejmu](https://api.sejm.gov.pl/eli.html), które pozwala na zapytania z przeglądarki. `tests/t26live.py` sprawdza je na prawdziwym serwerze.
 
 ## Licencja
 
-[MIT](LICENSE) © 2026 Damian Bronowicki. Kod można swobodnie używać, zmieniać i rozpowszechniać, także komercyjnie, pod warunkiem zachowania informacji o autorze i treści licencji we wszystkich kopiach. pdf.js w `vendor/pdfjs/` ma własną licencję Apache 2.0.
+[MIT](LICENSE) © 2026 Damian Bronowicki. Kod można swobodnie używać, zmieniać i rozpowszechniać, także komercyjnie, pod warunkiem zachowania informacji o autorze i treści licencji we wszystkich kopiach. pdf.js w `vendor/pdfjs/` ma własną licencję Apache 2.0, a ts-fsrs w `vendor/ts-fsrs/` licencję MIT.

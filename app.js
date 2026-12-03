@@ -412,11 +412,98 @@ function notesUser(L, take){
     '\n\nNowy fragment transkrypcji:\n"""\n' + take.trim() + '\n"""';
 }
 
+/* ---------- words for speech recognition, taken from the subject's slides and textbook ---------- */
+// Whisper spells unusual words better when they are in the prompt, so the terms from the slides go there before the lecture starts.
+const STT_TERMS = Object.create(null);
+const TERM_STOP = new Set(('ktorych ktorym ktorego ktorej poniewaz miedzy przypadku przypadkach rowniez zgodnie natomiast dlatego wszystkie wszystkich wszystko innych innego inne swoje swoich zawsze sposob sposobu podstawie wzgledu zakresie dotyczy dotyczace dotyczacych wykladu wyklad wyklady slajd slajdy prezentacja literatura pytania pytanie dziekuje dziekujemy uwage uwagi przyklad przyklady przykladowo zobacz strona strony takze bardziej mniej wiecej pomiedzy jednak jezeli jesli kiedy ktory ktora ktore ktorzy ktora takich takiej takiego tego temu tymi tych oraz albo lub czyli ponadto zatem wobec sobie siebie jakie jaki jaka jakich mozna moze musi musza powinien powinna bedzie beda byly bylo zostac zostal zostala zostaly ustawa ustawy ustawie rozdzial rozdzialu zasada zasady zasadzie ochrona ochrony ochronie powyzej ponizej uzyciu poziom poziomy poziomu sprawie sprawy organu organow organy prawie prawem prawny prawna prawne prawnych wynosi wynika wyniku dotyczacej podmiot podmioty podmiotu podmiotow przepis przepisy przepisow przepisu przepisie przypadek przykladu rodzaje rodzaj rodzajow definicja definicje pojecie pojecia elementy element warunki warunek skutki skutek charakter funkcje funkcja').split(' '));
+function termSources(course, L){
+  const sl = (L && slidesFor(L)) || freeSlides(course).sort((a, b) => b.added - a.added)[0] || null;
+  return {sl, bk:MATS.filter(m => m.course === course && m.kind === 'book')};
+}
+async function sttTerms(course, L){
+  const {sl, bk} = termSources(course, L);
+  if (!sl && !bk.length) return [];
+  const key = course + '|' + (sl ? sl.id : '') + '|' + bk.map(m => m.id).join(',');
+  if (Object.hasOwn(STT_TERMS, key)) return STT_TERMS[key];
+  let out = [];
+  try { out = buildTerms(sl ? await matChunks([sl.id]) : [], bk.length ? await matChunks(bk.map(m => m.id)) : []); } catch {}
+  return (STT_TERMS[key] = out);
+}
+const termKey = w => fold(w).slice(0, 7);
+function buildTerms(slides, book){
+  const WORD = /[\p{Lu}\p{Ll}][\p{Lu}\p{Ll}-]*[\p{Lu}\p{Ll}]|(?:[a-ząćęłńóśźż]{1,4}\.){2,4}/gu;
+  const words = t => String(t || '').match(WORD) || [];
+  const ok = w => {
+    if (/\./.test(w)) return w.length >= 4;                       // k.p.a., k.c.
+    if (/^\p{Lu}{2,6}$/u.test(w)) return true;                    // WSA, KRS, TSUE
+    const f = fold(w); return f.length >= 6 && !STOP.has(f) && !TERM_STOP.has(f);
+  };
+  const df = new Map();                                           // in how many textbook passages a word appears
+  for (const c of book){ const seen = new Set(words((c.head || '') + ' ' + c.text).map(termKey)); seen.forEach(k => df.set(k, (df.get(k) || 0) + 1)); }
+  const N = book.length, C = new Map();
+  const rare = k => { const d = df.get(k) || 0; return N >= 20 && d / N > 0.45 ? 0 : d ? 1 + Math.log(N / d) / 4 : 1; };   // words in almost every passage are ordinary words
+  const add = (k, surf, wt, n) => {
+    const e = C.get(k) || {k, s:0, n:0, forms:new Map(), parts:null};
+    e.s += wt; e.n += n; e.forms.set(surf, (e.forms.get(surf) || 0) + 1); C.set(k, e); return e;
+  };
+  // words, and two-word terms ("decyzja administracyjna", "danych osobowych") from each line
+  const line = (text, wt) => {
+    const ms = [...String(text || '').matchAll(WORD)], ws = ms.map(m => m[0]);
+    // a pair only from words standing right next to each other: "Koncesja, zezwolenie" or "danych … w administracji" are not terms
+    const next = i => ms[i + 1] && /^\s+$/.test(text.slice(ms[i].index + ms[i][0].length, ms[i + 1].index)) ? ws[i + 1] : null;
+    ws.forEach((w, i) => {
+      if (!ok(w)) return;
+      const k = termKey(w), r = rare(k) || (wt >= 3 ? 1 : 0); if (!r) return;      // a word from a slide title stays even when the book is full of it
+      // a capital letter only at the start of a line says nothing; keep capitals of names and abbreviations
+      const surf = i === 0 && /^\p{Lu}\p{Ll}/u.test(w) ? w.toLowerCase() : w;
+      add(k, surf, wt * r * (i && /^\p{Lu}/u.test(w) ? 1.3 : 1), 1);
+      const v = next(i);
+      if (v && ok(v) && !/\./.test(w + v)){
+        const k2 = termKey(v), r2 = rare(k2) || (wt >= 3 ? 1 : 0); if (!r2) return;
+        const e = add(k + ' ' + k2, (i === 0 && /^\p{Lu}\p{Ll}/u.test(w) ? w.toLowerCase() : w) + ' ' + v, wt * (r + r2) / 2 * 1.2, 1); e.parts = [k, k2]; if (wt >= 3) e.title = true;
+      }
+    });
+  };
+  if (slides.length){
+    for (const c of slides){
+      if (SKIP_SLIDE.test(fold(c.title || ''))) continue;
+      line(c.title, 3);
+      String(c.text || '').split('\n').slice(c.title ? 1 : 0).forEach(t => line(t, 1));
+    }
+  } else [...new Set(book.map(c => c.head).filter(Boolean))].forEach(h => line(h, 1));
+  const form = e => {
+    const fs = [...e.forms.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const f = fs.find(x => x === x.toLowerCase()) || fs[0];
+    return f.length > 6 && f === f.toUpperCase() ? f.toLowerCase() : f;
+  };
+  const min = slides.length ? 2 : 1;
+  // a two-word term counts when it repeats or is a slide title; then its single words are not listed again
+  const pairs = [...C.values()].filter(e => e.parts && (e.n >= 2 || e.title) && e.s >= min);
+  const used = new Set(pairs.flatMap(e => e.parts));
+  const singles = [...C.values()].filter(e => !e.parts && e.s >= min && !used.has(e.k));
+  return [...pairs, ...singles].sort((a, b) => b.s - a.s).slice(0, 40).map(form);
+}
+function termPrompt(L, hints, auto){
+  const have = fold(hints);
+  const list = [hints, ...auto.filter(t => !have.includes(fold(t)))].filter(Boolean).join(', ');
+  if (!list) return '';
+  let head = 'Wykład: ' + L.course + '. Terminy: ' + list;
+  if (head.length > 280){ const cut = head.lastIndexOf(',', 280); head = head.slice(0, cut > 60 ? cut : 280); }
+  return head + '.';
+}
+async function fillAutoTerms(){
+  const el = $('#autoterms'), c = (($('#course') || {}).value || '').trim(); if (!el) return;
+  const t = c ? await sttTerms(c, null) : [];
+  if (!$('#autoterms') || (($('#course') || {}).value || '').trim() !== c) return;
+  el.hidden = !t.length;
+  el.textContent = t.length ? 'Z materiałów przedmiotu dopiszę też: ' + t.slice(0, 14).join(', ') + (t.length > 14 ? ' i ' + (t.length - 14) + ' innych' : '') + '.' : '';
+}
 async function transcribeSeg(seg, L, ctx){
   L = L || R.lecture; ctx = ctx || R || {};
   const hints = ((CFG.courses[L.course] || {}).hints || '').trim();
-  // Groq accepts at most 224 prompt tokens: keywords first (they matter most), then a short tail of the transcript
-  const head = hints ? ('Wykład: ' + L.course + '. Terminy: ' + hints).slice(0, 260) + '.' : '';
+  // Groq accepts at most 224 prompt tokens: keywords first (they matter most), then a short tail of the transcript.
+  // Keywords: the ones typed for the subject, then terms from the slides and the textbook.
+  const head = termPrompt(L, hints, isTalk(L) ? [] : await sttTerms(L.course, L));
   const tail = transcriptText(L).slice(-Math.max(0, 380 - head.length)).replace(/^\S*\s/, '');
   const prompt = [head, tail].filter(Boolean).join(' ').trim();
   const send = (blob, ext, usePrompt = true) => {
@@ -1000,6 +1087,8 @@ function render(){
   if (VIEW.name === 'rec' && R){ uiNotes(); uiTranscript(); uiStatus(); uiRecState(); WAVE_COL = null; drawWave(); }
   if (VIEW.name === 'lecture') loadPhotos(VIEW.arg);
   if (VIEW.name === 'settings') fillStorage();
+  if (VIEW.name === 'home') fillAutoTerms();
+  if (VIEW.name === 'quiz') loadFsrs().catch(() => {});
   uiPlayer();
 }
 
@@ -1032,7 +1121,7 @@ function vHome(){
     '<label class="lbl" for="course">Przedmiot</label>' +
     '<input id="course" list="courses" placeholder="np. Prawo administracyjne" value="' + esc(cur) + '" autocomplete="off" autocapitalize="sentences">' +
     '<datalist id="courses">' + courses.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
-    '<details class="hints"><summary>' + icon('next') + 'Słowa kluczowe dla transkrypcji</summary><textarea id="hints" placeholder="Zimmermann, k.p.a., decyzja administracyjna, WSA">' + esc((CFG.courses[cur] || {}).hints || '') + '</textarea><p class="help">Nazwiska, skróty i terminy, które mogą paść na wykładzie. Zapamiętuję je osobno dla każdego przedmiotu.</p></details>' +
+    '<details class="hints"><summary>' + icon('next') + 'Słowa kluczowe dla transkrypcji</summary><textarea id="hints" placeholder="Zimmermann, k.p.a., decyzja administracyjna, WSA">' + esc((CFG.courses[cur] || {}).hints || '') + '</textarea><p class="help">Nazwiska, skróty i terminy, które mogą paść na wykładzie. Zapamiętuję je osobno dla każdego przedmiotu.</p><p class="help" id="autoterms" hidden></p></details>' +
     '<button class="btn-rec" data-act="start"><span class="w" aria-hidden="true"></span>Zacznij słuchać</button>' +
     '<p class="help">' + hint + '</p></section>';
   const due = !R && backupDue();
@@ -1397,52 +1486,180 @@ function quizTarget(arg){
 function vQuiz(arg){
   const T = quizTarget(arg); if (!T) return vHome();
   const q = quizCount(T.store.quiz) ? T.store.quiz : null, backBtn = '<button class="back" data-act="' + T.back.act + '"' + (T.back.id ? ' data-id="' + esc(T.back.id) + '"' : '') + (T.back.c ? ' data-c="' + esc(T.back.c) + '"' : '') + '>' + icon('back') + 'Wróć</button>';
-  const due = q && q.items ? q.items.filter(it => !it.due || it.due <= Date.now()) : [];
+  const now = Date.now(), cap = quizCap(arg), ex = nextExam(quizCourse(arg));
+  const due = q && q.items ? dueItems(q.items, cap, now) : [];
+  const known = q ? q.items.filter(isKnown).length : 0;
+  const exam = ex ? '<p class="exam-note">' + icon('calendar') + '<span>' + esc(ex.text) + ' – ' + esc(dayOnly(evDate(ex.date))) + ' (' + daysTo(ex.date) + '). Powtórki są ułożone tak, żeby każde pytanie wróciło najpóźniej dzień wcześniej.</span></p>' : '';
   if (q && q.items.length && STUDY.on){
-    const order = due.slice().sort((a, b) => (a.due || 0) - (b.due || 0));
-    const it = order[0];
-    const known = q.items.filter(x => (x.box || 0) >= 2).length;
-    return '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' +
+    const it = due[0];
+    return '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + exam +
       (it ? '<div class="study"><div class="mini-h">Do powtórki teraz: ' + due.length + ' · opanowane: ' + known + ' z ' + q.items.length + '</div><div class="study-q">' + esc(it.q) + '</div>' +
-        (STUDY.show ? '<div class="study-a">' + esc(it.a) + '</div><div class="study-btns"><button class="btn sec" data-act="grade" data-g="0" data-q="' + q.items.indexOf(it) + '">Jeszcze nie</button><button class="btn pri" data-act="grade" data-g="1" data-q="' + q.items.indexOf(it) + '">Umiem</button></div>'
+        (STUDY.show ? '<div class="study-a">' + esc(it.a) + quizSrcHtml(it) + '</div>' + gradeButtons(it, q.items.indexOf(it), cap)
           : '<button class="btn pri wide" data-act="reveal">Pokaż odpowiedź</button>') + '</div>'
-        : '<section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Opanowane: ' + known + ' z ' + q.items.length + '. Pytania, które umiesz, wrócą za kilka dni, a te sprawiające trudność – wcześniej.</p><div class="row-btns"><button class="btn sec" data-act="studyoff">Wszystkie pytania</button></div></section>');
+        : '<section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Opanowane: ' + known + ' z ' + q.items.length + '. ' + nextDueText(q.items, cap) + '</p><div class="row-btns"><button class="btn sec" data-act="studyoff">Wszystkie pytania</button></div></section>');
   }
+  const study = willStudyQuiz(arg);
   const body = q && q.items.length
-    ? '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button><div class="qlist">' + q.items.map((it, i) => '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span>' + esc(it.q) + '</span></summary><div class="qa">' + esc(it.a) + '</div></details>').join('') + '</div>' +
-      '<p class="help">Stuknij pytanie, żeby zobaczyć odpowiedź. Pytania powstały tylko z notatek, więc mają te same ograniczenia co notatki.</p>' +
-      '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word</button><button class="btn ghost sm" data-act="quizgen">' + icon('redo') + 'Nowe pytania</button></div>'
-    : '<section class="panel notice"><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu' : 'notatek z tego wykładu') + '. Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>';
+    ? exam + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button><div class="qlist">' + q.items.map((it, i) => '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span>' + esc(it.q) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + '</div></details>').join('') + '</div>' +
+      '<p class="help">' + (q.from === 'study' ? 'Pytania powstały z opracowania do nauki. Stuknij źródło przy odpowiedzi, żeby zobaczyć fragment podręcznika, ustawy albo slajdu.' : 'Stuknij pytanie, żeby zobaczyć odpowiedź. Pytania powstały tylko z notatek z zajęć, więc mają te same ograniczenia co notatki.' + (study ? ' Jest już opracowanie do nauki: „Nowe pytania” ułożą pytania z niego, ze źródłami.' : '')) + ' Kolejne powtórki układa algorytm FSRS: im lepiej pamiętasz, tym później pytanie wraca.</p>' +
+      '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki</button><button class="btn ghost sm" data-act="quizgen">' + icon('redo') + 'Nowe pytania</button></div>'
+    : '<section class="panel notice"><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>';
   return '<header class="top">' + backBtn + '</header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + body + '<div id="msg" class="mute" style="margin-top:12px"></div>';
 }
 const SYS_QUIZ = `Na podstawie notatek z wykładu ułóż pytania do powtórki przed egzaminem. Korzystaj wyłącznie z notatek: nie dodawaj faktów spoza nich. Pytania mają sprawdzać zrozumienie najważniejszych tez, definicji, podziałów i przykładów; punkty oznaczone „Ważne:” uwzględnij w pierwszej kolejności. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z notatek. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź"}]}, bez żadnego innego tekstu.`;
 const STUDY = {on:false, show:false};
-const BOX_DAYS = [0, 1, 3, 7, 14, 30];
-function gradeCard(arg, qi, ok){
-  const T = quizTarget(arg), it = T.store.quiz.items[qi]; if (!it) return;
-  it.box = ok ? Math.min(5, (it.box || 0) + 1) : 0;
-  it.due = ok ? Date.now() + BOX_DAYS[it.box] * 86400000 - 3600000 : Date.now();
+const BOX_DAYS = [0, 1, 3, 7, 14, 30];     // the old fixed intervals: only when the FSRS file cannot be loaded (first use without internet)
+
+/* ---------- spaced repetition: FSRS from ts-fsrs (Open Spaced Repetition, MIT), file in vendor/ts-fsrs ---------- */
+let FSRS_LIB = null, FSRS_LOADING = null;
+function loadFsrs(){
+  if (FSRS_LIB) return Promise.resolve(FSRS_LIB);
+  if (!FSRS_LOADING) FSRS_LOADING = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = new URL('vendor/ts-fsrs/index.umd.js', location.href).href;
+    sc.onload = () => { const F = globalThis.FSRS; if (F && typeof F.fsrs === 'function' && typeof F.createEmptyCard === 'function'){ FSRS_LIB = {F, s:F.fsrs({enable_fuzz:false, request_retention:0.9})}; res(FSRS_LIB); } else rej(new Error('fsrs')); };
+    sc.onerror = () => rej(new Error('fsrs'));
+    document.head.appendChild(sc);
+  }).catch(e => { FSRS_LOADING = null; throw e; });
+  return FSRS_LOADING;
+}
+// the card is kept on the question as plain numbers: due and last review in ms, the rest as FSRS has them
+function toCard(it, now){
+  const f = it.f;
+  if (!f) return FSRS_LIB.F.createEmptyCard(now);
+  const c = {due:new Date(f.due), stability:f.s, difficulty:f.d, scheduled_days:f.sd, reps:f.r, lapses:f.l, learning_steps:f.ls, state:f.st};
+  if (f.lr) c.last_review = new Date(f.lr);
+  return c;
+}
+function fromCard(c){
+  const o = {due:+new Date(c.due), s:+c.stability || 0, d:+c.difficulty || 0, sd:Math.max(0, Math.round(+c.scheduled_days || 0)), r:c.reps | 0, l:c.lapses | 0, ls:c.learning_steps | 0, st:c.state | 0};
+  if (c.last_review) o.lr = +new Date(c.last_review);
+  return o;
+}
+const isKnown = it => it.f ? it.f.st === 2 && it.f.s >= 3 : (it.box || 0) >= 2;
+// questions due now; ones that come back within 20 minutes (the short learning steps) count too, so a session does not stop halfway
+function dueItems(items, cap, now){
+  const eff = it => it.due ? capDue(it.due, cap) : 0;
+  const rank = it => !it.due ? 1 : eff(it) <= now ? 0 : 2;      // due now, then new ones, then the ones just answered
+  return items.filter(it => eff(it) <= now + 20 * 60000).sort((a, b) => rank(a) - rank(b) || eff(a) - eff(b));
+}
+function nextDueText(items, cap){
+  const next = items.map(it => it.due ? capDue(it.due, cap) : 0).filter(Boolean).sort((a, b) => a - b)[0];
+  return next ? 'Następna powtórka: ' + fmtIvl(next - Date.now()) + ' od teraz.' : '';
+}
+// exams and tests from the calendar: no question waits until after the next one
+const quizCourse = arg => arg.kind === 'course' ? arg.course : ((LECT.find(l => l.id === arg.id) || {}).course || '');
+function nextExam(course){
+  if (!course) return null;
+  const t = todayYmd(), fc = fold(course);
+  return allEvents().filter(e => e.date && e.date > t && evKind(e) !== 'other' && (fold(e.course || '') === fc || fold(e.text).includes(fc))).sort(evSort)[0] || null;
+}
+function quizCap(arg){
+  const e = nextExam(quizCourse(arg)); if (!e) return 0;
+  const day = new Date(e.date + 'T06:00:00').getTime(), soon = Date.now() + 3600000;
+  return day - 86400000 > soon ? day - 86400000 : day > soon ? day : 0;     // the day before, else the morning of the exam
+}
+const capDue = (due, cap) => cap && due > cap ? cap : due;
+const daysTo = ymdS => { const n = Math.round((evDate(ymdS) - evDate(todayYmd())) / 86400000); return n === 1 ? 'jutro' : 'za ' + n + ' dni'; };
+function fmtIvl(ms){
+  const m = Math.max(1, Math.round(ms / 60000));
+  if (m < 60) return m + ' min';
+  const h = Math.round(m / 60); if (h < 24) return h + ' godz.';
+  const d = Math.round(h / 24); if (d < 31) return d + ' ' + plural(d, 'dzień', 'dni', 'dni');
+  const mo = Math.round(d / 30); return mo + ' mies.';
+}
+const GRADES = [[1, 'Nie pamiętam', 'sec'], [2, 'Trudne', 'sec'], [3, 'Dobrze', 'pri'], [4, 'Łatwe', 'sec']];
+function gradeButtons(it, qi, cap){
+  if (!FSRS_LIB) return '<div class="study-btns"><button class="btn sec" data-act="grade" data-g="1" data-q="' + qi + '">Jeszcze nie</button><button class="btn pri" data-act="grade" data-g="3" data-q="' + qi + '">Umiem</button></div>';
+  const now = new Date(), card = toCard(it, now);
+  return '<div class="study-btns four">' + GRADES.map(([g, lab, cls]) => {
+    let ivl = '';
+    try { ivl = fmtIvl(capDue(+new Date(FSRS_LIB.s.next(card, now, g).card.due), cap) - now); } catch {}
+    return '<button class="btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '">' + lab + (ivl ? '<small>' + esc(ivl) + '</small>' : '') + '</button>';
+  }).join('') + '</div>';
+}
+function gradeCard(arg, qi, g){
+  const T = quizTarget(arg), it = T.store.quiz.items[qi]; if (!it || !(g >= 1 && g <= 4)) return;
+  const now = new Date();
+  if (FSRS_LIB){
+    it.f = fromCard(FSRS_LIB.s.next(toCard(it, now), now, g).card);
+    it.due = capDue(it.f.due, quizCap(arg)); delete it.box;
+  } else {
+    const ok = g >= 3;
+    it.box = ok ? Math.min(5, (it.box || 0) + 1) : 0;
+    it.due = ok ? capDue(now.getTime() + BOX_DAYS[it.box] * 86400000 - 3600000, quizCap(arg)) : now.getTime();
+  }
   T.save(); STUDY.show = false; render();
+}
+
+/* ---------- Anki: a text file Anki imports as notes (File → Import), with the deck, tags and a stable id ---------- */
+function ankiTxt(arg){
+  const T = quizTarget(arg), q = T.store.quiz, course = quizCourse(arg) || T.title;
+  const cell = t => esc(String(t || '').replace(/\t/g, ' ')).replace(/\r?\n/g, '<br>');
+  const tag = t => String(t || '').trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_:-]/gu, '').slice(0, 60);
+  const L = arg.kind === 'lecture' ? LECT.find(l => l.id === arg.id) : null;
+  const tags = ['slucham', tag(course), L ? 'wyklad_' + new Date(L.startedAt).toISOString().slice(0, 10) : ''].filter(Boolean).join(' ');
+  const rows = q.items.map(it => {
+    const rs = quizRefs(it);
+    const back = cell(it.a) + (rs.length ? '<br><br><small>Źródło: ' + rs.map(x => cell(refText(x.r))).join('; ') + '</small>' : '');
+    const guid = 'slucham-' + (crc32(new TextEncoder().encode(course + '\n' + it.q)) >>> 0).toString(36);
+    return [cell(it.q), back, tags, guid].join('\t');
+  });
+  const deck = ('słuch\'am::' + course.replace(/::/g, ':')).replace(/[\t\r\n]/g, ' ');
+  return ['#separator:tab', '#html:true', '#notetype:Basic', '#deck:' + deck, '#tags column:3', '#guid column:4', ...rows].join('\n') + '\n';
+}
+const SYS_QUIZ_STUDY = `Na podstawie notatki do nauki ułóż pytania do powtórki przed egzaminem. Notatka powstała z podręcznika, ustawy i prezentacji; po zdaniach stoją znaczniki źródeł w nawiasach klamrowych, np. {@3} albo {@2.7}. Korzystaj wyłącznie z notatki: nie dodawaj faktów spoza niej. Pytania mają sprawdzać zrozumienie definicji, przesłanek, podziałów, różnic i brzmienia przepisów; to, co wykładowca podkreślił, uwzględnij w pierwszej kolejności. Nie układaj pytań z twierdzeń oznaczonych {?} ani z części „Nie omówiono na zajęciach”, chyba że brakuje innych. Nie pytaj o liczby i daty z przykładów. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z notatki; nie wpisuj do niej znaczników. W polu "src" podaj 1–3 znaczniki źródeł zdań, z których wynika odpowiedź, dokładnie tak, jak stoją w notatce, np. ["@3","@5"]. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź","src":["@3"]}]}, bez żadnego innego tekstu.`;
+// what the questions are made from: the study notes ("Do nauki") with their source markers when there are any, otherwise the class notes
+function quizSource(arg){
+  const map = Object.create(null);
+  const studyPart = (L, k) => studyMd(L).replace(/\{W\}/g, '').replace(/\{@(\d+)\}/g, (m, n) => {
+    if (!L.study.refs[+n]) return '';
+    const key = '@' + (k ? k + '.' : '') + n; map[key] = [L.id, +n]; return '{' + key + '}';
+  });
+  if (arg.kind === 'lecture'){
+    const L = LECT.find(l => l.id === arg.id); if (!L) return {src:'', from:'notes', map};
+    return studyReady(L) ? {src:studyPart(L, 0), from:'study', map} : {src:tidyNotes(L.notes || ''), from:'notes', map};
+  }
+  const ls = courseLectures(arg.course).filter(l => studyReady(l) || l.notes);
+  const src = ls.map((l, i) => '## Wykład ' + fmtDate(l.startedAt) + (l.topic ? ': ' + l.topic : '') + '\n' + (studyReady(l) ? studyPart(l, i + 1) : tidyNotes(l.notes)).replace(/^##/gm, '###')).join('\n\n');
+  return {src, from:ls.some(studyReady) ? 'study' : 'notes', map};
+}
+const willStudyQuiz = arg => arg.kind === 'lecture' ? studyReady(LECT.find(l => l.id === arg.id) || {}) : courseLectures(arg.course).some(studyReady);
+function quizItems(out, map){
+  const a = out.indexOf('{'), b = out.lastIndexOf('}');
+  const strip = t => String(t).replace(/\{@[\d.]+\}|\{\?\}|\{W\}/g, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  return (JSON.parse(out.slice(a, b + 1)).items || []).filter(x => x && x.q && x.a).map(x => {
+    const it = {q:strip(x.q), a:strip(x.a)};
+    const keys = [...(Array.isArray(x.src) ? x.src : [x.src]).map(String), ...(String(x.a).match(/@[\d.]+/g) || [])]
+      .map(t => { const m = /(\d+(?:\.\d+)?)/.exec(t); return m ? '@' + m[1] : ''; }).filter(k => map[k]);
+    const r = [...new Set(keys)].slice(0, 3).map(k => map[k]);
+    if (r.length) it.r = r;
+    return it;
+  }).filter(it => it.q && it.a).slice(0, 20);
 }
 async function makeQuiz(arg){
   const T = quizTarget(arg), msg = $('#msg') || {};
   const n = arg.kind === 'course' ? 15 : 10;
-  let src;
-  if (arg.kind === 'lecture') src = tidyNotes(T.store.notes || '');
-  else src = LECT.filter(l => l.course === arg.course && l.notes).sort((a, b) => a.startedAt - b.startedAt).map(l => '## Wykład ' + fmtDate(l.startedAt) + (l.topic ? ': ' + l.topic : '') + '\n' + tidyNotes(l.notes).replace(/^##/gm, '###')).join('\n\n');
-  if (!src.trim()){ msg.textContent = 'Brak notatek, z których można ułożyć pytania.'; return; }
-  msg.className = 'mute'; msg.textContent = 'Układam pytania…';
+  const Q = quizSource(arg), study = Q.from === 'study';
+  if (!Q.src.trim()){ msg.textContent = 'Brak notatek, z których można ułożyć pytania.'; return; }
+  msg.className = 'mute'; msg.textContent = study ? 'Układam pytania z opracowania do nauki…' : 'Układam pytania…';
   try {
-    const out = await chat(SYS_QUIZ, 'Liczba pytań: ' + n + '\n\nNotatki:\n"""\n' + condenseNotes(src, 10000) + '\n"""', sec => { msg.textContent = 'Układam pytania… Czekam ' + sec + ' s na limit Groq'; });
-    const a = out.indexOf('{'), b = out.lastIndexOf('}');
-    const items = (JSON.parse(out.slice(a, b + 1)).items || []).filter(x => x && x.q && x.a).map(x => ({q:String(x.q).trim(), a:String(x.a).trim()})).slice(0, 20);
+    const out = await chat(study ? SYS_QUIZ_STUDY : SYS_QUIZ, 'Liczba pytań: ' + n + '\n\n' + (study ? 'Notatka do nauki' : 'Notatki') + ':\n"""\n' + condenseNotes(Q.src, 10000) + '\n"""', sec => { msg.textContent = 'Układam pytania… Czekam ' + sec + ' s na limit Groq'; });
+    const items = quizItems(out, Q.map);
     if (!items.length) throw new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
-    T.store.quiz = {at:Date.now(), items}; await T.save(); render();
+    T.store.quiz = {at:Date.now(), from:Q.from, items}; await T.save(); render();
   } catch (e){ const m = $('#msg'); if (m){ m.className = 'err'; m.textContent = 'Nie udało się: ' + (e instanceof SyntaxError ? 'odpowiedź modelu była nieczytelna. Spróbuj jeszcze raz.' : e.message); } }
+}
+// sources of an answer: [lecture id, index into that lecture's study refs]
+const quizRefs = it => (Array.isArray(it.r) ? it.r : []).map(([lid, n]) => { const L = LECT.find(l => l.id === lid), r = L && L.study && L.study.refs[n]; return r && Object.hasOwn(MAT_KIND, r.kind) ? {lid, n, r} : null; }).filter(Boolean);
+const refText = r => MAT_KIND[r.kind].lab + ' „' + r.name + '”, ' + r.label;
+function quizSrcHtml(it){
+  const rs = quizRefs(it); if (!rs.length) return '';
+  return '<div class="q-src">' + rs.map(x => '<button class="src-chip k-' + x.r.kind + '" data-act="src" data-id="' + esc(x.lid) + '" data-r="' + x.n + '" aria-label="Źródło: ' + esc(x.r.name + ', ' + x.r.label) + '">' + icon(MAT_KIND[x.r.kind].ic) + esc(REF_LAB(x.r)) + '</button>').join('') + '</div>';
 }
 function quizMd(arg){
   const T = quizTarget(arg), q = T.store.quiz;
-  return '# Powtórka: ' + T.title + '\n\n*' + T.sub + '*\n\n' + q.items.map((it, i) => '## ' + (i + 1) + '. ' + it.q + '\n' + it.a).join('\n\n');
+  return '# Powtórka: ' + T.title + '\n\n*' + T.sub + '*\n\n' + q.items.map((it, i) => { const rs = quizRefs(it); return '## ' + (i + 1) + '. ' + it.q + '\n' + it.a + (rs.length ? '\n\n*Źródło: ' + rs.map(x => refText(x.r)).join('; ') + '*' : ''); }).join('\n\n');
 }
 
 /* ================= calendar ================= */
@@ -1912,9 +2129,12 @@ async function pdfPages(buf, onProg){
   } finally { try { await doc.destroy(); } catch {} }
   return pages;
 }
+const SUP_CH = {0:'⁰', 1:'¹', 2:'²', 3:'³', 4:'⁴', 5:'⁵', 6:'⁶', 7:'⁷', 8:'⁸', 9:'⁹', a:'ᵃ', b:'ᵇ', c:'ᶜ', d:'ᵈ', e:'ᵉ', f:'ᶠ', g:'ᵍ', h:'ʰ', i:'ⁱ', j:'ʲ', k:'ᵏ', l:'ˡ', m:'ᵐ', n:'ⁿ', o:'ᵒ', p:'ᵖ', r:'ʳ', s:'ˢ', t:'ᵗ', u:'ᵘ', v:'ᵛ', w:'ʷ', x:'ˣ', y:'ʸ', z:'ᶻ'};
+const SUP_RE = '[⁰¹²³⁴⁵⁶⁷⁸⁹ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ]';
+const supText = t => String(t).replace(/[0-9a-z]/g, c => SUP_CH[c] || c);
 function textLines(items){
   const lines = []; let cur = null;
-  const push = () => { if (cur){ cur.t = cur.t.replace(/\s+/g, ' ').trim(); if (cur.t) lines.push(cur); } cur = null; };
+  const push = () => { if (cur){ cur.t = cur.t.replace(/\s+/g, ' ').trim().replace(/([0-9IVXLC])\[(\d{1,3}[a-z]{0,3})\]/g, (m, a, b) => a + supText(b)); if (cur.t) lines.push(cur); } cur = null; };
   for (const it of items){
     if (typeof it.str !== 'string') continue;
     const tr = it.transform || [1, 0, 0, 1, 0, 0], y = tr[5], x = tr[4], h = Math.abs(tr[3]) || Math.hypot(tr[2], tr[3]) || it.height || 10;
@@ -1923,7 +2143,9 @@ function textLines(items){
     if (it.str){
       // small raised digits (art. 2¹, dm³) become superscript characters
       const sup = cur.h && h < cur.h * 0.78 && y - cur.y > cur.h * 0.15 && /^\d{1,3}$/.test(it.str.trim());
-      if (sup){ cur.t += it.str.trim().replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]); cur.x2 = x + (it.width || 0); }
+      // ISAP unified texts print article indexes small and barely raised, in brackets: "Art. 18[3a]" -> "Art. 18³ᵃ"
+      const idx = !sup && cur.h && h < cur.h * 0.78 && y - cur.y > -cur.h * 0.05 && /\d$/.test(cur.t) && /^\[\d{1,3}[a-z]{0,3}\]$/.test(it.str.trim());
+      if (sup || idx){ cur.t += supText(it.str.trim().replace(/[[\]]/g, '')); cur.x2 = x + (it.width || 0); }
       else {
         if (cur.t && !/\s$/.test(cur.t) && !/^\s/.test(it.str) && x - cur.x2 > h * 0.2) cur.t += ' ';
         if (!cur.t.trim()) cur.y = y;
@@ -2018,7 +2240,7 @@ function lawChunks(paras){
   const text = paras.map(p => p.text).join('\n'), pageAt = [];
   let off = 0; paras.forEach(p => { pageAt.push([off, p.page]); off += p.text.length + 1; });
   const page = o => { let pg = 1; for (const [a, n] of pageAt){ if (a > o) break; pg = n; } return pg; };
-  const re = /(?:^|\n)\s*Art\.\s*(\d+[a-z]{0,3}[⁰¹²³⁴⁵⁶⁷⁸⁹]*)\.?\s/g, starts = []; let m;
+  const re = new RegExp('(?:^|\\n)\\s*Art\\.\\s*(\\d+[a-z]{0,3}' + SUP_RE + '*)\\.?\\s', 'g'), starts = []; let m;
   while ((m = re.exec(text))) starts.push({o:m.index + (m[0].startsWith('\n') ? 1 : 0), art:m[1]});
   const out = [];
   if (!starts.length) return bookChunks(paras);
@@ -2038,7 +2260,7 @@ function slideChunks(pages){
     return {slide:p.n, label:'slajd ' + p.n, title:title.slice(0, 140), page:p.n, text:p.lines.map(l => l.t).join('\n')};
   }).filter(Boolean);
 }
-async function importMaterial(file, kind, name, course, lid, onProg){
+async function importMaterial(file, kind, name, course, lid, onProg, extra){
   const buf = await file.arrayBuffer();
   let pages;
   try { pages = await pdfPages(buf, onProg); }
@@ -2059,6 +2281,7 @@ async function importMaterial(file, kind, name, course, lid, onProg){
   await DB.putMany('mchunks', recs);
   const rec = {id, kind, course, lid:lid || '', name:name.slice(0, 120), pages:pages.length, chars:recs.reduce((a, c) => a + c.text.length, 0), chunks:recs.length, added:Date.now()};
   if (kind === 'law') rec.arts = recs.filter(c => c.art).length;
+  if (extra) Object.assign(rec, extra);
   await DB.putIn('materials', rec); MATS.push(rec);
   return rec;
 }
@@ -2069,9 +2292,10 @@ async function deleteMaterial(id){
 async function matChunks(mids){ const out = []; for (const id of mids) out.push(...await DB.byIndex('mchunks', 'mid', id)); return out; }
 const fmtChars = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mln znaków' : n >= 1000 ? Math.round(n / 1000) + ' tys. znaków' : n + ' znaków';
 function matMeta(m){
+  if (m.isap) return 'Ustawa · ' + (m.arts ? m.arts + ' art. · ' : '') + 'ISAP, ' + m.isap.what + ', pobrano ' + new Date(m.isap.at).toLocaleDateString('pl-PL');
   return [MAT_KIND[m.kind].lab, m.pages + ' ' + plural(m.pages, 'strona', 'strony', 'stron'), m.kind === 'law' && m.arts ? m.arts + ' art.' : m.kind === 'slides' ? '' : fmtChars(m.chars)].filter(Boolean).join(' · ').replace(/(\d+) (strona|strony|stron)$/, (a, n) => m.kind === 'slides' ? n + ' ' + plural(+n, 'slajd', 'slajdy', 'slajdów') : a);
 }
-const matRow = (m, extra) => '<div class="mat"><span class="mat-ic">' + icon(MAT_KIND[m.kind].ic) + '</span><div class="mat-main"><div class="mat-name">' + esc(m.name) + '</div><div class="mat-meta">' + esc(matMeta(m)) + '</div></div>' + (extra || '<button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>') + '</div>';
+const matRow = (m, extra) => '<div class="mat"><span class="mat-ic">' + icon(MAT_KIND[m.kind].ic) + '</span><div class="mat-main"><div class="mat-name">' + esc(m.name) + '</div><div class="mat-meta">' + esc(matMeta(m)) + '</div></div>' + (extra || (m.isap ? '<button class="icon-btn sm" data-act="isapupd" data-mid="' + esc(m.id) + '" aria-label="Sprawdź, czy w ISAP jest nowszy tekst">' + icon('redo') + '</button>' : '') + '<button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>') + '</div>';
 let MAT_PENDING = null, MAT_ASK = null;
 function guessKind(name){
   const n = fold(name);
@@ -2094,7 +2318,7 @@ function matsPanel(c){
   return '<section class="panel mats" id="matpanel"><h2 class="panel-title">' + icon('book') + 'Materiały</h2>' +
     '<p class="help" style="margin-top:0">Podręczniki, ustawy i prezentacje w PDF. Z nich powstają notatki „Do nauki”.</p>' +
     (ms.length ? '<div class="mat-list">' + ms.map(m => matRow(m)).join('') + '</div>' : '') +
-    (MAT_PENDING && !MAT_PENDING.lid ? matForm() : '<button class="btn sec" data-act="matadd" data-c="' + esc(c) + '">' + icon('plus') + 'Dodaj PDF</button>') + '</section>';
+    (MAT_PENDING && !MAT_PENDING.lid ? matForm() : ISAP && ISAP.course === c ? isapForm() : '<div class="row-btns"><button class="btn sec" data-act="matadd" data-c="' + esc(c) + '">' + icon('plus') + 'Dodaj PDF</button><button class="btn sec" data-act="isapopen" data-c="' + esc(c) + '">' + icon('scale') + 'Ustawa z ISAP</button></div>') + '</section>';
 }
 function slidesPanel(L){
   const s = slidesFor(L), free = freeSlides(L.course);
@@ -2116,6 +2340,114 @@ async function runImport(){
     });
     MAT_PENDING = null; render(); toast('Dodano: ' + rec.name + ' (' + matMeta(rec) + ')');
   } catch (e){ P.busy = false; P.err = e.message || String(e); render(); }
+}
+
+/* ---------- statutes straight from ISAP (the Sejm's public ELI API, which allows requests from this page) ---------- */
+const ELI_API = 'https://api.sejm.gov.pl/eli';
+const ELI_RE = /^(DU|MP)\/(\d{4})\/(\d{1,5})$/, ELI_FILE = /^[A-Za-z0-9_-]{1,60}\.pdf$/;
+const ELI_AMEND = /o zmianie|zmieniaj[aą]c|wprowadzaj[aą]c|o uchyleniu|o ratyfikacji|przepisy wprowadz/i;
+let ISAP = null;                    // {course, q, items, busy, err, prog, pct}
+async function eliGet(path, asBuf){
+  let r;
+  try { r = await fetch(ELI_API + path, {credentials:'omit', referrerPolicy:'no-referrer', cache:'no-store'}); }
+  catch { throw new Error('Nie udało się połączyć z ISAP. Sprawdź internet i spróbuj ponownie.'); }
+  if (!r.ok) throw new Error('ISAP odpowiedział błędem ' + r.status + '. Spróbuj za chwilę.');
+  return asBuf ? r.arrayBuffer() : r.json();
+}
+const eliPath = eli => { const m = ELI_RE.exec(String(eli || '')); return m ? '/acts/' + m[1] + '/' + m[2] + '/' + m[3] : null; };
+function eliShort(title){
+  let t = String(title || '').replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+  t = t.replace(/^Ustawa z dnia \d{1,2} \S+ \d{4} r\.\s*[-–]?\s*/i, m => '');
+  t = t.replace(/^(Konstytucja Rzeczypospolitej Polskiej) z dnia .*$/i, '$1');
+  if (/^o\s/i.test(t)) t = 'Ustawa ' + t;
+  return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 110) || 'Ustawa';
+}
+// statutes first, the act itself before the acts that amend it, acts in force before repealed ones
+function isapRank(items, q){
+  const words = fold(q).split(/[^a-z0-9]+/).filter(w => w.length > 2);
+  const scored = (items || []).filter(a => a && ELI_RE.test(a.ELI) && typeof a.title === 'string' && /^(Ustawa|Konstytucja|Rozporządzenie|Dekret)$/.test(a.type)).map(a => {
+    const ft = fold(a.title); let s = 0;
+    if (a.inForce === 'IN_FORCE') s += 100;
+    if (a.type === 'Ustawa' || a.type === 'Konstytucja') s += 40;
+    if (ELI_AMEND.test(a.title)) s -= 80;
+    s += words.filter(w => ft.includes(w)).length * 10 - a.title.length / 20;
+    return {a, s};
+  }).sort((x, y) => y.s - x.s);
+  const main = scored.filter(x => !ELI_AMEND.test(x.a.title)), acts = main.filter(x => x.a.type === 'Ustawa' || x.a.type === 'Konstytucja');
+  return (acts.length ? acts : main.length ? main : scored).slice(0, 8).map(x => x.a);   // regulations only when no statute matches
+}
+async function isapSearch(){
+  const q = (($('#isapq') || {}).value || '').trim(); if (!ISAP) return;
+  ISAP.q = q; ISAP.err = '';
+  if (q.length < 3){ ISAP.err = 'Wpisz co najmniej 3 litery, np. kodeks pracy.'; render(); return; }
+  ISAP.busy = true; ISAP.prog = 'Szukam w ISAP…'; ISAP.pct = 0; render();
+  try {
+    const j = await eliGet('/acts/search?' + new URLSearchParams({title:q, publisher:'DU', limit:'500'}));
+    ISAP.items = isapRank(j && j.items, q);
+    if (!ISAP.items.length) ISAP.err = 'Nie znalazłem takiego aktu. Spróbuj innych słów z tytułu, np. „postępowania administracyjnego”.';
+  } catch (e){ ISAP.err = e.message; }
+  ISAP.busy = false; render();
+}
+// which text to take: the unified text kept up to date by the Sejm Chancellery, else the newest consolidated text, else the published one
+async function isapSource(eli){
+  const path = eliPath(eli); if (!path) throw new Error('Zły identyfikator aktu.');
+  const d = await eliGet(path);
+  const fileOf = (x, t) => (x.texts || []).find(f => f && f.type === t && ELI_FILE.test(f.fileName || ''));
+  let f = fileOf(d, 'U');
+  if (f) return {d, eli, type:'U', file:f.fileName, what:'tekst ujednolicony'};
+  const tj = ((d.references || {})['Inf. o tekście jednolitym'] || []).map(r => r && r.id).filter(id => ELI_RE.test(id || ''))
+    .sort((a, b) => { const [, ya, pa] = ELI_RE.exec(a), [, yb, pb] = ELI_RE.exec(b); return (+yb - +ya) || (+pb - +pa); })[0];
+  if (tj){
+    const dd = await eliGet(eliPath(tj));
+    f = fileOf(dd, 'T') || fileOf(dd, 'I') || fileOf(dd, 'O');
+    if (f) return {d, eli:tj, type:f.type, file:f.fileName, what:'tekst jednolity ' + String(dd.displayAddress || tj).slice(0, 40)};
+  }
+  f = fileOf(d, 'T') || fileOf(d, 'I') || fileOf(d, 'O');
+  if (f) return {d, eli, type:f.type, file:f.fileName, what:'tekst ogłoszony'};
+  throw new Error('ISAP nie ma pliku PDF z tekstem tego aktu.');
+}
+async function isapDownload(eli, course, name, onProg){
+  const src = await isapSource(eli);
+  onProg && onProg('Pobieram ' + src.what + '…', 0);
+  const buf = await eliGet(eliPath(src.eli) + '/text/' + src.type + '/' + src.file, true);
+  if (!buf || buf.byteLength < 1000 || new TextDecoder().decode(new Uint8Array(buf, 0, 5)) !== '%PDF-') throw new Error('ISAP zwrócił plik, który nie jest PDF-em.');
+  if (buf.byteLength > 40 * 1048576) throw new Error('Ten plik z ISAP jest za duży.');
+  const title = name || eliShort(src.d.title);
+  return importMaterial(new Blob([buf], {type:'application/pdf'}), 'law', title, course, '', (n, tot) => onProg && onProg('Czytam stronę ' + n + ' z ' + tot + '…', Math.round(n / tot * 100)),
+    {isap:{eli:String(eli), what:src.what, at:Date.now(), change:String(src.d.changeDate || '').slice(0, 30)}});
+}
+function isapProg(t, pct){
+  if (!ISAP) return; ISAP.prog = t; ISAP.pct = pct;
+  const a = $('#isapprog'), b = $('#isapbar'); if (a) a.textContent = t; if (b) b.style.width = pct + '%';
+}
+async function isapAdd(eli){
+  if (!ISAP || ISAP.busy || !ELI_RE.test(eli || '')) return;
+  const a = (ISAP.items || []).find(x => x.ELI === eli);
+  ISAP.busy = true; ISAP.err = ''; ISAP.prog = 'Sprawdzam tekst w ISAP…'; ISAP.pct = 0; render();
+  try {
+    const rec = await isapDownload(eli, ISAP.course, a ? eliShort(a.title) : '', isapProg);
+    ISAP = null; render(); toast('Dodano: ' + rec.name + ' (' + rec.arts + ' art.)', 3500);
+  } catch (e){ if (ISAP){ ISAP.busy = false; ISAP.err = e.message || String(e); render(); } }
+}
+async function isapUpdate(mid){
+  const m = MATS.find(x => x.id === mid); if (!m || !m.isap || WORKING) return;
+  toast('Sprawdzam ISAP…', 8000);
+  try {
+    const src = await isapSource(m.isap.eli);
+    if (String(src.d.changeDate || '').slice(0, 30) === m.isap.change && src.what === m.isap.what){ toast('Masz najnowszy tekst z ISAP.'); return; }
+    toast('W ISAP jest nowszy tekst. Pobieram…', 15000);
+    const rec = await isapDownload(m.isap.eli, m.course, m.name, null);
+    await deleteMaterial(m.id); render(); toast('Zaktualizowano: ' + rec.name + ' (' + rec.isap.what + ')', 3500);
+  } catch (e){ toast(e.message || String(e), 5000); }
+}
+function isapForm(){
+  const I = ISAP;
+  if (I.busy) return '<div class="matform"><div class="mat-name">ISAP</div><p class="mute" id="isapprog">' + esc(I.prog || 'Czekam na ISAP…') + '</p><div class="bar"><i id="isapbar" style="width:' + (I.pct || 0) + '%"></i></div></div>';
+  return '<div class="matform">' + (I.err ? '<p class="err">' + esc(I.err) + '</p>' : '') +
+    '<label class="lbl first" for="isapq">Nazwa ustawy</label><div class="isap-row"><input id="isapq" value="' + esc(I.q || '') + '" placeholder="np. kodeks pracy" autocomplete="off" enterkeyhint="search"><button class="btn pri sm" data-act="isapgo">' + icon('search') + 'Szukaj</button></div>' +
+    (I.items && I.items.length ? '<div class="mat-list isap-list">' + I.items.map(a => '<div class="mat"><span class="mat-ic">' + icon('scale') + '</span><div class="mat-main"><div class="mat-name">' + esc(eliShort(a.title)) + '</div><div class="mat-meta">' + esc([a.displayAddress, a.status].filter(Boolean).join(' · ')) + '</div></div><button class="btn sec sm" data-act="isapadd" data-eli="' + esc(a.ELI) + '">Dodaj</button></div>').join('') + '</div>' : '') +
+    '<p class="help" style="margin:8px 0 0">Aplikacja pobierze z ISAP aktualny tekst (ujednolicony albo jednolity) i podzieli go na artykuły. Tekst ujednolicony przygotowuje Kancelaria Sejmu; nie jest urzędowy, ale uwzględnia wszystkie zmiany.</p>' +
+    '<div class="row-btns" style="margin-top:12px"><button class="btn sec" data-act="isapclose">Zamknij</button></div></div>';
 }
 
 /* ================= "Do nauki": slides give the outline, textbook and statute the content, the lecture the emphasis ================= */
@@ -2152,7 +2484,8 @@ const SYS_GROUP = `Dostajesz listę slajdów prezentacji z wykładu (numer i poc
 const SKIP_SLIDE = /^(dzi[eę]kuj[eę]|pytania\??$|plan (wyk[lł]adu|zaj[eę][cć]|prezentacji)|agenda|literatura|bibliografia|[zź]r[oó]d[lł]a$|spis tre[sś]ci|koniec$)/i;
 const normTitle = t => fold(t).replace(/\(?\s*(c\.?\s?d\.?|ciag dalszy)\s*\)?\.?\s*$/, '').replace(/\(\s*\d+\s*\)\s*$/, '').replace(/\s\d+\s*\/\s*\d+\s*$/, '').replace(/^\d+[.)]\s*/, '').replace(/[\s:.,–-]+$/, '').trim();
 const tokOf = s => [...wordKeys(s)];
-const artsIn = t => [...String(t).matchAll(/\bart\.?\s*(\d+[a-z]{0,3}[⁰¹²³⁴⁵⁶⁷⁸⁹]*)/gi)].map(m => m[1].toLowerCase());
+const ARTS_RE = new RegExp('\\bart\\.?\\s*(\\d+[a-z]{0,3}' + SUP_RE + '*)', 'gi');
+const artsIn = t => [...String(t).matchAll(ARTS_RE)].map(m => m[1].toLowerCase());
 
 // slides -> topics; null when the titles do not tell the topics apart (then the model groups them)
 function groupSlides(chunks){
@@ -2316,14 +2649,14 @@ async function topicRequest(L, t){
 const numNorm = s => fold(s).replace(/promil\w*/g, '‰').replace(/procent\w*/g, '%').replace(/dm\s*3/g, 'dm³').replace(/[\s ]+/g, '').replace(/,/g, '.');
 function numTokens(t){
   const out = [];
-  for (const m of t.matchAll(/\bart\.?\s*\d+[a-z]{0,3}[⁰¹²³⁴⁵⁶⁷⁸⁹]*/gi)) out.push(m[0]);
+  for (const m of t.matchAll(ARTS_RE)) out.push(m[0]);
   for (const m of t.matchAll(/\d+(?:[.,]\d+)?(?:\s\d{3})*\s*(?:‰|%|promil\w*|procent\w*|zł|mg|dm³|ml|lat\b|dni\b|miesi\w+|godz\w*)/gi)) out.push(m[0]);
   for (const m of t.matchAll(/(?<![\d.,§])\d+[.,]\d+(?![\d‰%])|(?<![\d.,])\d{3,}(?:\s\d{3})*(?![\d.,])/g)) out.push(m[0]);
   return out;
 }
 function numberOk(tok, srcNorm){
   const n = numNorm(tok);
-  if (/^art\./.test(n)){ const re = new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![0-9a-z⁰¹²³⁴⁵⁶⁷⁸⁹])'); return re.test(srcNorm); }
+  if (/^art\./.test(n)){ const re = new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![0-9a-z]|' + SUP_RE + ')'); return re.test(srcNorm); }
   return srcNorm.includes(n);
 }
 function finishTopic(md, req, t, refs){
@@ -2588,6 +2921,7 @@ document.addEventListener('click', async ev => {
   }
   else if (act === 'quiz'){ STUDY.on = false; go('quiz', b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}); }
   else if (act === 'quizgen'){ b.disabled = true; await makeQuiz(VIEW.arg); b.disabled = false; }
+  else if (act === 'quizanki'){ const T = quizTarget(VIEW.arg); if (T && quizCount(T.store.quiz)) saveFile(new Blob([ankiTxt(VIEW.arg)], {type:'text/plain;charset=utf-8'}), ('Anki - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.txt'); }
   else if (act === 'quizdocx'){ const T = quizTarget(VIEW.arg); saveFile(buildDocx(quizMd(VIEW.arg)), ('Powtórka - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.docx'); }
   else if (act === 'fcourse'){ FILTER.course = b.dataset.c; document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.c === FILTER.course)); $('#arch').innerHTML = archiveHtml(); }
   else if (act === 'snooze'){ CFG.backupSnooze = Date.now() + 3 * 86400000; saveCfg(); render(); }
@@ -2629,9 +2963,14 @@ document.addEventListener('click', async ev => {
   else if (act === 'stab' && L){ STUDY_TAB[L.id] = b.dataset.t; render(); }
   else if (act === 'src' && L) openSource(L, +b.dataset.r);
   else if (act === 'srcclose') $('#srcpanel').hidden = true;
-  else if (act === 'matadd'){ if (MAT_PENDING && MAT_PENDING.busy) return; MAT_PENDING = null; MAT_ASK = {course:b.dataset.c, lid:b.dataset.lid || ''}; const f = $('#matf'); f.value = ''; f.click(); }
+  else if (act === 'matadd'){ if ((MAT_PENDING && MAT_PENDING.busy) || (ISAP && ISAP.busy)) return; MAT_PENDING = null; ISAP = null; MAT_ASK = {course:b.dataset.c, lid:b.dataset.lid || ''}; const f = $('#matf'); f.value = ''; f.click(); }
   else if (act === 'matkind' && MAT_PENDING){ MAT_PENDING.name = ($('#matname') || {}).value || MAT_PENDING.name; MAT_PENDING.kind = b.dataset.k; render(); }
   else if (act === 'matgo') runImport();
+  else if (act === 'isapopen'){ if (MAT_PENDING && MAT_PENDING.busy) return; MAT_PENDING = null; ISAP = {course:b.dataset.c, q:'', items:null}; render(); const q = $('#isapq'); if (q) q.focus(); }
+  else if (act === 'isapgo') isapSearch();
+  else if (act === 'isapadd') isapAdd(b.dataset.eli);
+  else if (act === 'isapclose'){ if (!(ISAP && ISAP.busy)){ ISAP = null; render(); } }
+  else if (act === 'isapupd') isapUpdate(b.dataset.mid);
   else if (act === 'matcancel'){ MAT_PENDING = null; render(); }
   else if (act === 'matdel'){ const m = MATS.find(x => x.id === b.dataset.mid); if (m && confirm('Usunąć „' + m.name + '” z materiałów? Notatki „Do nauki”, które już powstały, zostaną.')){ await deleteMaterial(m.id); render(); } }
   else if (act === 'slideon' && L){ const m = MATS.find(x => x.id === b.dataset.mid); if (m){ m.lid = L.id; await DB.putIn('materials', m); render(); } }
@@ -2642,10 +2981,10 @@ document.addEventListener('click', async ev => {
   else if (act === 'impdrop'){ IMP.text = ($('#imptext') || {}).value || ''; IMP.images.splice(parseInt(b.dataset.i, 10), 1); render(); }
   else if (act === 'impread') readImport();
   else if (act === 'impadd') addImported();
-  else if (act === 'studyon'){ STUDY.on = true; STUDY.show = false; render(); window.scrollTo(0, 0); }
+  else if (act === 'studyon'){ try { await loadFsrs(); } catch {} STUDY.on = true; STUDY.show = false; render(); window.scrollTo(0, 0); }
   else if (act === 'studyoff'){ STUDY.on = false; render(); }
-  else if (act === 'reveal'){ STUDY.show = true; render(); }
-  else if (act === 'grade') gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), b.dataset.g === '1');
+  else if (act === 'reveal'){ try { await loadFsrs(); } catch {} STUDY.show = true; render(); }
+  else if (act === 'grade') gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10));
   else if (act === 'finish' && L) finishLecture(L, false);
   else if (act === 'redo' && L){ if (confirm('Napisać notatki od nowa z zapisanej transkrypcji?')) finishLecture(L, true); }
   else if (act === 'test') testConn();
@@ -2667,8 +3006,9 @@ document.addEventListener('change', async ev => {
     catch { toast('To nie jest plik kopii archiwum.'); }
     ev.target.value = '';
   }
-  if (ev.target.id === 'course'){ const h = $('#hints'); if (h) h.value = (CFG.courses[ev.target.value.trim()] || {}).hints || ''; }
+  if (ev.target.id === 'course'){ const h = $('#hints'); if (h) h.value = (CFG.courses[ev.target.value.trim()] || {}).hints || ''; fillAutoTerms(); }
 });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'isapq'){ ev.preventDefault(); isapSearch(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'askq'){ ev.preventDefault(); const b = document.querySelector('[data-act="ask"]'); if (b && !b.disabled) b.click(); } });
 $('#srcpanel').addEventListener('click', ev => { if (ev.target.id === 'srcpanel') $('#srcpanel').hidden = true; });
 $('#viewer').addEventListener('click', ev => { if (ev.target.id === 'viewer') $('#viewer').hidden = true; });
@@ -2700,16 +3040,25 @@ function cleanEvent(x){
   if (x.edited === true) e.edited = true;
   return e;
 }
+// FSRS card state of a question (see toCard / fromCard)
+function cFsrs(f){
+  if (!isObj(f)) return undefined;
+  const o = {due:cNum(f.due), s:cNum(f.s, 0, 1e6), d:cNum(f.d, 0, 100), sd:cInt(f.sd, 0, 1e6), r:cInt(f.r, 0, 1e6), l:cInt(f.l, 0, 1e6), ls:cInt(f.ls, 0, 100), st:cInt(f.st, 0, 3)};
+  if (Object.values(o).some(v => v === undefined)) return undefined;
+  putV(o, 'lr', cNum(f.lr)); return o;
+}
 function cleanQuiz(q){
   if (!isObj(q)) return undefined;
   const items = cArr(q.items, 60, it => {
     if (!isObj(it)) return undefined;
     const o = {q:cStr(it.q, 600), a:cStr(it.a, 2000)}; if (!o.q || !o.a) return undefined;
     putV(o, 'box', cInt(it.box, 0, 5)); putV(o, 'due', cNum(it.due));
+    putV(o, 'f', cFsrs(it.f));
+    putV(o, 'r', cArr(it.r, 3, x => Array.isArray(x) && x.length === 2 && cId(x[0]) && cInt(x[1], 0, 1999) !== undefined ? [x[0], x[1]] : undefined));
     return o;
   });
   if (!items) return undefined;
-  const o = {}; putV(o, 'at', cNum(q.at)); o.items = items; return o;
+  const o = {}; putV(o, 'at', cNum(q.at)); if (q.from === 'study' || q.from === 'notes') o.from = q.from; o.items = items; return o;
 }
 const cRange = w => isObj(w) && cInt(w.a, 0, 1e6) !== undefined && cInt(w.b, 0, 1e6) !== undefined ? {a:w.a, b:w.b} : w === null ? null : undefined;
 function cleanStudyRec(s){
@@ -2810,7 +3159,7 @@ async function importArchive(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.25';
+const APP_VERSION = '2026-12-03.26';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
