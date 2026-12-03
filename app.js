@@ -18,6 +18,11 @@ const DEF = {
   lang:'pl', notesEveryMin:5, audioMode:'auto', courses:{}, lastCourse:'', keyOk:false
 };
 let CFG = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('slucham_cfg') || '{}')); } catch { return Object.assign({}, DEF); } })();
+// Maps keyed by names that come from data (subjects, lecture ids) have no prototype:
+// a subject called "__proto__" is then an ordinary key and cannot change Object.prototype.
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const dict = src => Object.assign(Object.create(null), src && typeof src === 'object' && !Array.isArray(src) ? src : {});
+CFG.courses = dict(CFG.courses);
 if (!CFG.migr5){ if (CFG.notesEveryMin === 3) CFG.notesEveryMin = 5; CFG.migr5 = true; try { localStorage.setItem('slucham_cfg', JSON.stringify(CFG)); } catch {} }
 function saveCfg(){ try { localStorage.setItem('slucham_cfg', JSON.stringify(CFG)); } catch {} }
 
@@ -1184,10 +1189,12 @@ function transcriptRows(L, hasAudio){
   while (pi < photos.length) rows.push(photoRow(photos[pi++]));
   return rows.join('') || '<p class="mute">Brak transkrypcji.</p>';
 }
-const photoRow = ph => '<button class="tphoto" data-act="viewphoto" data-key="' + esc(ph.key) + '"><span class="tt">' + fmtDur(ph.t) + '</span><img src="' + ph.url + '" alt="Zdjęcie z ' + fmtDur(ph.t) + '"></button>';
+// photo addresses are always blob: URLs made on this phone; anything else is dropped, and the value is escaped anyway
+const blobUrl = u => /^blob:/.test(String(u || '')) ? String(u) : '';
+const photoRow = ph => '<button class="tphoto" data-act="viewphoto" data-key="' + esc(ph.key) + '"><span class="tt">' + fmtDur(ph.t) + '</span><img src="' + esc(blobUrl(ph.url)) + '" alt="Zdjęcie z ' + fmtDur(ph.t) + '"></button>';
 
 /* ---------- photos taken during the lecture ---------- */
-const PHOTO_CACHE = {};
+const PHOTO_CACHE = Object.create(null);
 async function loadPhotos(lid){
   const list = await DB.byLid('photos', lid);
   (PHOTO_CACHE[lid] || []).forEach(p => URL.revokeObjectURL(p.url));
@@ -1215,7 +1222,7 @@ async function takePhoto(file){
 }
 function openViewer(key){
   const ph = Object.values(PHOTO_CACHE).flat().find(p => p.key === key); if (!ph) return;
-  const v = $('#viewer'), im = v.querySelector('img'); im.src = ph.url; im.alt = 'Zdjęcie z ' + fmtDur(ph.t);
+  const v = $('#viewer'), im = v.querySelector('img'); im.src = blobUrl(ph.url); im.alt = 'Zdjęcie z ' + fmtDur(ph.t);
   v.querySelector('button').innerHTML = icon('x'); v.hidden = false;
 }
 
@@ -1332,7 +1339,7 @@ function lectureDocx(L){
 }
 
 /* ---------- questions to the notes ---------- */
-const ASK = {};
+const ASK = Object.create(null);
 const SYS_ASK = `Odpowiadasz na pytanie studenta wyłącznie na podstawie jego notatek z wykładów. Jeśli w notatkach nie ma odpowiedzi, napisz dokładnie: „W notatkach tego nie ma.” i nie dodawaj nic z własnej wiedzy. Odpowiedz po polsku, krótko: najwyżej 6 zdań albo punktów. Na końcu w nawiasie podaj, z której części notatek pochodzi odpowiedź (nagłówek, a przy kilku wykładach także datę wykładu).`;
 async function askNotes(kind, id, q){
   if (!q.trim()) return;
@@ -1783,7 +1790,7 @@ async function gladia(path, opts){
   return j || {};
 }
 function talkMsg(t, err){ const m = $('#talkmsg'); if (m){ m.textContent = t; m.className = err ? 'err' : 'mute'; } }
-const TALK_BUSY = {};
+const TALK_BUSY = Object.create(null);
 // after the result is saved on the phone, ask Gladia to delete the job with its audio file and transcript
 async function gladiaForget(L, jobs){
   let kept = 0;
@@ -2267,7 +2274,7 @@ async function planStudy(L){
     return {title:t.title, slides:t.slides, win:t.range, ck:picked.map(c => c.key), done:false, md:''};
   }).filter(t => t.slides.length || t.win || t.ck.length);
 }
-const PLANS = {};
+const PLANS = Object.create(null);
 function studyEstimate(topics){
   const tok = topics.length * (STUDY_TOK + STUDY_OUT);
   return {tok, min:Math.max(1, Math.round(tok / 7000)), share:Math.round(tok / 200000 * 100)};
@@ -2383,7 +2390,7 @@ async function startStudy(L){
   STUDY_TAB[L.id] = 'study'; delete PLANS[L.id];
   await DB.put(L); runStudy(L);
 }
-const STUDY_TAB = {};
+const STUDY_TAB = Object.create(null);
 const studyReady = L => !!(L.study && L.study.topics && L.study.topics.some(t => t.done));
 const canStudy = L => !isTalk(L) && (L.transcript || []).length > 0 && (!!slidesFor(L) || matsFor(L.course).length > 0);
 function studyPanel(L){
@@ -2671,13 +2678,12 @@ $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('
 /* ================= archive import: only known fields, each of the right type ================= */
 // A backup file can come from anyone (a classmate's notes), so nothing from it reaches the app unchecked.
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/, KEY_RE = /^[A-Za-z0-9:_-]{1,80}$/, YMD_RE = /^\d{4}-\d{2}-\d{2}$/, HM_RE = /^\d{2}:\d{2}$/;
-const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const cStr = (x, max) => typeof x === 'string' ? x.slice(0, max) : undefined;
 const cNum = (x, min = 0, max = Number.MAX_SAFE_INTEGER) => typeof x === 'number' && isFinite(x) && x >= min && x <= max ? x : undefined;
 const cInt = (x, min, max) => Number.isInteger(x) && x >= min && x <= max ? x : undefined;
-const cId = x => typeof x === 'string' && ID_RE.test(x) ? x : undefined;
-const cKey = x => typeof x === 'string' && KEY_RE.test(x) ? x : undefined;
+const cId = x => typeof x === 'string' && ID_RE.test(x) && !BAD_KEYS.has(x) ? x : undefined;
+const cKey = x => typeof x === 'string' && KEY_RE.test(x) && !BAD_KEYS.has(x) ? x : undefined;
 const cYmd = x => typeof x === 'string' && YMD_RE.test(x) && !isNaN(evDate(x)) ? x : undefined;
 const cArr = (x, max, f) => Array.isArray(x) ? x.slice(0, max).map(f).filter(v => v !== undefined) : undefined;
 const putV = (o, k, v) => { if (v !== undefined) o[k] = v; };
@@ -2804,7 +2810,7 @@ async function importArchive(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.24';
+const APP_VERSION = '2026-12-03.25';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

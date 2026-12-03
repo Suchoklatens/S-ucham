@@ -134,7 +134,7 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 
 **Gdzie klucza nie ma**
 - W tym repozytorium i na GitHub Pages.
-- W kopii archiwum (plik `.json` z ustawień): zawiera tylko wykłady, przedmioty i kalendarz. Wczytywana kopia jest sprawdzana pole po polu: aplikacja przyjmuje tylko znane pola o właściwym typie, więc cudzy plik nie uruchomi żadnego kodu.
+- W kopii archiwum (plik `.json` z ustawień): zawiera tylko wykłady, przedmioty i kalendarz. Wczytywana kopia jest sprawdzana pole po polu: aplikacja przyjmuje tylko znane pola o właściwym typie, więc cudzy plik nie uruchomi żadnego kodu. Nazwy przedmiotów i identyfikatory z kopii (np. `__proto__`) nie mogą też zmienić wewnętrznych obiektów aplikacji.
 - W plikach Word, w skopiowanych i udostępnionych notatkach.
 
 **Jak zmienić albo usunąć klucz**
@@ -200,7 +200,7 @@ Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na kompu
 - W `index.html` nie ma skryptów ani atrybutów `on…=`: polityka CSP by je zablokowała. Nowy kod idzie do `app.js`.
 - `tests/run.sh` uruchamia testy przeglądarkowe (Playwright w Pythonie, Chrome w `/usr/bin/google-chrome`); odpowiedzi Groq i Gladii są w nich podstawione. `tests/make_pdfs.py` tworzy testowe PDF-y.
 - `tests/shots.py` robi zrzuty do tego pliku z wymyślonych danych, a z `docs/src/` powstają `docs/banner.png` i `docs/screens.png`.
-- Czytnik PDF: [pdf.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache 2.0) w `vendor/pdfjs/`.
+- Czytnik PDF: [pdf.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache 2.0) w `vendor/pdfjs/`. Pliki są identyczne z oficjalnym pakietem `pdfjs-dist` 6.5.438 (`legacy/build` i `cmaps`); sumy kontrolne w `tests/vendor.sha256` sprawdza `tests/run.sh`.
 
 ## Licencja
 

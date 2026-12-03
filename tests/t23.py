@@ -80,7 +80,7 @@ async def main():
         raw = '{"courses":{"__proto__":{"hints":"x","polluted":1},"constructor":{"hints":"y"}}}'
         await page.evaluate("go('settings')")
         await page.set_input_files('#impf', {'name': 'k.json', 'mimeType': 'application/json', 'buffer': raw.encode()}); await page.wait_for_timeout(300)
-        ok('no prototype tampering', await page.evaluate("Object.getPrototypeOf(CFG.courses)===Object.prototype && CFG.courses.polluted===undefined && !Object.hasOwn(CFG.courses,'constructor')"))
+        ok('no prototype tampering', await page.evaluate("Object.getPrototypeOf(CFG.courses)===null && ({}).polluted===undefined && ({}).hints===undefined && CFG.courses.polluted===undefined && !Object.hasOwn(CFG.courses,'constructor')"))
 
         # 6. broken records are skipped and counted
         t = await imp({'lectures': [{'course': 'bez id'}, lect('a b'), 5, 'x', None, lect('good6')]})
