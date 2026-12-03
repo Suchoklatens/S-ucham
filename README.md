@@ -65,6 +65,9 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Kolokwia, egzaminy i terminy oddania prac zapowiedziane na zajęciach dopisują się same, z datą liczoną od dnia wykładu.
 - Własne wydarzenia dodaje się ręcznie albo wczytuje ze zrzutu ekranu, a każde można dodać do kalendarza w telefonie albo komputerze (plik .ics).
 
+**Wygląd**
+- Tryb jasny i ciemny: automatycznie jak w telefonie albo komputerze, albo na stałe – przyciskiem na ekranie głównym lub w ustawieniach.
+
 **Rozmowy**
 - Osobny tryb na konsultacje i spotkania: rozpoznaje osoby po głosie (Gladia) i robi notatki z ustaleniami, zadaniami i terminami.
 
@@ -213,7 +216,7 @@ flowchart TD
 
 ### Budowa
 
-- Cała aplikacja to trzy pliki: `index.html` (wygląd), `app.js` (działanie) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu; dwie biblioteki (pdf.js i ts-fsrs) leżą w `vendor/`.
+- Cała aplikacja to kilka plików: `index.html` (wygląd), `app.js` (działanie), `theme.js` (motyw jasny lub ciemny, ustawiany przed narysowaniem strony) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu; dwie biblioteki (pdf.js i ts-fsrs) leżą w `vendor/`.
 - Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania. Biblioteki z `vendor/` mają osobną pamięć, której aktualizacje aplikacji nie kasują.
 - Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania, zdjęcia, materiały i ich fragmenty.
 - Pliki Word, skrypty przedmiotu i pliki kalendarza (.ics) powstają w całości na urządzeniu.

@@ -1,8 +1,8 @@
 // słuch'am: keeps the app's own files on the phone so it opens without internet.
 // Bump VERSION with every deploy, together with APP_VERSION in app.js, the ?v= after app.js in index.html and version.json.
-const VERSION = '2026-12-03.30';
+const VERSION = '2026-12-03.31';
 const CACHE = 'slucham-' + VERSION;
-const FILES = ['./', 'index.html', 'app.js', 'manifest.json', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'app.js', 'theme.js', 'manifest.json', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 // The libraries in vendor/ change only when they are replaced, so they have a cache of their own that survives app updates.
 // Change VENDOR when a file in vendor/ changes (together with tests/vendor.sha256).
 const VENDOR = 'vendor-slucham-pdfjs6.5.438-fsrs6.0.1';

@@ -1100,6 +1100,7 @@ const ICONS = {
   download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   copy:'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  contrast:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>',
   redo:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2"/>',
   flag:'<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
@@ -1163,6 +1164,24 @@ function render(){
   uiPlayer();
 }
 
+/* ---------- light / dark theme (set by theme.js before the page is drawn) ---------- */
+const THEMES = {auto:'Automatycznie', light:'Jasny', dark:'Ciemny'};
+const themeNow = () => window.THEME ? THEME.get() : 'auto';
+const themeShown = () => window.THEME ? THEME.effective() : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+const themeLabel = () => themeShown() === 'dark' ? 'Włącz tryb jasny' : 'Włącz tryb ciemny';
+function themeSeg(){
+  const t = themeNow();
+  return '<div class="seg theme-seg" role="radiogroup" aria-label="Motyw">' + Object.keys(THEMES).map(k => '<button role="radio" data-act="theme" data-t="' + k + '" class="' + (t === k ? 'on' : '') + '" aria-checked="' + (t === k) + '">' + THEMES[k] + '</button>').join('') + '</div>';
+}
+// controls already on the screen follow the change without redrawing it (a half-filled settings form stays as it is)
+function uiTheme(){
+  const t = themeNow();
+  document.querySelectorAll('[data-act=theme]').forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-checked', String(b.dataset.t === t)); });
+  document.querySelectorAll('[data-act=themetoggle]').forEach(b => { b.setAttribute('aria-label', themeLabel()); b.title = themeLabel(); });
+  WAVE_COL = null; drawWave();
+}
+window.addEventListener('themechange', uiTheme);
+
 /* ---------- home ---------- */
 function backupDue(){
   if (!LECT.length) return null;
@@ -1176,7 +1195,7 @@ function vHome(){
   const courses = Object.keys(CFG.courses), cur = HOME_COURSE;   // empty after every start of the app; earlier subjects are in the list
   const basesOk = baseOk(CFG.sttBase) && (CFG.llmSame || baseOk(CFG.llmBase));
   const ready = CFG.sttKey && (CFG.llmSame || CFG.llmKey) && basesOk;
-  const head = '<header class="top"><span class="brand"><span class="rec-dot" aria-hidden="true"></span>słuch&#39;am</span><span class="top-btns"><button class="icon-btn" data-act="cal" aria-label="Kalendarz">' + icon('calendar') + '</button><button class="icon-btn" data-act="settings" aria-label="Ustawienia">' + icon('settings') + '</button></span></header>';
+  const head = '<header class="top"><span class="brand"><span class="rec-dot" aria-hidden="true"></span>słuch&#39;am</span><span class="top-btns"><button class="icon-btn" data-act="themetoggle" aria-label="' + themeLabel() + '" title="' + themeLabel() + '">' + icon('contrast') + '</button><button class="icon-btn" data-act="cal" aria-label="Kalendarz">' + icon('calendar') + '</button><button class="icon-btn" data-act="settings" aria-label="Ustawienia">' + icon('settings') + '</button></span></header>';
   const hint = !isPhone ? 'Ustaw mikrofon jak najbliżej wykładowcy i nie usypiaj komputera w trakcie nagrywania.'
     : isIOS && isStandalone() ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. Nie blokuj ekranu: w aplikacji z ekranu początkowego iPhone wycisza wtedy mikrofon. Telefon przyciemnisz przyciskiem z księżycem.'
     : isIOS ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. W Safari nagrywanie zwykle trwa też po zablokowaniu ekranu, ale sprawdź to najpierw na krótkiej próbie.'
@@ -3030,6 +3049,7 @@ function studyDocMd(L){
 
 function vSettings(){
   return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Wróć</button></header><h1 class="page-title">Ustawienia</h1>' +
+    '<section class="panel"><h2 class="panel-title">Wygląd</h2>' + themeSeg() + '<p class="help" style="margin-top:0">„Automatycznie” idzie za ustawieniem telefonu albo komputera. Motyw zmienisz też przyciskiem ' + icon('contrast') + ' na ekranie głównym.</p></section>' +
     '<section class="panel"><h2 class="panel-title">Klucz API</h2><p class="help" style="margin-top:0">Domyślnie Groq: jeden klucz do transkrypcji i notatek, tworzony na console.groq.com/keys. Klucz zostaje tylko w tej przeglądarce i jest wysyłany wyłącznie pod adres poniżej.</p>' +
     '<label class="lbl" for="sttKey">Klucz</label><input id="sttKey" type="password" value="' + esc(CFG.sttKey) + '" placeholder="gsk_…" autocomplete="off" autocapitalize="off" spellcheck="false">' +
     '<label class="lbl" for="sttBase">Adres API</label><input id="sttBase" value="' + esc(CFG.sttBase) + '" autocapitalize="off" spellcheck="false" inputmode="url">' +
@@ -3117,7 +3137,9 @@ async function finishLecture(L, redo){
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, L = b.dataset.id && LECT.find(l => l.id === b.dataset.id);
   if (b.classList.contains('menu-item') && L && LTOOL[L.id] === 'more') toggleTool(L, 'more');   // a choice from the menu closes it
-  if (act === 'settings') go('settings');
+  if (act === 'theme'){ if (window.THEME) THEME.set(b.dataset.t); }
+  else if (act === 'themetoggle'){ if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
+  else if (act === 'settings') go('settings');
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
   else if (act === 'start'){ stopPlayer(); b.disabled = true; await startRecording($('#course').value, ($('#hints') || {}).value, b.dataset.kind); b.disabled = false; }
@@ -3490,7 +3512,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.30';
+const APP_VERSION = '2026-12-03.31';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

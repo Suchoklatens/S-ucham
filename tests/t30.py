@@ -148,7 +148,7 @@ async def main():
         await page.evaluate("go('lecture','Lst')"); await page.wait_for_timeout(200)
         h = await page.evaluate("(() => { const d = document.getElementById('trbox'); d.open = false; const s = d.querySelector('summary'); return [d.getBoundingClientRect().height, s.getBoundingClientRect().height, getComputedStyle(s.querySelector('.count')).whiteSpace]; })()")
         ok('collapsed panel is compact, the count does not wrap', h[0] <= 62 and h[2] == 'nowrap', h)
-        ok('wording: no "iPhone" outside iPhone-only advice', await page.evaluate("!/iPhone/.test(vCal()) && !/telefon/.test(vSettings())"))
+        ok('wording: no "iPhone" outside iPhone-only advice', await page.evaluate("!/iPhone/.test(vCal()) && !/iPhone|w (tym )?telefonie|pamięć telefonu|z telefonu/i.test(vSettings())"))
 
         # ================= A3. deleting a lecture frees its slides =================
         await page.evaluate("(async () => { const m = {id:'MS1', kind:'slides', course:'Prawo adm', lid:'Lno', name:'Slajdy', pages:3, chars:10, chunks:1, added:1}; await DB.putIn('materials', m); MATS.push(m); go('lecture','Lno'); })()")

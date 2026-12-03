@@ -30,7 +30,7 @@ async def main():
         await page.goto('http://localhost:8766/index.html')
         csp = await page.evaluate("document.querySelector('meta[http-equiv=Content-Security-Policy]').content")
         ok('policy present, no unsafe script sources', "script-src 'self'" in csp and 'unsafe-eval' not in csp and "script-src 'self' 'unsafe-inline'" not in csp, csp)
-        ok('app script is a file', await page.evaluate("[...document.scripts].every(s => s.src && new URL(s.src).pathname.endsWith('/app.js'))"))
+        ok('app scripts are files of the app (app.js, theme.js)', await page.evaluate("[...document.scripts].every(s => s.src && /\\/(app|theme)\\.js$/.test(new URL(s.src).pathname))"))
 
         # 1-2. injected code does not run
         await page.evaluate("""document.querySelector('#app').insertAdjacentHTML('beforeend', '<img src=x onerror="window.__pwn=1">')""")
