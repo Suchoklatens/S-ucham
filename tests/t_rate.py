@@ -32,13 +32,13 @@ async def main():
         # A) regenerate with one 429 (no retry-after header) + pacing
         await page.click('.entry'); page.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
         global T0; T0=time.time()
-        await page.click('[data-act=redo]')
+        await page.click('[data-act=ltool][data-t=more]'); await page.click('[data-act=redo]')
         await page.wait_for_timeout(1500); print('msg during wait:', await page.inner_text('#msg'))
         await page.wait_for_selector('text=Notatki są niepełne', state='detached', timeout=200000)
         print('A done in', round(time.time()-T0,1), 's; calls:', log, '| title:', await page.inner_text('.doc-title'))
         # B) daily limit -> clear message and "Dokończ notatki"
         log.clear(); mode['v']='daily'; T0=time.time()
-        await page.click('[data-act=redo]'); await page.wait_for_selector('.err', timeout=120000); await page.wait_for_timeout(300)
+        await page.click('[data-act=ltool][data-t=more]'); await page.click('[data-act=redo]'); await page.wait_for_selector('.err', timeout=120000); await page.wait_for_timeout(300)
         print('B error:', await page.inner_text('.err'))
         print('B offers resume:', await page.locator('[data-act=finish]').count())
         print('errors', errs)

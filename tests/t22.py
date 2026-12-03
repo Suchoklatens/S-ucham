@@ -105,7 +105,7 @@ async def main():
         # ---------- slides on the lecture ----------
         await page.click('.entry[data-id="Ladm"]')
         ok('lecture offers studying once materials exist', await page.locator('[data-act=studyplan]').count() == 1)
-        await page.click('#matpanel [data-act=matadd]'); await page.set_input_files('#matf', os.path.join(FX, 'slides.pdf'))
+        await page.click('[data-act=ltool][data-t=slides]'); await page.click('#matpanel [data-act=matadd]'); await page.set_input_files('#matf', os.path.join(FX, 'slides.pdf'))
         await page.wait_for_selector('#matname'); await page.click('[data-act=matgo]'); await page.wait_for_function('!MAT_PENDING', timeout=60000)
         ok('presentation attached to the lecture', await page.evaluate("!!slidesFor(LECT.find(l=>l.id==='Ladm'))") and '12 slajdów' in await page.inner_text('#matpanel') and 'stron' not in await page.inner_text('#matpanel'))
 
@@ -216,7 +216,7 @@ async def main():
         ctx3 = await b.new_context(); p3 = await ctx3.new_page()
         await p3.goto(URL); await p3.evaluate("navigator.serviceWorker.ready"); await p3.reload(); await p3.wait_for_function("!!navigator.serviceWorker.controller", timeout=15000)
         await p3.evaluate("loadPdfjs()"); await p3.wait_for_timeout(500)
-        cached = await p3.evaluate("caches.keys().then(ks => caches.open(ks[0])).then(c => c.keys()).then(rs => rs.map(r => r.url).filter(u => u.includes('vendor')))")
+        cached = await p3.evaluate("caches.keys().then(ks => caches.open(ks.find(k => k.startsWith('vendor-slucham-')))).then(c => c.keys()).then(rs => rs.map(r => r.url).filter(u => u.includes('vendor')))")
         ok('PDF reader cached after first use', any(u.endswith('pdf.min.mjs') for u in cached), cached)
         await b.close()
     print('\n%d/%d passed' % (sum(RES), len(RES)))

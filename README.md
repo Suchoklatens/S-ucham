@@ -39,7 +39,10 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Plik Word z wykładu albo skrypt z całego przedmiotu, ze spisem treści, słownikiem pojęć i listą przepisów.
 - Pytania do powtórki z opracowania do nauki, ze źródłem przy każdej odpowiedzi (strona, artykuł, slajd).
 - Powtórki układa algorytm FSRS: oceniasz odpowiedź w czterech stopniach, a pytanie wraca wtedy, gdy zaczniesz je zapominać. Przed kolokwium albo egzaminem z kalendarza każde pytanie wraca najpóźniej dzień wcześniej.
-- Eksport pytań do Anki (plik tekstowy z talią, tagami i źródłami) i pytania do notatek, na które odpowiedź pochodzi tylko z notatek.
+- „Powtórka na dziś” na ekranie głównym: jedna sesja z pytaniami ze wszystkich wykładów i przedmiotów, którym przyszedł termin. „Nowe pytania” dopisują się do tych, które już powtarzasz, bez utraty postępu.
+- Pytania do notatek: odpowiedź pochodzi tylko z notatek, a gdy jest opracowanie do nauki – z niego, ze źródłem przy każdym zdaniu.
+- Opracowanie do nauki i notatki z zajęć można poprawiać ręcznie; źródła i powiązania z nagraniem zostają.
+- Eksport pytań do Anki (plik tekstowy z talią, tagami i źródłami).
 
 **Kalendarz**
 - Kolokwia, egzaminy i terminy oddania prac zapowiedziane na zajęciach dopisują się same, z datą liczoną od dnia wykładu.
@@ -133,7 +136,7 @@ flowchart TD
 ### Budowa
 
 - Cała aplikacja to trzy pliki: `index.html` (wygląd), `app.js` (działanie) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu; dwie biblioteki (pdf.js i ts-fsrs) leżą w `vendor/`.
-- Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania.
+- Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania. Biblioteki z `vendor/` mają osobną pamięć, której aktualizacje aplikacji nie kasują.
 - Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania, zdjęcia, materiały i ich fragmenty.
 - Pliki Word, skrypty przedmiotu i pliki kalendarza (.ics) powstają w całości na urządzeniu.
 - Polityka bezpieczeństwa treści (CSP) pozwala uruchamiać tylko skrypty samej aplikacji i ładować obrazy oraz style tylko z jej plików. Połączenia sieciowe są możliwe tylko szyfrowane (HTTPS), poza lokalnym serwerem na tym samym komputerze.
@@ -186,7 +189,7 @@ Aplikacja może też korzystać z innego API zgodnego z OpenAI: adres i nazwy mo
 
 - Klucze API zostają w przeglądarce na tym urządzeniu i trafiają tylko do Groq i Gladii. Szczegóły w sekcji [Klucze API](#klucze-api).
 - Nagrania i notatki są tylko na urządzeniu, na którym nagrywasz. Do Groq trafiają fragmenty dźwięku do transkrypcji i tekst do notatek, a w trybie rozmowy całe nagranie trafia do Gladii.
-- Kopię archiwum robi się w ustawieniach. Safari może wyczyścić dane aplikacji, której długo nie otwierasz, więc aplikacja przypomina o kopii co tydzień.
+- Kopię archiwum robi się w ustawieniach. To jeden plik ZIP z notatkami, transkrypcjami, kalendarzem, pytaniami z postępem powtórek, zdjęciami i tekstem materiałów (bez nagrań dźwięku). Safari może wyczyścić dane aplikacji, której długo nie otwierasz, więc aplikacja przypomina o kopii co tydzień. Gdy w pamięci urządzenia kończy się miejsce, aplikacja o tym mówi, zamiast po cichu gubić zapis.
 
 ## Klucze API
 
@@ -210,7 +213,7 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 
 **Gdzie klucza nie ma**
 - W tym repozytorium i na GitHub Pages.
-- W kopii archiwum (plik `.json` z ustawień): zawiera tylko wykłady, przedmioty i kalendarz. Wczytywana kopia jest sprawdzana pole po polu: aplikacja przyjmuje tylko znane pola o właściwym typie, więc cudzy plik nie uruchomi żadnego kodu. Nazwy przedmiotów i identyfikatory z kopii (np. `__proto__`) nie mogą też zmienić wewnętrznych obiektów aplikacji.
+- W kopii archiwum (plik `.zip` albo mniejszy `.json` z ustawień): zawiera wykłady, przedmioty i kalendarz, a ZIP także zdjęcia i tekst materiałów. Wczytywana kopia jest sprawdzana pole po polu: aplikacja przyjmuje tylko znane pola o właściwym typie, więc cudzy plik nie uruchomi żadnego kodu. Nazwy przedmiotów i identyfikatory z kopii (np. `__proto__`) nie mogą też zmienić wewnętrznych obiektów aplikacji.
 - W plikach Word, w skopiowanych i udostępnionych notatkach.
 
 **Jak zmienić albo usunąć klucz**

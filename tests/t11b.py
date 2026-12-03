@@ -67,7 +67,7 @@ async def main():
         await page.click('.quiz-course'); await page.click('[data-act=quiz][data-kind=course]'); await page.click('[data-act=quizgen]'); await page.wait_for_selector('.qcard', timeout=30000)
         print('course quiz cards:', await page.locator('.qcard').count(), '| stored in settings:', await page.evaluate("!!(CFG.courses['Prawo cywilne']||{}).quiz"))
         await page.click('.back'); await page.click('.back[data-act=home]')
-        async with page.expect_download() as dl: await page.click('[data-act=export]')
+        async with page.expect_download() as dl: await page.click('[data-act=exportfull]')
         await dl.value; await page.wait_for_timeout(300)
         print('backup reminder after export:', 'Nie masz jeszcze kopii' in await page.inner_text('#app'), '| lastBackupAt set:', await page.evaluate("!!JSON.parse(localStorage.slucham_cfg).lastBackupAt"))
         await page.screenshot(path='v11-home.png', full_page=True)

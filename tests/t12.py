@@ -82,7 +82,7 @@ async def main():
         open('t12-lecture.docx', 'wb').write(data)
 
         # 5. ask the lecture
-        await page.fill('#askq', 'Co to jest zamiar ewentualny?'); await page.press('#askq', 'Enter')
+        await page.click('[data-act=ltool][data-t=ask]'); await page.fill('#askq', 'Co to jest zamiar ewentualny?'); await page.press('#askq', 'Enter')
         await page.wait_for_selector('.ask-out.md:has-text("godzenie")', timeout=20000)
         ok('ask answered from notes', asks and 'Zamiar ewentualny' in asks[-1] and 'Co to jest' in asks[-1])
 
@@ -135,9 +135,9 @@ async def main():
         ok('storage panel', 'Nagrania z 1 wykładu' in await page.inner_text('#stor'), await page.inner_text('#stor'))
         await page.click('[data-act=delold]'); await page.wait_for_timeout(300)
         await page.click('.back'); await page.click(f'.entry[data-id="{lid}"]')
-        await page.click('[data-act=delaudio]'); await page.wait_for_timeout(500)
+        await page.click('[data-act=ltool][data-t=more]'); await page.click('[data-act=delaudio]'); await page.wait_for_timeout(500)
         ok('recording deleted, transcript kept', await page.evaluate("async id => (await DB.keysByLid('audio', id)).length", lid) == 0 and await page.locator('button.tseg').count() == 0 and await page.locator('.tseg').count() >= 2)
-        await page.click('[data-act=del]'); await page.wait_for_timeout(500)
+        await page.click('[data-act=ltool][data-t=more]'); await page.click('[data-act=del]'); await page.wait_for_timeout(500)
         ok('lecture delete removes photos', await page.evaluate("async id => (await DB.keysByLid('photos', id)).length", lid) == 0)
         ok('no page errors', not errs, errs)
         await page.screenshot(path='t12-end.png')
@@ -157,7 +157,8 @@ async def main():
         await p2.goto('http://localhost:8766/?v=' + VER); await p2.wait_for_selector('[data-act=start]', timeout=10000)
         ok('opens offline with ?v=', True)
         caches = await p2.evaluate('caches.keys()')
-        ok('one cache for this version', caches == ['slucham-' + VER], caches)
+        # v.30: the libraries in vendor/ have a cache of their own that survives updates
+        ok('one cache for this version (and one for vendor/)', sorted(c for c in caches if c.startswith('slucham-')) == ['slucham-' + VER] and len([c for c in caches if c.startswith('vendor-slucham-')]) == 1 and len(caches) == 2, caches)
         ok('no offline errors', not e2, e2)
         await b.close()
     print('\n%d/%d passed' % (sum(RES), len(RES)))

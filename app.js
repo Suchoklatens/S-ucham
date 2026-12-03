@@ -9,6 +9,7 @@ const fmtDate = t => new Date(t).toLocaleDateString('pl-PL', {weekday:'short', d
 const fmtTime = t => new Date(t).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'});
 let toastT; function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isPhone = isIOS || /Android|Mobile/i.test(navigator.userAgent);   // wording only: "telefon" on phones, "urządzenie" elsewhere
 function dbg(){ try { return JSON.parse(localStorage.getItem('slucham_debug') || '{}'); } catch { return {}; } }
 
 /* ================= settings ================= */
@@ -42,18 +43,18 @@ const DB = {
   all(){ if (!this.db) return Promise.resolve([...this.mem.values()]);
     return new Promise(res => { try { const rq = this.db.transaction('lectures').objectStore('lectures').getAll(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); } }); },
   put(l){ this.mem.set(l.id, l); if (!this.db) return Promise.resolve();
-    return new Promise(res => { try { const tx = this.db.transaction('lectures', 'readwrite'); tx.objectStore('lectures').put(JSON.parse(JSON.stringify(l))); tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res(); } catch { res(); } }); },
+    return new Promise(res => { const bad = () => { storeFail('notes'); res(); }; try { const tx = this.db.transaction('lectures', 'readwrite'); tx.objectStore('lectures').put(JSON.parse(JSON.stringify(l))); tx.oncomplete = () => { if (STORE.failAt && STORE.kind !== 'audio') STORE.failAt = 0; res(); }; tx.onerror = bad; tx.onabort = bad; } catch { bad(); } }); },
   del(id){ this.mem.delete(id); if (!this.db) return Promise.resolve();
     return new Promise(res => { try { const tx = this.db.transaction('lectures', 'readwrite'); tx.objectStore('lectures').delete(id); tx.oncomplete = () => res(); tx.onerror = () => res(); } catch { res(); } }); },
   // audio fragments not yet transcribed: kept on the phone until Groq has them
   segPut(r){ if (!this.db) return Promise.resolve();
-    return new Promise(res => { try { const tx = this.db.transaction('segments', 'readwrite'); tx.objectStore('segments').put(r); tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res(); } catch { res(); } }); },
+    return new Promise(res => { const bad = () => { storeFail('audio'); res(); }; try { const tx = this.db.transaction('segments', 'readwrite'); tx.objectStore('segments').put(r); tx.oncomplete = () => res(); tx.onerror = bad; tx.onabort = bad; } catch { bad(); } }); },
   segDel(key){ if (!this.db || !key) return Promise.resolve();
     return new Promise(res => { try { const tx = this.db.transaction('segments', 'readwrite'); tx.objectStore('segments').delete(key); tx.oncomplete = () => res(); tx.onerror = () => res(); } catch { res(); } }); },
   get(store, key){ if (!this.db) return Promise.resolve(null);
     return new Promise(res => { try { const rq = this.db.transaction(store).objectStore(store).get(key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); } catch { res(null); } }); },
   putIn(store, r){ if (!this.db) return Promise.resolve();
-    return new Promise(res => { try { const tx = this.db.transaction(store, 'readwrite'); tx.objectStore(store).put(r); tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res(); } catch { res(); } }); },
+    return new Promise(res => { const bad = () => { storeFail(store === 'photos' ? 'photo' : 'notes'); res(); }; try { const tx = this.db.transaction(store, 'readwrite'); tx.objectStore(store).put(r); tx.oncomplete = () => res(); tx.onerror = bad; tx.onabort = bad; } catch { bad(); } }); },
   byLid(store, lid){ if (!this.db) return Promise.resolve([]);
     return new Promise(res => { try { const rq = this.db.transaction(store).objectStore(store).index('lid').getAll(lid); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); } }); },
   delKeys(store, keys){ if (!this.db || !keys.length) return Promise.resolve();
@@ -62,10 +63,10 @@ const DB = {
     return new Promise(res => { try { const rq = this.db.transaction(store).objectStore(store).getAll(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); } }); },
   byIndex(store, index, v){ if (!this.db) return Promise.resolve([]);
     return new Promise(res => { try { const rq = this.db.transaction(store).objectStore(store).index(index).getAll(v); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); } }); },
-  async putMany(store, recs){ if (!this.db) throw new Error('Brak dostępu do pamięci telefonu.');
+  async putMany(store, recs){ if (!this.db) throw new Error('Brak dostępu do pamięci urządzenia.');
     for (let i = 0; i < recs.length; i += 400){
       const part = recs.slice(i, i + 400);
-      await new Promise((res, rej) => { try { const tx = this.db.transaction(store, 'readwrite'); const os = tx.objectStore(store); part.forEach(r => os.put(r)); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error || new Error('Zapis nie powiódł się')); tx.onabort = () => rej(tx.error || new Error('Za mało miejsca w pamięci telefonu')); } catch (e){ rej(e); } });
+      await new Promise((res, rej) => { try { const tx = this.db.transaction(store, 'readwrite'); const os = tx.objectStore(store); part.forEach(r => os.put(r)); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error || new Error('Zapis nie powiódł się')); tx.onabort = () => rej(tx.error || new Error('Za mało miejsca w pamięci urządzenia')); } catch (e){ rej(e); } });
     } },
   delIn(store, key){ if (!this.db) return Promise.resolve();
     return new Promise(res => { try { const tx = this.db.transaction(store, 'readwrite'); tx.objectStore(store).delete(key); tx.oncomplete = () => res(); tx.onerror = () => res(); } catch { res(); } }); },
@@ -84,6 +85,17 @@ const DB = {
     return new Promise(res => { try { const rq = this.db.transaction('segments').objectStore('segments').getAll(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); } }); }
 };
 let LECT = [];
+// A write that did not go through almost always means the browser's storage is full. Say it once a minute and keep a notice on the home screen.
+const STORE = {failAt:0, kind:'', toastAt:0};
+function storeFail(kind){
+  STORE.failAt = Date.now(); if (kind !== 'audio' || !STORE.kind) STORE.kind = kind;
+  if (Date.now() - STORE.toastAt < 60000) return; STORE.toastAt = Date.now();
+  try { toast(kind === 'audio' ? 'Brak miejsca w pamięci: ten fragment nagrania nie zapisał się do odsłuchu. Transkrypcja i notatki działają dalej' : 'Nie udało się zapisać w pamięci urządzenia – najpewniej brakuje miejsca. Pobierz kopię i zwolnij miejsce w ustawieniach', 8000); } catch {}
+  try { if (VIEW.name === 'home' && !R) render(); } catch {}
+}
+async function freeSpaceMb(){
+  try { const e = await navigator.storage.estimate(); if (!e || !e.quota) return null; return (e.quota - (e.usage || 0)) / 1048576; } catch { return null; }
+}
 const sortLect = () => LECT.sort((a, b) => b.startedAt - a.startedAt);
 const transcriptText = L => (L.transcript || []).map(s => entryText(L, s)).join(' ');
 
@@ -158,9 +170,19 @@ async function chatInner(system, user, onWait, opts){
       break;
     } catch (e){
       const i = TOK_WINDOW.indexOf(slot); if (i >= 0) TOK_WINDOW.splice(i, 1);
+      // a model Groq has switched off (404, or 400 "decommissioned"): the next one from the chain takes over, also for the main model
+      const gone = !imgs.length && (e.status === 404 || (e.status === 400 && /decommission|no longer supported|does not exist|model_not_found/i.test(e.message)));
+      if (gone){
+        CFG.exhausted = CFG.exhausted || {}; CFG.exhausted[body.model] = Date.now() + 24 * 3600000; saveCfg();
+        const next = activeModel(c.model);
+        if (next !== body.model && !(CFG.exhausted[next] > Date.now())){
+          if (body.model === c.model) toast('Model ' + c.model.split('/').pop() + ' nie jest już dostępny. Notatki pisze model zapasowy (' + next.split('/').pop() + ') – zmień model w ustawieniach', 6000);
+          body.model = next; tuneBody(body); continue;
+        }
+        e.message = 'Model notatek „' + c.model + '” nie jest już dostępny u dostawcy. Wybierz inny w ustawieniach („Zapisz i sprawdź” pokaże listę).'; throw e;
+      }
       if (e.status === 400 && (body.temperature !== undefined || body.reasoning_effort)){ delete body.temperature; delete body.reasoning_effort; continue; }
       if (imgs.length && (e.status === 400 || e.status === 404)){ e.message = 'Model ' + body.model + ' nie przyjął zrzutu ekranu (' + e.message + '). Wklej tekst zamiast zrzutu.'; throw e; }
-      if (e.status === 404 && body.model !== c.model){ CFG.exhausted = CFG.exhausted || {}; CFG.exhausted[body.model] = Date.now() + 24 * 3600000; saveCfg(); body.model = activeModel(c.model); tuneBody(body); continue; }
       if (e.status === 429 && !e.daily && ++tries <= 8){
         const w = Math.max(e.retryAfter || 0, 5) + 1;
         onWait && onWait(Math.ceil(w)); await sleep(w * 1000); continue;
@@ -644,6 +666,7 @@ async function startRecording(course, hints, kind){
   catch (e){ R = null; toast(e && e.name === 'NotAllowedError' ? 'Brak zgody na mikrofon. Zezwól w ustawieniach Safari.' : 'Nie udało się uruchomić mikrofonu: ' + (e && e.message || e), 5000); return; }
   LECT.unshift(L); await DB.put(L); wakeOn();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
+  freeSpaceMb().then(mb => { if (mb !== null && mb < (dbg().lowMb || 40)) toast('Mało wolnego miejsca w pamięci przeglądarki (ok. ' + Math.max(0, Math.round(mb)) + ' MB). Godzina nagrania to ok. 15 MB – po zajęciach usuń stare nagrania w ustawieniach', 8000); });
   R.clock = setInterval(() => { if (!R) return; const s = recSeconds(); const t = $('#timer'); if (t) t.textContent = fmtDur(s); $('#bo-t').textContent = fmtDur(s); uiStatus(); if (!R.notesBusy && !isTalk(R.lecture)) maybeNotes(false); }, 1000);
   go('rec');
 }
@@ -693,7 +716,7 @@ async function stopRecording(){
   const left = transcriptText(L).slice(L.notedChars || 0).trim().length, waiting = R.left || 0;
   L.status = left >= 40 || waiting ? 'interrupted' : 'done'; await DB.put(L);
   const id = L.id; R = null; go('lecture', id);
-  toast(waiting ? 'Zapisane. ' + waiting + ' ' + plural(waiting, 'fragment czeka', 'fragmenty czekają', 'fragmentów czeka') + ' w telefonie i wyślę je przy następnym otwarciu' : left >= 40 ? 'Zapisane, ale notatki są niepełne' : 'Notatki zapisane w archiwum', 4500);
+  toast(waiting ? 'Zapisane. ' + waiting + ' ' + plural(waiting, 'fragment czeka', 'fragmenty czekają', 'fragmentów czeka') + ' na urządzeniu i wyślę je przy następnym otwarciu' : left >= 40 ? 'Zapisane, ale notatki są niepełne' : 'Notatki zapisane w archiwum', 4500);
 }
 const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 let HIDDEN_AT = 0;
@@ -713,8 +736,8 @@ document.addEventListener('visibilitychange', async () => {
   if (away > 3000){
     setTimeout(() => { PICKING = false; }, 1500);
     (R.lecture.gaps = R.lecture.gaps || []).push({t:Math.round((Date.now() - away - R.lecture.startedAt) / 1000), sec:Math.round(away / 1000)}); DB.put(R.lecture);
-    if (PICKING) toast('Na czas robienia zdjęcia iPhone wstrzymał mikrofon (' + fmtDur(away / 1000) + '). Nagrywanie trwa dalej', 5000);
-    else toast('Ekran był wyłączony przez ' + fmtDur(away / 1000) + '. iPhone wycisza wtedy mikrofon w aplikacji z ekranu początkowego, więc tego fragmentu nie ma. Nagrywanie trwa dalej', 7000);
+    if (PICKING) toast('Na czas robienia zdjęcia ' + (isIOS ? 'iPhone' : 'system') + ' wstrzymał mikrofon (' + fmtDur(away / 1000) + '). Nagrywanie trwa dalej', 5000);
+    else toast('Ekran był wyłączony przez ' + fmtDur(away / 1000) + '. ' + (isIOS ? 'iPhone wycisza wtedy mikrofon w aplikacji z ekranu początkowego' : 'Mikrofon był wtedy wyciszony') + ', więc tego fragmentu nie ma. Nagrywanie trwa dalej', 7000);
   }
 });
 window.addEventListener('beforeunload', e => { if (R){ e.preventDefault(); e.returnValue = ''; } });
@@ -965,7 +988,10 @@ function findInLecture(L, q){
     if (!(VIEW.name === 'lecture' && VIEW.arg === L.id)) return;
     const notes = () => [...document.querySelectorAll('.paper .doc-title, .paper .summary, .paper .events, .paper .md')];
     let hit = markFind(notes(), q);
-    if (!hit && showStudy(L)){ STUDY_TAB[L.id] = 'notes'; render(); hit = markFind(notes(), q); }   // the match is in the class notes, not the study version
+    if (!hit && studyReady(L)){   // the match is under the other tab ("Do nauki" / "Z zajęć")
+      const was = STUDY_TAB[L.id] || 'study'; STUDY_TAB[L.id] = was === 'study' ? 'notes' : 'study'; render(); hit = markFind(notes(), q);
+      if (!hit){ STUDY_TAB[L.id] = was; render(); }
+    }
     if (!hit){
       const row = [...document.querySelectorAll('.tseg')].find(r => fold((r.querySelector('.tx') || r).textContent.replace(/\s+/g, ' ')).includes(q));
       if (row){ const box = $('#trbox'); if (box) box.open = true; hit = markFind([row.querySelector('.tx') || row], q) || row; row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
@@ -988,7 +1014,7 @@ function lectureMd(L){
 /* ================= .docx (minimal, no dependencies) ================= */
 const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u8){ let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-function zipStore(files){
+function zipStore(files, type){
   const enc = new TextEncoder(), parts = [], central = []; let off = 0;
   for (const f of files){
     const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = crc32(data);
@@ -1001,7 +1027,7 @@ function zipStore(files){
   }
   const csize = central.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22));
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
-  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], {type:type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
 function buildDocx(md, images){
   images = images || {}; const media = [];
@@ -1095,6 +1121,7 @@ const ICONS = {
   calendar:'<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
   book:'<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
   ask:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   volume:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
 };
 const icon = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>';
@@ -1111,6 +1138,7 @@ const FILTER = {q:'', course:''};
 function go(name, arg){
   hideBack();
   if (RELOAD_PENDING && !R && !WORKING && name === 'home'){ location.reload(); return; }
+  if (name === 'lecture' && typeof arg === 'string') delete LTOOL[arg];   // a lecture opens with its tool panels closed
   VIEW = {name, arg}; render(); window.scrollTo(0, 0);
 }
 function render(){
@@ -1119,6 +1147,7 @@ function render(){
   else if (VIEW.name === 'lecture') html = vLecture(LECT.find(l => l.id === VIEW.arg));
   else if (VIEW.name === 'edit') html = vEdit(LECT.find(l => l.id === VIEW.arg));
   else if (VIEW.name === 'quiz') html = vQuiz(VIEW.arg);
+  else if (VIEW.name === 'review') html = vReview();
   else if (VIEW.name === 'course') html = vCourse(VIEW.arg);
   else if (VIEW.name === 'cal') html = vCal();
   else if (VIEW.name === 'evform') html = vEvForm(VIEW.arg);
@@ -1130,7 +1159,7 @@ function render(){
   if (VIEW.name === 'lecture') loadPhotos(VIEW.arg);
   if (VIEW.name === 'settings') fillStorage();
   if (VIEW.name === 'home') fillAutoTerms();
-  if (VIEW.name === 'quiz') loadFsrs().catch(() => {});
+  if (VIEW.name === 'quiz' || VIEW.name === 'review') loadFsrs().catch(() => {});
   uiPlayer();
 }
 
@@ -1148,13 +1177,14 @@ function vHome(){
   const basesOk = baseOk(CFG.sttBase) && (CFG.llmSame || baseOk(CFG.llmBase));
   const ready = CFG.sttKey && (CFG.llmSame || CFG.llmKey) && basesOk;
   const head = '<header class="top"><span class="brand"><span class="rec-dot" aria-hidden="true"></span>słuch&#39;am</span><span class="top-btns"><button class="icon-btn" data-act="cal" aria-label="Kalendarz">' + icon('calendar') + '</button><button class="icon-btn" data-act="settings" aria-label="Ustawienia">' + icon('settings') + '</button></span></header>';
-  const hint = isStandalone()
-    ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. Nie blokuj ekranu: w aplikacji z ekranu początkowego iPhone wycisza wtedy mikrofon. Telefon przyciemnisz przyciskiem z księżycem.'
-    : 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. W Safari nagrywanie zwykle trwa też po zablokowaniu ekranu, ale sprawdź to najpierw na krótkiej próbie.';
+  const hint = !isPhone ? 'Ustaw mikrofon jak najbliżej wykładowcy i nie usypiaj komputera w trakcie nagrywania.'
+    : isIOS && isStandalone() ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. Nie blokuj ekranu: w aplikacji z ekranu początkowego iPhone wycisza wtedy mikrofon. Telefon przyciemnisz przyciskiem z księżycem.'
+    : isIOS ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. W Safari nagrywanie zwykle trwa też po zablokowaniu ekranu, ale sprawdź to najpierw na krótkiej próbie.'
+    : 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy, i nie blokuj ekranu. Telefon przyciemnisz przyciskiem z księżycem.';
   let main;
   if (R) main = '<section class="panel notice"><div class="rec-head"><span class="rec-dot"></span><b>' + (R.paused ? 'Pauza: ' : 'Nagrywanie trwa: ') + esc(R.lecture.course) + '</b></div><div class="row-btns"><button class="btn pri" data-act="back-rec">Wróć do nagrania</button></div></section>';
   else if (!ready && CFG.sttKey && !basesOk) main = '<section class="panel notice"><h2 class="panel-title">Popraw adres API</h2><p>' + BASE_MSG + '. Aplikacja nie wyśle klucza pod adres bez szyfrowania. Popraw go w ustawieniach (domyślny adres Groq: https://api.groq.com/openai/v1).</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button></div></section>';
-  else if (!ready) main = '<section class="panel notice"><h2 class="panel-title">Połącz z usługą transkrypcji</h2><p>Aplikacja potrzebuje klucza API, żeby zamieniać mowę na tekst i pisać notatki. Wpisujesz go raz, zostaje tylko w tym telefonie.</p><div class="row-btns"><button class="btn pri" data-act="settings">Dodaj klucz API</button></div></section>';
+  else if (!ready) main = '<section class="panel notice"><h2 class="panel-title">Połącz z usługą transkrypcji</h2><p>Aplikacja potrzebuje klucza API, żeby zamieniać mowę na tekst i pisać notatki. Wpisujesz go raz, zostaje tylko na tym urządzeniu.</p><div class="row-btns"><button class="btn pri" data-act="settings">Dodaj klucz API</button></div></section>';
   else if (START_MODE === 'talk') main = '<section class="panel">' + modeSwitch() +
     '<label class="lbl" for="course">Tytuł rozmowy (opcjonalnie)</label>' +
     '<input id="course" placeholder="np. Konsultacje z promotorem" autocomplete="off" autocapitalize="sentences">' +
@@ -1167,14 +1197,17 @@ function vHome(){
     '<details class="hints"><summary>' + icon('next') + 'Słowa kluczowe dla transkrypcji</summary><textarea id="hints" placeholder="Zimmermann, k.p.a., decyzja administracyjna, WSA">' + esc((CFG.courses[cur] || {}).hints || '') + '</textarea><p class="help">Nazwiska, skróty i terminy, które mogą paść na wykładzie. Zapamiętuję je osobno dla każdego przedmiotu.</p><p class="help" id="autoterms" hidden></p></details>' +
     '<button class="btn-rec" data-act="start"><span class="w" aria-hidden="true"></span>Zacznij słuchać</button>' +
     '<p class="help">' + hint + '</p></section>';
+  const full = STORE.failAt ? '<section class="panel notice tight" id="storewarn"><h2 class="panel-title">' + icon('alert') + 'Brakuje miejsca w pamięci</h2><p>' + (STORE.kind === 'audio' ? 'Część nagrania nie zapisała się do odsłuchu.' : 'Ostatni zapis się nie udał, więc nowe notatki mogą zniknąć po zamknięciu aplikacji.') + ' Pobierz kopię, a potem usuń stare nagrania w ustawieniach.</p><div class="row-btns"><button class="btn pri sm" data-act="exportfull">' + icon('download') + 'Pobierz kopię</button><button class="btn sec sm" data-act="settings">Ustawienia</button></div></section>' : '';
+  const nRev = R ? 0 : reviewPool(0).length;
+  const review = nRev ? '<button class="btn sec wide review-btn" data-act="review">' + icon('cap') + 'Powtórka na dziś: ' + nRev + ' ' + plural(nRev, 'pytanie', 'pytania', 'pytań') + '</button>' : '';
   const due = !R && backupDue();
-  const backup = due ? '<section class="panel notice tight"><p>' + esc(due) + ' Safari może wyczyścić dane aplikacji, jeśli długo jej nie otwierasz.</p><div class="row-btns"><button class="btn sec sm" data-act="export">' + icon('download') + 'Pobierz kopię</button><button class="btn ghost sm" data-act="snooze">Później</button></div></section>' : '';
+  const backup = due ? '<section class="panel notice tight"><p>' + esc(due) + ' Safari może wyczyścić dane aplikacji, jeśli długo jej nie otwierasz.</p><div class="row-btns"><button class="btn sec sm" data-act="exportfull">' + icon('download') + 'Pobierz kopię</button><button class="btn ghost sm" data-act="snooze">Później</button></div></section>' : '';
   const lectCourses = [...new Set(LECT.map(l => l.course))];
   const tools = LECT.length ? '<div class="arch-tools"><label class="search">' + icon('search') + '<input id="q" type="search" placeholder="Szukaj w notatkach" value="' + esc(FILTER.q) + '" autocomplete="off" enterkeyhint="search"></label>' +
     (lectCourses.length > 1 ? '<div class="chips" role="tablist"><button class="chip' + (!FILTER.course ? ' on' : '') + '" data-act="fcourse" data-c="">Wszystkie</button>' + lectCourses.map(c => '<button class="chip' + (FILTER.course === c ? ' on' : '') + '" data-act="fcourse" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '') + '</div>' : '';
   const upcoming = upcomingEvents(5);
   const events = !R && upcoming.length ? '<div class="sec-head"><h2>Nadchodzące terminy</h2><button class="btn ghost sm" data-act="cal">' + icon('calendar') + 'Kalendarz</button></div><div class="list">' + upcoming.map(e => eventRow(e, false)).join('') + '</div>' : '';
-  return head + main + backup + events + '<div class="sec-head"><h2>Archiwum</h2>' + (LECT.length ? '<span class="count" id="acount">' + LECT.length + '</span>' : '') + '</div>' + tools + '<div id="arch">' + archiveHtml() + '</div>';
+  return head + main + full + review + backup + events + '<div class="sec-head"><h2>Archiwum</h2>' + (LECT.length ? '<span class="count" id="acount">' + LECT.length + '</span>' : '') + '</div>' + tools + '<div id="arch">' + archiveHtml() + '</div>';
 }
 function snippet(text, q){
   const f = fold(text), i = f.indexOf(q); if (i < 0) return '';
@@ -1188,7 +1221,7 @@ function archiveHtml(){
   const rows = LECT.filter(l => !FILTER.course || l.course === FILTER.course).map(l => {
     if (!q) return {l};
     const plain = t => String(t || '').replace(/^\s{0,3}#{1,4}\s*/gm, '').replace(/\*\*|__/g, '').replace(/^\s*[-*•–]\s+/gm, '').replace(/\s+/g, ' ').trim();
-    const fields = [l.topic, l.course, plain(l.summary), plain(stripMarks(l.notes)), showTr(transcriptText(l))];
+    const fields = [l.topic, l.course, plain(l.summary), studyReady(l) ? plain(studyPlain(l)) : '', plain(stripMarks(l.notes)), showTr(transcriptText(l))];
     const hit = fields.find(x => fold(x).includes(q)); return hit === undefined ? null : {l, snip:snippet(String(hit), q)};
   }).filter(Boolean);
   const c = $('#acount'); if (c) c.textContent = rows.length === LECT.length ? LECT.length : rows.length + ' z ' + LECT.length;
@@ -1197,8 +1230,9 @@ function archiveHtml(){
   if (!rows.length) return quiz + '<div class="list"><p class="empty">Nic nie pasuje do wyszukiwania.</p></div>';
   return quiz + '<div class="list">' + rows.map(({l, snip}) => {
     const live = R && R.lecture.id === l.id, partial = l.status !== 'done' && !live;
-    const meta = [l.topic ? esc(l.course) : '', esc(fmtShort(l.startedAt)), l.durationSec ? '<span class="num">' + fmtDur(l.durationSec) + '</span>' : '', live ? 'nagrywanie' : partial ? '<span class="state">niepełne</span>' : ''].filter(Boolean).join(' · ');
-    return '<button class="entry" data-act="' + (live ? 'back-rec' : 'open') + '" data-id="' + esc(l.id) + '"' + (q ? ' data-find="1"' : '') + '><div class="entry-main"><div class="entry-title">' + (live ? '<i class="rec-dot" aria-hidden="true"></i>' : '') + '<span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + meta + '</div>' + (snip ? '<div class="entry-snip">' + snip + '</div>' : '') + '</div>' + icon('next') + '</button>';
+    // the state stands apart from the rest, so a long subject name cannot push it out of sight
+    const meta = '<span class="em-text">' + [l.topic ? esc(l.course) : '', esc(fmtShort(l.startedAt)), l.durationSec ? '<span class="num">' + fmtDur(l.durationSec) + '</span>' : ''].filter(Boolean).join(' · ') + '</span>' + (live ? '<span class="em-state">nagrywanie</span>' : partial ? '<span class="em-state state">niepełne</span>' : '');
+    return '<button class="entry" data-act="' + (live ? 'back-rec' : 'open') + '" data-id="' + esc(l.id) + '"' + (q ? ' data-find="1"' : '') + '><div class="entry-main"><div class="entry-title">' + (live ? '<i class="rec-dot" aria-hidden="true"></i>' : '') + '<span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta split">' + meta + '</div>' + (snip ? '<div class="entry-snip">' + snip + '</div>' : '') + '</div>' + icon('next') + '</button>';
   }).join('') + '</div>';
 }
 
@@ -1267,6 +1301,47 @@ function drawWave(){
 window.addEventListener('resize', () => { WAVE_COL = null; drawWave(); });
 
 /* ---------- lecture ---------- */
+// The lecture's tools in one row above the notes; each opens its panel in place (no re-render, so typed text and progress messages stay).
+const LTOOL = Object.create(null);
+function lectureTools(L, hasAudio, nQuiz, ask){
+  const talk = isTalk(L), id = esc(L.id);
+  if (MAT_PENDING && MAT_PENDING.lid === L.id) LTOOL[L.id] = 'slides';
+  const hint = !talk && !L.study && !PLANS[L.id] && (L.transcript || []).length > 0 && !canStudy(L);
+  const dueN = nQuiz ? dueItems(L.quiz.items, quizCap({kind:'lecture', id:L.id}), Date.now() - 20 * 60000).length : 0;
+  const tools = [
+    L.notes ? ['ask', 'ask', 'Zapytaj', ''] : null,
+    L.notes && !talk ? ['quiz', 'cap', 'Powtórka', nQuiz ? (dueN || nQuiz) : ''] : null,
+    !talk ? ['slides', 'slides', 'Slajdy', slidesFor(L) ? '✓' : ''] : null,
+    (L.transcript || []).length ? ['tr', 'list', 'Transkrypcja', ''] : null,
+    ['more', 'more', 'Więcej', '']
+  ].filter(Boolean);
+  if (!tools.some(t => t[0] === LTOOL[L.id])) delete LTOOL[L.id];
+  const open = LTOOL[L.id] || '';
+  const btn = ([t, ic, lab, badge]) => t === 'quiz'
+    ? '<button class="ltool" data-act="quiz" data-kind="lecture" data-id="' + id + '" aria-label="Pytania do powtórki' + (nQuiz ? ' (' + nQuiz + ')' : '') + '">' + icon(ic) + '<span>' + lab + '</span>' + (badge !== '' ? '<i class="lt-badge' + (dueN ? ' due' : '') + '">' + badge + '</i>' : '') + '</button>'
+    : '<button class="ltool' + (open === t ? ' on' : '') + '" data-act="ltool" data-t="' + t + '" data-id="' + id + '"' + (t === 'tr' ? '' : ' aria-expanded="' + (open === t) + '"') + '>' + icon(ic) + '<span>' + lab + '</span>' + (badge !== '' ? '<i class="lt-badge">' + badge + '</i>' : '') + '</button>';
+  const panel = (t, html) => '<div class="lt-panel" data-t="' + t + '"' + (open === t ? '' : ' hidden') + '>' + html + '</div>';
+  const item = (act, ic, lab, cls) => '<button class="menu-item' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-id="' + id + '">' + icon(ic) + lab + '</button>';
+  return '<nav class="ltools" aria-label="Narzędzia wykładu">' + tools.map(btn).join('') + '</nav><div id="msg" class="mute"></div>' +
+    (L.notes ? panel('ask', askPanel('lecture', L.id, talk ? 'Zapytaj o tę rozmowę' : 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask)) : '') +
+    (talk ? '' : panel('slides', slidesPanel(L))) +
+    panel('more', '<section class="panel menu">' +
+      (hint ? '<button class="menu-item" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + '<span>Dodaj materiały do notatek „Do nauki”<small>Podręcznik albo ustawa na ekranie przedmiotu, prezentacja pod przyciskiem „Slajdy”</small></span></button>' : '') +
+      (L.study && L.study.state === 'done' ? item('studyredo', 'redo', 'Opracuj do nauki od nowa') : '') +
+      item('redo', 'redo', 'Napisz notatki od nowa') +
+      (hasAudio ? item('delaudio', 'volume', 'Usuń nagranie') : '') +
+      item('del', 'trash', talk ? 'Usuń rozmowę' : 'Usuń wykład', 'danger') + '</section>');
+}
+function toggleTool(L, t){
+  if (t === 'tr'){
+    const box = $('#trbox'); if (!box) return; box.open = true;
+    requestAnimationFrame(() => window.scrollTo({top:Math.max(0, box.getBoundingClientRect().top + window.scrollY - 70), behavior:'smooth'})); return;
+  }
+  const open = LTOOL[L.id] === t ? '' : t; if (open) LTOOL[L.id] = open; else delete LTOOL[L.id];
+  document.querySelectorAll('.lt-panel').forEach(p => { p.hidden = p.dataset.t !== open; });
+  document.querySelectorAll('.ltool[data-act=ltool]').forEach(b => { if (b.dataset.t === 'tr') return; b.classList.toggle('on', b.dataset.t === open); b.setAttribute('aria-expanded', String(b.dataset.t === open)); });
+  if (open === 'ask'){ const q = $('#askq'); if (q) q.focus(); }
+}
 function vLecture(L){
   if (!L) return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Archiwum</button></header><p class="mute">Nie ma takiego wykładu.</p>';
   const unfinished = L.status !== 'done';
@@ -1280,14 +1355,7 @@ function vLecture(L){
     (isTalk(L) ? talkPanel(L) : '') +
     (unfinished && !(isTalk(L) && L.talkState && L.talkState.state !== 'done') ? '<section class="panel notice"><h2 class="panel-title">Notatki są niepełne</h2><p>Nagranie zostało przerwane albo nie wszystko zdążyło się przetworzyć. Transkrypcja jest zapisana, więc notatki można z niej dokończyć.</p><div class="row-btns"><button class="btn pri" data-act="finish" data-id="' + esc(L.id) + '">Dokończ notatki</button></div></section>' : '') +
     studyPanel(L) +
-    // tools first (ask, questions, slides, transcript, edit / write again / delete): nothing to scroll past the notes for
-    (L.notes ? askPanel('lecture', L.id, isTalk(L) ? 'Zapytaj o tę rozmowę' : 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask) : '') +
-    (L.notes && !isTalk(L) ? '<button class="btn sec wide" data-act="quiz" data-kind="lecture" data-id="' + esc(L.id) + '">' + icon('cap') + (nQuiz ? 'Pytania do powtórki (' + nQuiz + ')' : 'Pytania do powtórki') + '</button>' : '') +
-    (isTalk(L) ? '' : slidesPanel(L)) +
-    '<details class="panel" id="trbox"' + (PLAYER.lid === L.id ? ' open' : '') + '><summary>' + icon('next') + 'Pełna transkrypcja' + (hasAudio ? ' i nagranie' : '') + ' <span class="count">' + nTr + ' ' + plural(nTr, 'fragment', 'fragmenty', 'fragmentów') + '</span></summary>' +
-      (hasAudio ? '<p class="help" style="margin:0 0 8px">Stuknij fragment, żeby go odsłuchać. Odtwarzanie idzie dalej po kolei.</p>' : '') +
-      '<div class="tlist" id="tlist">' + transcriptRows(L, hasAudio) + '</div></details>' +
-    '<div class="quiet">' + (L.study && L.study.state === 'done' ? '<button class="btn ghost sm" data-act="studyredo" data-id="' + esc(L.id) + '">' + icon('redo') + 'Opracuj do nauki od nowa</button>' : '') + '<button class="btn ghost sm" data-act="edit" data-id="' + esc(L.id) + '">' + icon('edit') + 'Edytuj</button><button class="btn ghost sm" data-act="redo" data-id="' + esc(L.id) + '">' + icon('redo') + 'Napisz od nowa</button>' + (hasAudio ? '<button class="btn ghost sm" data-act="delaudio" data-id="' + esc(L.id) + '">' + icon('volume') + 'Usuń nagranie</button>' : '') + '<button class="btn ghost sm danger" data-act="del" data-id="' + esc(L.id) + '">' + icon('trash') + 'Usuń</button></div><div id="msg" class="mute"></div>' +
+    lectureTools(L, hasAudio, nQuiz, ask) +
     '<article class="paper">' +
       (isTalk(L) ? '<div class="eyebrow">' + icon('users') + 'Rozmowa</div>' : '<button class="eyebrow linkish" data-act="course" data-c="' + esc(L.course) + '">' + esc(L.course) + '</button>') +
       '<h1 class="doc-title">' + esc(L.topic || L.course) + '</h1>' +
@@ -1302,13 +1370,16 @@ function vLecture(L){
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
     '</article>' +
-    '<div id="photos"></div>';
+    '<div id="photos"></div>' +
+    '<details class="panel" id="trbox"' + (PLAYER.lid === L.id ? ' open' : '') + '><summary>' + icon('next') + 'Pełna transkrypcja' + (hasAudio ? ' i nagranie' : '') + ' <span class="count">' + nTr + ' ' + plural(nTr, 'fragment', 'fragmenty', 'fragmentów') + '</span></summary>' +
+      (hasAudio ? '<p class="help" style="margin:0 0 8px">Stuknij fragment, żeby go odsłuchać. Odtwarzanie idzie dalej po kolei.</p>' : '') +
+      '<div class="tlist" id="tlist">' + transcriptRows(L, hasAudio) + '</div></details>';
 }
 const quizCount = q => Array.isArray(q && q.items) ? q.items.length : 0;
 const lectureHasAudio = L => !L.audioDeleted && (L.transcript || []).some(x => x.a);
 const lawChips = laws => '<div class="law-chips">' + laws.map(x => '<span class="law">' + esc(x.ref) + (x.n > 1 ? ' <i>' + x.n + '×</i>' : '') + '</span>').join('') + '</div>';
 function askPanel(kind, id, label, ph, ans){
-  return '<section class="panel ask"><label class="lbl first" for="askq">' + icon('ask') + esc(label) + '</label><div class="ask-row"><input id="askq" placeholder="' + esc(ph) + '" autocomplete="off" enterkeyhint="send"><button class="btn pri" data-act="ask" data-kind="' + kind + '" data-id="' + esc(id) + '">Zapytaj</button></div><div id="askout" class="ask-out md">' + (ans ? mdHtml(ans) : '') + '</div></section>';
+  return '<section class="panel ask"><label class="lbl first" for="askq">' + icon('ask') + esc(label) + '</label><div class="ask-row"><input id="askq" placeholder="' + esc(ph) + '" autocomplete="off" enterkeyhint="send"><button class="btn pri" data-act="ask" data-kind="' + kind + '" data-id="' + esc(id) + '">Zapytaj</button></div><div id="askout" class="ask-out md">' + (ans ? askHtml(ans) : '') + '</div></section>';
 }
 function transcriptRows(L, hasAudio){
   const photos = (PHOTO_CACHE[L.id] || []).slice().sort((a, b) => a.t - b.t); let pi = 0;
@@ -1391,7 +1462,7 @@ async function playEntry(lid, i, auto){
     PLAYER.lid = lid; PLAYER.i = i; PLAYER.cont = true; el.src = PLAYER.url;
   } else {
     const rec = await DB.get('audio', x.a);
-    if (!rec){ toast('Tego fragmentu nagrania nie ma już w telefonie'); stopPlayer(); return; }
+    if (!rec){ toast('Tego fragmentu nagrania nie ma już na urządzeniu'); stopPlayer(); return; }
     if (PLAYER.url) URL.revokeObjectURL(PLAYER.url);
     PLAYER.url = URL.createObjectURL(new Blob([rec.data], {type:rec.type || 'audio/mp4'}));
     PLAYER.lid = lid; PLAYER.i = i; PLAYER.key = x.a; PLAYER.cont = x.o !== undefined; el.src = PLAYER.url;
@@ -1474,18 +1545,29 @@ function lectureDocx(L){
 /* ---------- questions to the notes ---------- */
 const ASK = Object.create(null);
 const SYS_ASK = `Odpowiadasz na pytanie studenta wyłącznie na podstawie jego notatek z wykładów. Jeśli w notatkach nie ma odpowiedzi, napisz dokładnie: „W notatkach tego nie ma.” i nie dodawaj nic z własnej wiedzy. Odpowiedz po polsku, krótko: najwyżej 6 zdań albo punktów. Na końcu w nawiasie podaj, z której części notatek pochodzi odpowiedź (nagłówek, a przy kilku wykładach także datę wykładu).`;
+const SYS_ASK_STUDY = `Odpowiadasz na pytanie studenta wyłącznie na podstawie jego notatki do nauki. Notatka powstała z podręcznika, ustawy i prezentacji; po zdaniach stoją znaczniki źródeł w nawiasach klamrowych, np. {@3} albo {@2.7}. Jeśli w notatce nie ma odpowiedzi, napisz dokładnie: „W notatkach tego nie ma.” i nie dodawaj nic z własnej wiedzy. Odpowiedz po polsku, krótko: najwyżej 6 zdań albo punktów. Po każdym zdaniu albo punkcie przepisz znacznik źródła zdania z notatki, na którym się opierasz, dokładnie tak, jak tam stoi. Nie wymyślaj znaczników i nie opisuj źródeł słowami. Twierdzenia oznaczone {?} przytaczaj z zastrzeżeniem, że są do sprawdzenia.`;
+// answers come from the study notes ("Do nauki") with their sources when the lecture has them, otherwise from the class notes
 async function askNotes(kind, id, q){
   if (!q.trim()) return;
-  let src, key;
-  if (kind === 'lecture'){ const L = LECT.find(l => l.id === id); if (!L) return; key = id; src = (L.summary ? L.summary + '\n\n' : '') + tidyNotes(L.notes || ''); }
-  else { key = 'c:' + id; src = courseLectures(id).filter(l => l.notes).map(l => '## Wykład ' + fmtDate(l.startedAt) + (l.topic ? ': ' + l.topic : '') + '\n' + tidyNotes(l.notes).replace(/^##/gm, '###')).join('\n\n'); }
+  let src, key, Q = null;
+  if (kind === 'lecture'){ const L = LECT.find(l => l.id === id); if (!L) return; key = id; if (studyReady(L)) Q = quizSource({kind:'lecture', id}); else src = (L.summary ? L.summary + '\n\n' : '') + tidyNotes(L.notes || ''); }
+  else { key = 'c:' + id; Q = quizSource({kind:'course', course:id}); if (Q.from !== 'study'){ src = Q.src; Q = null; } }
   const out = () => $('#askout');
   if (out()){ out().className = 'ask-out mute'; out().textContent = 'Szukam w notatkach…'; }
   try {
-    const a = await chat(SYS_ASK, 'Pytanie: ' + q.trim() + '\n\nNotatki:\n<<<\n' + condenseNotes(src, 10000) + '\n>>>', sec => { if (out()) out().textContent = 'Szukam w notatkach… Czekam ' + sec + ' s na limit Groq'; });
-    ASK[key] = '**' + q.trim().replace(/\*/g, '') + '**\n\n' + a.trim();
-    if (out()){ out().className = 'ask-out md'; out().innerHTML = mdHtml(ASK[key]); }
+    const a = await chat(Q ? SYS_ASK_STUDY : SYS_ASK, 'Pytanie: ' + q.trim() + '\n\n' + (Q ? 'Notatka do nauki' : 'Notatki') + ':\n<<<\n' + condenseNotes(Q ? Q.src : src, 10000) + '\n>>>', sec => { if (out()) out().textContent = 'Szukam w notatkach… Czekam ' + sec + ' s na limit Groq'; });
+    // source markers from the answer become "{@@lecture:index}", which askHtml turns into source buttons; unknown ones go
+    const body = Q ? a.trim().replace(/\{\s*@([\d.]+)\s*\}/g, (m, k) => { const r = Q.map['@' + k]; return r ? '{@@' + r[0] + ':' + r[1] + '}' : ''; }).replace(/\{\?\}|\{W\}/g, '') : a.trim();
+    ASK[key] = '**' + q.trim().replace(/\*/g, '') + '**\n\n' + body;
+    if (out()){ out().className = 'ask-out md'; out().innerHTML = askHtml(ASK[key]); }
   } catch (e){ if (out()){ out().className = 'ask-out err'; out().textContent = 'Nie udało się: ' + e.message; } }
+}
+function askHtml(md){
+  return mdHtml(String(md || '')).replace(/\{@@([A-Za-z0-9_-]{1,40}):(\d{1,4})\}/g, (m, lid, n) => {
+    const L = LECT.find(l => l.id === lid), r = L && L.study && L.study.refs[+n];
+    if (!r || !Object.hasOwn(MAT_KIND, r.kind)) return '';
+    return '<button class="src-chip k-' + r.kind + '" data-act="src" data-id="' + esc(lid) + '" data-r="' + (+n) + '" aria-label="Źródło: ' + esc(r.name + ', ' + r.label) + '">' + icon(MAT_KIND[r.kind].ic) + esc(REF_LAB(r)) + '</button>';
+  });
 }
 
 /* ---------- subject screen ---------- */
@@ -1510,14 +1592,68 @@ function vCourse(c){
       (laws.length ? lawChips(laws) : '<p class="mute">W notatkach nie ma jeszcze odwołań do przepisów.</p>') + '</details>' +
     '<div class="sec-head"><h2>Wykłady</h2></div><div class="list">' + ls.slice().reverse().map(l => '<button class="entry" data-act="open" data-id="' + esc(l.id) + '"><div class="entry-main"><div class="entry-title"><span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + esc(fmtShort(l.startedAt)) + (l.durationSec ? ' · <span class="num">' + fmtDur(l.durationSec) + '</span>' : '') + (l.status !== 'done' ? ' · <span class="state">niepełne</span>' : '') + '</div></div>' + icon('next') + '</button>').join('') + '</div>';
 }
+// "⟦t:a-b⟧" lines (the link from notes to the recording) are not shown in the editor; after editing they go back next to the line they stood by
+function remark(orig, edited){
+  const o = String(orig || '').split('\n'), out = String(edited || '').split('\n');
+  const marks = [];
+  o.forEach((l, i) => {
+    if (!MARK_RE.test(l.trim())) return;
+    const near = (from, step) => { for (let j = from; j >= 0 && j < o.length; j += step){ const t = o[j].trim(); if (t && !MARK_RE.test(t)) return t; } return ''; };
+    marks.push({mark:l.trim(), next:near(i + 1, 1), prev:near(i - 1, -1)});
+  });
+  let from = 0;
+  for (const m of marks){
+    let at = m.next ? out.findIndex((l, j) => j >= from && l.trim() === m.next) : -1;
+    if (at < 0 && m.prev){ const p = out.findIndex((l, j) => j >= from && l.trim() === m.prev); if (p >= 0) at = p + 1; }
+    if (at < 0) continue;
+    out.splice(at, 0, m.mark); from = at + 1;
+  }
+  return out.join('\n');
+}
+// study notes in the editor: sources as readable braces, e.g. {art. 86}, {s. 214–215}, {wykład}
+function studyEditText(L, t, keepMarks){
+  const refs = L.study.refs || [];
+  return String(t.md || '').split('\n').filter(l => keepMarks || !MARK_RE.test(l.trim())).join('\n')
+    .replace(/\{@(\d+)\}/g, (m, n) => refs[+n] ? '{' + refs[+n].label + '}' : '').replace(/\{W\}/g, '{wykład}').replace(/\{\?\}/g, '{do sprawdzenia}');
+}
+function studyFromEdit(L, t, text){
+  const refs = L.study.refs || [], byLabel = new Map();
+  const used = [...String(t.md || '').matchAll(/\{@(\d+)\}/g)].map(m => +m[1]);
+  [...used, ...refs.map((r, i) => i)].forEach(n => { const r = refs[n]; if (r && !byLabel.has(fold(r.label))) byLabel.set(fold(r.label), n); });
+  const back = remark(studyEditText(L, t, true), String(text || '').replace(/\r/g, '').trim());
+  return back.split('\n').map(l => MARK_RE.test(l.trim()) ? l : l.replace(/\{([^{}\n]{1,80})\}/g, (m, x) => {
+    const k = fold(x.trim());
+    if (k === 'wyklad') return '{W}';
+    if (k === 'do sprawdzenia') return '{?}';
+    return byLabel.has(k) ? '{@' + byLabel.get(k) + '}' : '';
+  })).join('\n').slice(0, 60000);
+}
+const EDIT_TAB = Object.create(null);
 function vEdit(L){
   if (!L) return vLecture(L);
+  const study = studyReady(L), tab = study ? (EDIT_TAB[L.id] || (showStudy(L) ? 'study' : 'notes')) : 'notes';
+  const topics = study ? L.study.topics.map((t, i) => ({t, i})).filter(x => x.t.done) : [];
   return '<header class="top"><button class="back" data-act="open" data-id="' + esc(L.id) + '">' + icon('back') + 'Anuluj</button><button class="btn pri sm" data-act="saveedit" data-id="' + esc(L.id) + '">Zapisz</button></header>' +
     '<h1 class="page-title">Edycja notatek</h1>' +
-    '<section class="panel"><label class="lbl first" for="e-topic">Temat</label><input id="e-topic" value="' + esc(L.topic || '') + '" placeholder="Temat wykładu">' +
+    (study ? '<div class="seg study-tabs" role="tablist" style="margin-top:0"><button role="tab" data-act="etab" data-t="study" data-id="' + esc(L.id) + '" class="' + (tab === 'study' ? 'on' : '') + '">' + icon('cap') + 'Do nauki</button><button role="tab" data-act="etab" data-t="notes" data-id="' + esc(L.id) + '" class="' + (tab === 'notes' ? 'on' : '') + '">' + icon('edit') + 'Z zajęć</button></div>' : '') +
+    (study ? '<section class="panel" id="edit-study"' + (tab === 'study' ? '' : ' hidden') + '>' +
+      topics.map(({t, i}, k) => '<label class="lbl' + (k ? '' : ' first') + '" for="e-st-' + i + '">' + esc(t.title || 'Temat ' + (i + 1)) + '</label><textarea id="e-st-' + i + '" class="edit-area e-study" data-i="' + i + '">' + esc(studyEditText(L, t)) + '</textarea>').join('') +
+      '<p class="help">W klamrach stoją źródła, np. {art. 86}, {s. 214–215}, {wykład}. Zostaw klamrę przy zdaniu, którego dotyczy; skasowanie klamry usuwa źródło. Linia zaczynająca się od „&gt; [!DEF]” to ramka z definicją, „??” to pytanie kontrolne (pytanie || odpowiedź). „Opracuj do nauki od nowa” zastąpi Twoje poprawki.</p></section>' : '') +
+    '<section class="panel" id="edit-notes"' + (tab === 'notes' ? '' : ' hidden') + '><label class="lbl first" for="e-topic">Temat</label><input id="e-topic" value="' + esc(L.topic || '') + '" placeholder="Temat wykładu">' +
     '<label class="lbl" for="e-sum">Podsumowanie</label><textarea id="e-sum" class="edit-area short">' + esc(L.summary || '') + '</textarea>' +
     '<label class="lbl" for="e-notes">Notatki</label><textarea id="e-notes" class="edit-area">' + esc(L.notes ? tidyNotes(L.notes) : '') + '</textarea>' +
     '<p class="help">## na początku linii to nagłówek, - to punkt, **tekst** to pogrubienie. „Napisz od nowa” zastąpi Twoje poprawki nowymi notatkami.</p></section>';
+}
+async function saveEdit(L){
+  L.topic = $('#e-topic').value.trim(); L.summary = $('#e-sum').value.trim();
+  const notes = $('#e-notes').value.replace(/\r/g, '').trim();
+  // untouched notes stay exactly as they were; edited ones get their links to the recording back
+  if (notes !== (L.notes ? tidyNotes(L.notes) : '').trim()) L.notes = remark(tidyNotes(L.notes || '', true), notes);
+  document.querySelectorAll('textarea.e-study').forEach(ta => {
+    const t = L.study && L.study.topics[parseInt(ta.dataset.i, 10)]; if (!t || !t.done) return;
+    if (ta.value.replace(/\r/g, '').trim() !== studyEditText(L, t).trim()) t.md = studyFromEdit(L, t, ta.value);
+  });
+  L.edited = Date.now(); await DB.put(L);
 }
 
 /* ---------- review questions ---------- */
@@ -1636,6 +1772,30 @@ function gradeCard(arg, qi, g){
   T.save(); STUDY.show = false; render();
 }
 
+/* ---------- one review session for everything: questions due today from every lecture and subject ---------- */
+const REVIEW = {cur:null};
+// ahead = minutes to look ahead (the short learning steps stay in the session); 0 counts only what is due now
+function reviewPool(ahead){
+  const now = Date.now(), out = [];
+  const take = (arg, q, title, sub) => {
+    if (!quizCount(q)) return; const cap = quizCap(arg);
+    q.items.forEach((it, qi) => { const eff = it.due ? capDue(it.due, cap) : 0; if (eff <= now + (ahead || 0) * 60000) out.push({arg, qi, it, cap, eff, title, sub, rank:!it.due ? 1 : eff <= now ? 0 : 2}); });
+  };
+  for (const L of LECT) if (!isTalk(L)) take({kind:'lecture', id:L.id}, L.quiz, L.topic || L.course, L.topic ? L.course : fmtDate(L.startedAt));
+  for (const c of Object.keys(CFG.courses)) take({kind:'course', course:c}, CFG.courses[c].quiz, c, 'Powtórka z przedmiotu');
+  return out.sort((a, b) => a.rank - b.rank || a.eff - b.eff);
+}
+function vReview(){
+  const pool = reviewPool(20), c = pool[0];
+  const head = '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Zakończ</button></header>';
+  if (!c){ REVIEW.cur = null; return head + '<h1 class="page-title">Powtórka</h1><section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Kolejne pytania wrócą, gdy przyjdzie ich termin. Liczbę pytań na dany dzień zobaczysz na ekranie głównym.</p><div class="row-btns"><button class="btn pri" data-act="home">Wróć</button></div></section>'; }
+  REVIEW.cur = {arg:c.arg, qi:c.qi};
+  const ex = nextExam(quizCourse(c.arg));
+  return head + '<div class="eyebrow">' + esc(c.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(c.title) + '</h1>' +
+    '<div class="study"><div class="mini-h">Zostało na dziś: ' + pool.length + (ex ? ' · ' + esc(ex.text) + ' ' + daysTo(ex.date) : '') + '</div><div class="study-q">' + esc(c.it.q) + '</div>' +
+    (STUDY.show ? '<div class="study-a">' + esc(c.it.a) + quizSrcHtml(c.it) + '</div>' + gradeButtons(c.it, c.qi, c.cap) : '<button class="btn pri wide" data-act="reveal">Pokaż odpowiedź</button>') + '</div>';
+}
+
 /* ---------- Anki: a text file Anki imports as notes (File → Import), with the deck, tags and a stable id ---------- */
 function ankiTxt(arg){
   const T = quizTarget(arg), q = T.store.quiz, course = quizCourse(arg) || T.title;
@@ -1685,13 +1845,20 @@ async function makeQuiz(arg){
   const T = quizTarget(arg), msg = $('#msg') || {};
   const n = arg.kind === 'course' ? 15 : 10;
   const Q = quizSource(arg), study = Q.from === 'study';
+  const kept = (quizCount(T.store.quiz) ? T.store.quiz.items : []).filter(it => it.f || it.due || it.box);
   if (!Q.src.trim()){ msg.textContent = 'Brak notatek, z których można ułożyć pytania.'; return; }
   msg.className = 'mute'; msg.textContent = study ? 'Układam pytania z opracowania do nauki…' : 'Układam pytania…';
   try {
-    const out = await chat(study ? SYS_QUIZ_STUDY : SYS_QUIZ, 'Liczba pytań: ' + n + '\n\n' + (study ? 'Notatka do nauki' : 'Notatki') + ':\n"""\n' + condenseNotes(Q.src, 10000) + '\n"""', sec => { msg.textContent = 'Układam pytania… Czekam ' + sec + ' s na limit Groq'; });
-    const items = quizItems(out, Q.map);
-    if (!items.length) throw new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
-    T.store.quiz = {at:Date.now(), from:Q.from, items}; await T.save(); render();
+    const avoid = kept.length ? '\n\nTe pytania już są, ułóż inne:\n' + kept.slice(-25).map(it => '- ' + it.q.slice(0, 160)).join('\n') : '';
+    const out = await chat(study ? SYS_QUIZ_STUDY : SYS_QUIZ, 'Liczba pytań: ' + n + avoid + '\n\n' + (study ? 'Notatka do nauki' : 'Notatki') + ':\n"""\n' + condenseNotes(Q.src, 10000) + '\n"""', sec => { msg.textContent = 'Układam pytania… Czekam ' + sec + ' s na limit Groq'; });
+    const fresh = quizItems(out, Q.map);
+    if (!fresh.length) throw new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
+    // questions already practised stay with their progress; the ones never answered give way to the new set
+    const qk = t => fold(t).replace(/[^a-z0-9]+/g, ' ').trim();
+    const have = new Set(kept.map(it => qk(it.q)));
+    const added = fresh.filter(it => !have.has(qk(it.q)) && have.add(qk(it.q))).slice(0, Math.max(0, 60 - kept.length));
+    T.store.quiz = {at:Date.now(), from:Q.from, items:[...kept, ...added]}; await T.save(); render();
+    if (kept.length) toast('Nowe pytania: ' + added.length + '. ' + kept.length + ' ' + plural(kept.length, 'pytanie, które już powtarzałeś, zostało', 'pytania, które już powtarzałeś, zostały', 'pytań, które już powtarzałeś, zostało') + ' z postępem', 5000);
   } catch (e){ const m = $('#msg'); if (m){ m.className = 'err'; m.textContent = 'Nie udało się: ' + (e instanceof SyntaxError ? 'odpowiedź modelu była nieczytelna. Spróbuj jeszcze raz.' : e.message); } }
 }
 // sources of an answer: [lecture id, index into that lecture's study refs]
@@ -1797,7 +1964,7 @@ function eventRow(e, inLecture){
   const when = d ? esc(isToday ? 'dziś' : d.toLocaleDateString('pl-PL', {day:'numeric', month:'short'})) + '<span>' + esc(e.time || (isToday ? 'cały dzień' : d.toLocaleDateString('pl-PL', {weekday:'short'}))) + '</span>' : 'bez daty';
   const sub = inLecture ? (e.time ? '' : '') : e.course || '';
   return '<div class="ev ' + evKind(e) + '"><button class="ev-hit" data-act="evedit" data-ev="' + esc(e.id) + '"><div class="ev-when' + (d ? '' : ' nodate') + '">' + when + '</div><div class="ev-main"><div class="ev-text">' + esc(e.text) + '</div>' + (sub ? '<div class="ev-sub">' + esc(sub) + '</div>' : '') + '</div></button>' +
-    (d ? '<button class="icon-btn sm" data-act="ics" data-ev="' + esc(e.id) + '" aria-label="Dodaj do kalendarza iPhone&#39;a">' + icon('calendar') + '</button>' : '') + '</div>';
+    (d ? '<button class="icon-btn sm" data-act="ics" data-ev="' + esc(e.id) + '" aria-label="Dodaj do kalendarza w telefonie lub komputerze">' + icon('calendar') + '</button>' : '') + '</div>';
 }
 
 /* ---------- file for the iPhone calendar ---------- */
@@ -1863,7 +2030,7 @@ function vCal(){
     '<button class="btn ghost wide imp-open" data-act="evimport">' + icon('camera') + 'Wczytaj terminy ze zrzutu ekranu lub tekstu</button>' +
     (next.length ? '<div class="sec-head"><h2>Później</h2></div><div class="list">' + next.map(e => eventRow(e, false)).join('') + '</div>' : '') +
     (undated.length ? '<div class="sec-head"><h2>Bez daty</h2><span class="count">' + undated.length + '</span></div><p class="help" style="margin:-4px 0 8px">Bez ustalonego dnia. Stuknij, żeby go wybrać.</p><div class="list">' + undated.map(e => eventRow(e, false)).join('') + '</div>' : '') +
-    '<p class="help">Wydarzenia z wykładów dopisują się same w trakcie nagrywania. Ikona kalendarza przy wydarzeniu dodaje je do kalendarza iPhone&#39;a.</p>';
+    '<p class="help">Wydarzenia z wykładów dopisują się same w trakcie nagrywania. Ikona kalendarza przy wydarzeniu dodaje je do kalendarza w telefonie albo komputerze.</p>';
 }
 function vEvForm(arg){
   arg = arg || {};
@@ -1881,7 +2048,7 @@ function vEvForm(arg){
       (L ? '' : '<label class="lbl" for="ev-course">Przedmiot</label><input id="ev-course" list="ev-courses" value="' + esc(e.course || '') + '" placeholder="opcjonalnie" autocomplete="off"><datalist id="ev-courses">' + courses.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>') +
       '<label class="lbl" for="ev-note">Notatka</label><textarea id="ev-note" rows="3" placeholder="opcjonalnie, np. sala, zakres materiału">' + esc(e.note || '') + '</textarea>' +
       '<div class="row-btns" style="margin-top:20px"><button class="btn pri" data-act="evsave"' + (f ? ' data-ev="' + esc(e.id) + '"' : '') + '>Zapisz</button>' +
-        (f && e.date ? '<button class="btn sec" data-act="ics" data-ev="' + esc(e.id) + '">' + icon('calendar') + 'Do kalendarza iPhone&#39;a</button>' : '') + '</div>' +
+        (f && e.date ? '<button class="btn sec" data-act="ics" data-ev="' + esc(e.id) + '">' + icon('calendar') + 'Dodaj do swojego kalendarza</button>' : '') + '</div>' +
       '<div id="evmsg" class="err"></div></section>' +
     (f ? '<div class="quiet"><button class="btn ghost sm danger" data-act="evdel" data-ev="' + esc(e.id) + '">' + icon('trash') + 'Usuń wydarzenie</button></div>' : '');
 }
@@ -2066,7 +2233,7 @@ async function diarizeTalk(L){
     if (!CFG.gladiaKey){ L.talkState = {state:'nokey'}; await DB.put(L); render(); return; }
     const recs = (await DB.byLid('audio', L.id)).filter(r => r.full || r.talkPart !== undefined);
     const parts = (L.parts || []).map((p, i) => ({...p, i})).filter(Boolean);
-    if (!parts.length){ L.talkState = {state:'error', msg:'Nie ma pełnego nagrania tej rozmowy w telefonie.'}; await DB.put(L); render(); return; }
+    if (!parts.length){ L.talkState = {state:'error', msg:'Nie ma pełnego nagrania tej rozmowy na urządzeniu.'}; await DB.put(L); render(); return; }
     L.talkState = {state:'busy'}; await DB.put(L); render();
     const out = [];
     for (const p of parts){
@@ -2124,7 +2291,7 @@ function talkPanel(L){
 function talkPanelInner(L){
   const st = (L.talkState || {}).state;
   if (st === 'busy') return '<section class="panel notice"><h2 class="panel-title">Rozpoznaję osoby</h2><p id="talkmsg" class="mute">Przygotowuję nagranie…</p><p class="help">Gladia potrzebuje ok. minuty na godzinę rozmowy. Możesz wyjść z tego ekranu, ale nie zamykaj aplikacji.</p></section>';
-  if (st === 'nokey') return '<section class="panel notice"><h2 class="panel-title">Potrzebny klucz Gladia</h2><p>Do rozpoznawania osób po głosie aplikacja używa darmowej usługi Gladia (10 godzin miesięcznie). Załóż konto na app.gladia.io, skopiuj klucz API i wpisz go w ustawieniach. Nagranie czeka w telefonie.</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button><button class="btn sec" data-act="diarize" data-id="' + esc(L.id) + '">Spróbuj ponownie</button></div><div class="row-btns" style="margin-top:8px"><button class="btn ghost sm" data-act="finish" data-id="' + esc(L.id) + '">Notatki bez podziału na osoby</button></div></section>';
+  if (st === 'nokey') return '<section class="panel notice"><h2 class="panel-title">Potrzebny klucz Gladia</h2><p>Do rozpoznawania osób po głosie aplikacja używa darmowej usługi Gladia (10 godzin miesięcznie). Załóż konto na app.gladia.io, skopiuj klucz API i wpisz go w ustawieniach. Nagranie czeka na urządzeniu.</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button><button class="btn sec" data-act="diarize" data-id="' + esc(L.id) + '">Spróbuj ponownie</button></div><div class="row-btns" style="margin-top:8px"><button class="btn ghost sm" data-act="finish" data-id="' + esc(L.id) + '">Notatki bez podziału na osoby</button></div></section>';
   if (st === 'error') return '<section class="panel notice"><h2 class="panel-title">Nie udało się rozpoznać osób</h2><p class="err">' + esc(L.talkState.msg || '') + '</p><div class="row-btns"><button class="btn pri" data-act="diarize" data-id="' + esc(L.id) + '">Spróbuj ponownie</button><button class="btn sec" data-act="finish" data-id="' + esc(L.id) + '">Notatki bez podziału</button></div></section>';
   if (!L.speakers) return '';
   const ids = Object.keys(L.speakers), counts = {};
@@ -2739,6 +2906,8 @@ function finishTopic(md, req, t, refs){
   return h + '\n' + (t.win ? '' : '> [!NOW] Opracowanie tylko z materiałów.\n\n') + (t.win ? '⟦t:' + t.win.a + '-' + t.win.b + '⟧\n' : '') + parts.join('\n').trim();
 }
 let STUDY_RUN = null;
+// the study notes as plain text for searching: no source markers, callout tags or table rules
+const studyPlain = L => stripMarks(studyMd(L)).replace(/\{@\d+\}|\{W\}|\{\?\}/g, '').replace(/^>\s?(\[![A-Z]+\]\s?)?/gm, '').replace(/^\?\?\s*/gm, '').replace(/\s*\|\|\s*/g, ' – ').replace(/^\|?[\s:|-]+\|?$/gm, '').replace(/\|/g, ' ');
 const studyMd = L => (L.study && L.study.topics || []).filter(t => t.done).map(t => t.md).join('\n\n');
 async function runStudy(L){
   if (STUDY_RUN) { toast('Trwa już opracowanie innego wykładu'); return; }
@@ -2783,7 +2952,7 @@ function studyPanel(L){
       (running ? '' : '<div class="row-btns" style="margin-top:12px"><button class="btn pri" data-act="studyrun" data-id="' + esc(L.id) + '">Dokończ opracowanie</button></div>') + '</section>';
   }
   if (S) return '';
-  if (!canStudy(L)) return '<section class="panel study-box tight"><h2 class="panel-title">' + icon('cap') + 'Notatki do nauki</h2><p class="help" style="margin:0">Dodaj podręcznik albo ustawę w PDF na ekranie przedmiotu, a prezentację niżej na tej stronie. Wtedy z tego wykładu powstaną notatki gotowe do nauki, oparte na materiałach.</p><div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + 'Materiały przedmiotu</button></div></section>';
+  if (!canStudy(L)) return '';      // the hint about adding materials is under the "Do nauki" tool
   const sm = slidesFor(L), mats = matsFor(L.course);
   const srcs = [sm ? 'prezentacja „' + sm.name + '”' : '', ...mats.map(m => (m.kind === 'law' ? 'ustawa' : 'podręcznik') + ' „' + m.name + '”')].filter(Boolean);
   if (P){
@@ -2848,7 +3017,7 @@ function openSource(L, n){
   const box = $('#srcpanel');
   box.innerHTML = '<div class="src-sheet" role="dialog" aria-modal="true" aria-label="Źródło"><div class="src-head"><span class="mat-ic">' + icon(MAT_KIND[r.kind].ic) + '</span><div class="mat-main"><div class="mat-name">' + esc(r.name) + '</div><div class="mat-meta">' + esc(MAT_KIND[r.kind].lab + ' · ' + r.label) + '</div></div><button class="icon-btn" data-act="srcclose" aria-label="Zamknij">' + icon('x') + '</button></div>' +
     '<div class="src-body">' + String(r.x || '').split('\n').filter(Boolean).map(p => '<p>' + esc(p) + '</p>').join('') + '</div>' +
-    (MATS.some(m => m.id === r.mid) ? '' : '<p class="help">Tego materiału nie ma już w telefonie; pokazuję fragment zapisany przy notatce.</p>') + '</div>';
+    (MATS.some(m => m.id === r.mid) ? '' : '<p class="help">Tego materiału nie ma już na urządzeniu; pokazuję fragment zapisany przy notatce.</p>') + '</div>';
   box.hidden = false;
 }
 // Word and the subject script: sources as small grey text in brackets
@@ -2869,15 +3038,15 @@ function vSettings(){
     '<label class="lbl" for="sttModel">Model transkrypcji</label><input id="sttModel" list="sttList" value="' + esc(CFG.sttModel) + '" autocapitalize="off" spellcheck="false"><datalist id="sttList"></datalist>' +
     '<label class="lbl" for="llmModel">Model notatek</label><input id="llmModel" list="llmList" value="' + esc(CFG.llmModel) + '" autocapitalize="off" spellcheck="false"><datalist id="llmList"></datalist>' +
     '<label class="lbl" for="gladiaKey">Klucz Gladia (rozpoznawanie osób w rozmowach)</label><input id="gladiaKey" type="password" value="' + esc(CFG.gladiaKey || '') + '" placeholder="opcjonalnie" autocomplete="off" autocapitalize="off" spellcheck="false">' +
-    '<p class="help" style="margin:6px 0 0">Darmowe konto na app.gladia.io daje 10 godzin miesięcznie. Klucz zostaje tylko w tym telefonie. Potrzebny tylko w trybie „Rozmowa”.</p>' +
+    '<p class="help" style="margin:6px 0 0">Darmowe konto na app.gladia.io daje 10 godzin miesięcznie. Klucz zostaje tylko na tym urządzeniu. Potrzebny tylko w trybie „Rozmowa”.</p>' +
     '<label class="lbl" for="nstyle">Styl notatek</label><select id="nstyle"><option value="nauka"' + ((CFG.noteStyle || 'nauka') === 'nauka' ? ' selected' : '') + '>Tryb nauki: definicje, przesłanki, tabele, pytania</option><option value="zwykle"' + (CFG.noteStyle === 'zwykle' ? ' selected' : '') + '>Zwykłe punkty</option></select>' +
     '<p class="help" style="margin:6px 0 0">Dla jednego przedmiotu można to zmienić na ekranie przedmiotu. Starsze wykłady zmienią styl po „Napisz od nowa”.</p>' +
     '<label class="lbl" for="every">Nowe notatki co</label><select id="every">' + [2, 3, 4, 5].map(n => '<option value="' + n + '"' + (CFG.notesEveryMin === n ? ' selected' : '') + '>' + n + ' min</option>').join('') + '</select>' +
     '<label class="lbl" for="amode">Format dźwięku</label><select id="amode"><option value="auto"' + (CFG.audioMode === 'auto' ? ' selected' : '') + '>Automatyczny</option><option value="mr"' + (CFG.audioMode === 'mr' ? ' selected' : '') + '>Skompresowany, mniej danych</option><option value="wav"' + (CFG.audioMode === 'wav' ? ' selected' : '') + '>WAV, awaryjny (ok. 2 MB na minutę)</option></select>' +
     '<details style="margin-top:12px"><summary>' + icon('next') + 'Inny dostawca do notatek</summary><label class="check"><input type="checkbox" id="llmSame"' + (CFG.llmSame ? ' checked' : '') + '>Ten sam klucz i adres co transkrypcja</label><label class="lbl" for="llmBase">Adres API zgodny z OpenAI</label><input id="llmBase" value="' + esc(CFG.llmBase) + '" placeholder="https://openrouter.ai/api/v1" autocapitalize="off" spellcheck="false"><label class="lbl" for="llmKey">Klucz</label><input id="llmKey" type="password" value="' + esc(CFG.llmKey) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></details>' +
     '<div class="row-btns" style="margin-top:20px"><button class="btn sec" data-act="savecfg">Zapisz</button></div></section>' +
-    '<section class="panel"><h2 class="panel-title">Pamięć telefonu</h2><p class="help" style="margin-top:0">Nagrania zostają w telefonie, żeby można było odsłuchać fragment wykładu. Godzina nagrania to ok. 15 MB.</p><div id="stor" class="mute" style="margin:12px 0 0">Sprawdzam…</div><div class="row-btns" style="margin-top:16px"><button class="btn sec sm" data-act="delold">' + icon('trash') + 'Usuń nagrania starsze niż 30 dni</button></div></section>' +
-    '<section class="panel"><h2 class="panel-title">Kopia archiwum</h2><p class="help" style="margin-top:0">Notatki są zapisane w pamięci tej przeglądarki. Safari może ją wyczyścić, jeśli długo nie otwierasz strony, więc ważne wykłady pobieraj od razu, a co jakiś czas zrób kopię. Aplikacja przypomni o niej po tygodniu. Kopia zawiera notatki, transkrypcje i kalendarz, bez nagrań, zdjęć i materiałów PDF (te trzeba dodać ponownie).</p><div class="row-btns" style="margin-top:16px"><button class="btn sec sm" data-act="export">' + icon('download') + 'Pobierz kopię</button><button class="btn sec sm" data-act="import">Wczytaj kopię</button><input type="file" id="impf" accept="application/json,.json" hidden></div></section>';
+    '<section class="panel"><h2 class="panel-title">Pamięć urządzenia</h2><p class="help" style="margin-top:0">Nagrania zostają na urządzeniu, żeby można było odsłuchać fragment wykładu. Godzina nagrania to ok. 15 MB.</p><div id="stor" class="mute" style="margin:12px 0 0">Sprawdzam…</div><div class="row-btns" style="margin-top:16px"><button class="btn sec sm" data-act="delold">' + icon('trash') + 'Usuń nagrania starsze niż 30 dni</button></div></section>' +
+    '<section class="panel"><h2 class="panel-title">Kopia archiwum</h2><p class="help" style="margin-top:0">Wszystko jest zapisane w pamięci tej przeglądarki. Safari może ją wyczyścić, jeśli długo nie otwierasz strony, więc co jakiś czas zrób kopię. Aplikacja przypomni o niej po tygodniu. Kopia (plik ZIP) zawiera notatki, transkrypcje, kalendarz, pytania z postępem powtórek, zdjęcia i materiały. Nie zawiera nagrań dźwięku.</p><div class="row-btns" style="margin-top:16px"><button class="btn pri sm" data-act="exportfull">' + icon('download') + 'Pobierz kopię</button><button class="btn sec sm" data-act="import">Wczytaj kopię</button><input type="file" id="impf" accept="application/zip,.zip,application/json,.json" hidden></div><div class="quiet" style="margin-bottom:0"><button class="btn ghost sm" data-act="export">Same notatki (mały plik JSON)</button></div></section>';
 }
 
 async function fillStorage(){
@@ -2947,6 +3116,7 @@ async function finishLecture(L, redo){
 }
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, L = b.dataset.id && LECT.find(l => l.id === b.dataset.id);
+  if (b.classList.contains('menu-item') && L && LTOOL[L.id] === 'more') toggleTool(L, 'more');   // a choice from the menu closes it
   if (act === 'settings') go('settings');
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
@@ -2959,10 +3129,8 @@ document.addEventListener('click', async ev => {
   else if (act === 'resume') resumeRecording();
   else if (act === 'mark') markImportant();
   else if (act === 'edit' && L) go('edit', L.id);
-  else if (act === 'saveedit' && L){
-    L.topic = $('#e-topic').value.trim(); L.summary = $('#e-sum').value.trim(); L.notes = $('#e-notes').value.trim(); L.edited = Date.now();
-    await DB.put(L); go('lecture', L.id); toast('Zapisane');
-  }
+  else if (act === 'saveedit' && L){ await saveEdit(L); go('lecture', L.id); toast('Zapisane'); }
+  else if (act === 'etab' && L){ EDIT_TAB[L.id] = b.dataset.t; const a = $('#edit-study'), n = $('#edit-notes'); if (a) a.hidden = b.dataset.t !== 'study'; if (n) n.hidden = b.dataset.t !== 'notes'; document.querySelectorAll('[data-act=etab]').forEach(x => x.classList.toggle('on', x.dataset.t === b.dataset.t)); }
   else if (act === 'quiz'){ STUDY.on = false; go('quiz', b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}); }
   else if (act === 'quizgen'){ b.disabled = true; await makeQuiz(VIEW.arg); b.disabled = false; }
   else if (act === 'quizanki'){ const T = quizTarget(VIEW.arg); if (T && quizCount(T.store.quiz)) saveFile(new Blob([ankiTxt(VIEW.arg)], {type:'text/plain;charset=utf-8'}), ('Anki - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.txt'); }
@@ -2976,9 +3144,9 @@ document.addEventListener('click', async ev => {
   else if (act === 'share' && L) shareLecture(L);
   else if (act === 'docx' && L) saveFile(lectureDocx(L), fileBase(L) + '.docx');
   else if (act === 'copy' && L){ try { await navigator.clipboard.writeText(mdPlain(lectureMd(L))); toast('Skopiowane'); } catch { toast('Nie udało się skopiować'); } }
-  else if (act === 'del' && L){ if (confirm('Usunąć ten wykład z archiwum razem z nagraniem i zdjęciami?')){ if (PLAYER.lid === L.id) stopPlayer(); LECT = LECT.filter(l => l.id !== L.id); await DB.del(L.id); await DB.delByLid('audio', L.id); await DB.delByLid('photos', L.id); go('home'); } }
-  else if (act === 'delaudio' && L){ if (confirm('Usunąć nagranie tego wykładu z telefonu? Notatki i transkrypcja zostają.')){ if (PLAYER.lid === L.id) stopPlayer(); await DB.delByLid('audio', L.id); L.audioDeleted = true; await DB.put(L); render(); toast('Nagranie usunięte'); } }
-  else if (act === 'delold'){ const n = await deleteOldAudio(30); toast(n ? 'Usunięto nagrania z ' + n + ' ' + plural(n, 'wykładu', 'wykładów', 'wykładów') : 'Nie ma nagrań starszych niż 30 dni'); fillStorage(); }
+  else if (act === 'del' && L){ if (confirm('Usunąć ten wykład z archiwum razem z nagraniem i zdjęciami?')){ if (PLAYER.lid === L.id) stopPlayer(); LECT = LECT.filter(l => l.id !== L.id); await DB.del(L.id); await DB.delByLid('audio', L.id); await DB.delByLid('photos', L.id); for (const m of MATS.filter(x => x.lid === L.id)){ m.lid = ''; await DB.putIn('materials', m); } go('home'); } }
+  else if (act === 'delaudio' && L){ if (confirm('Usunąć nagranie tego wykładu z urządzenia? Notatki i transkrypcja zostają.')){ if (PLAYER.lid === L.id) stopPlayer(); await DB.delByLid('audio', L.id); L.audioDeleted = true; await DB.put(L); render(); toast('Nagranie usunięte'); } }
+  else if (act === 'delold'){ const n = await deleteOldAudio(30); STORE.failAt = 0; STORE.kind = ''; toast(n ? 'Usunięto nagrania z ' + n + ' ' + plural(n, 'wykładu', 'wykładów', 'wykładów') : 'Nie ma nagrań starszych niż 30 dni'); fillStorage(); }
   else if (act === 'play') playEntry(b.dataset.id, parseInt(b.dataset.i, 10), false);
   else if (act === 'ppause'){ if (PLAYER.el) PLAYER.el.pause(); }
   else if (act === 'presume'){ if (PLAYER.el) PLAYER.el.play().catch(() => {}); }
@@ -3004,6 +3172,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'studycancel' && L){ delete PLANS[L.id]; render(); }
   else if (act === 'studyrun' && L) runStudy(L);
   else if (act === 'studyredo' && L){ if (confirm('Opracować ten wykład do nauki od nowa? Obecna wersja „Do nauki” zostanie zastąpiona.')){ delete L.study; await DB.put(L); makePlan(L); } }
+  else if (act === 'ltool' && L) toggleTool(L, b.dataset.t);
   else if (act === 'stab' && L){ STUDY_TAB[L.id] = b.dataset.t; render(); }
   else if (act === 'src' && L) openSource(L, +b.dataset.r);
   else if (act === 'srcclose') $('#srcpanel').hidden = true;
@@ -3028,14 +3197,24 @@ document.addEventListener('click', async ev => {
   else if (act === 'studyon'){ try { await loadFsrs(); } catch {} STUDY.on = true; STUDY.show = false; render(); window.scrollTo(0, 0); }
   else if (act === 'studyoff'){ STUDY.on = false; render(); }
   else if (act === 'reveal'){ try { await loadFsrs(); } catch {} STUDY.show = true; render(); }
-  else if (act === 'grade') gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10));
+  else if (act === 'grade'){ if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); }
+  else if (act === 'review'){ try { await loadFsrs(); } catch {} STUDY.show = false; go('review'); }
   else if (act === 'finish' && L) finishLecture(L, false);
   else if (act === 'redo' && L){ if (confirm('Napisać notatki od nowa z zapisanej transkrypcji?')) finishLecture(L, true); }
   else if (act === 'test') testConn();
   else if (act === 'savecfg'){ const bad = readSettingsForm(); if (bad.length){ const m = $('#testmsg'); if (m){ m.className = 'err'; m.textContent = BASE_MSG + '. Ten adres nie został zapisany.'; } toast(BASE_MSG, 4000); } else toast('Zapisane'); }
   else if (act === 'export'){
-    const ok = await saveFile(new Blob([JSON.stringify({app:'slucham', v:1, lectures:LECT, courses:CFG.courses, events:CFG.events || []})], {type:'application/json'}), 'slucham-archiwum-' + new Date().toISOString().slice(0, 10) + '.json');
+    const ok = await saveFile(new Blob([archiveJson()], {type:'application/json'}), 'slucham-archiwum-' + new Date().toISOString().slice(0, 10) + '.json');
     if (ok){ CFG.lastBackupAt = Date.now(); CFG.backupSnooze = 0; saveCfg(); if (VIEW.name === 'home') render(); }
+  }
+  else if (act === 'exportfull'){
+    b.disabled = true; toast('Przygotowuję kopię…', 8000);
+    try {
+      const z = await buildFullBackup();
+      const ok = await saveFile(z.blob, 'slucham-kopia-' + new Date().toISOString().slice(0, 10) + '.zip');
+      if (ok){ CFG.lastBackupAt = Date.now(); CFG.backupSnooze = 0; saveCfg(); toast('Kopia: wykładów ' + LECT.length + ', zdjęć ' + z.photos + ', materiałów ' + z.mats, 4000); if (VIEW.name === 'home') render(); }
+    } catch (e){ toast('Nie udało się przygotować kopii: ' + ((e && e.message) || e), 5000); }
+    b.disabled = false;
   }
   else if (act === 'import') $('#impf').click();
 });
@@ -3046,7 +3225,7 @@ document.addEventListener('change', async ev => {
   if (ev.target.classList && ev.target.classList.contains('imp-on') && IMP.items){ syncImportForm(); const n = IMP.items.filter(x => x.on).length; const bb = document.querySelector('[data-act=impadd]'); if (bb){ bb.textContent = 'Dodaj zaznaczone (' + n + ')'; bb.disabled = !n; } ev.target.closest('.imp-row').classList.toggle('off', !ev.target.checked); }
   if (ev.target.id === 'camf'){ const f = ev.target.files && ev.target.files[0]; if (f) takePhoto(f); setTimeout(() => { PICKING = false; }, 4000); }
   if (ev.target.id === 'impf' && ev.target.files[0]){
-    try { const r = await importArchive(ev.target.files[0]); toast('Wczytano wykładów: ' + r.n + (r.ne ? ', wydarzeń w kalendarzu: ' + r.ne : '') + (r.skipped ? ', pominięto uszkodzonych: ' + r.skipped : ''), 4000); if (VIEW.name !== 'settings') render(); }
+    try { const r = await importArchive(ev.target.files[0]); toast('Wczytano wykładów: ' + r.n + (r.ne ? ', wydarzeń w kalendarzu: ' + r.ne : '') + (r.photos ? ', zdjęć: ' + r.photos : '') + (r.mats ? ', materiałów: ' + r.mats : '') + (r.skipped ? ', pominięto uszkodzonych: ' + r.skipped : ''), 4000); if (VIEW.name !== 'settings') render(); }
     catch { toast('To nie jest plik kopii archiwum.'); }
     ev.target.value = '';
   }
@@ -3158,7 +3337,7 @@ function cleanLecture(x){
   if (isObj(x.talkState)){
     const st = x.talkState.state;
     if (st === 'nokey' || st === 'done') L.talkState = {state:st};
-    else if (st === 'error' || st === 'busy') L.talkState = {state:'error', msg:cStr(x.talkState.msg, 300) || 'Rozpoznawanie przerwało zamknięcie aplikacji. Nagranie jest w telefonie.'};
+    else if (st === 'error' || st === 'busy') L.talkState = {state:'error', msg:cStr(x.talkState.msg, 300) || 'Rozpoznawanie przerwało zamknięcie aplikacji. Nagranie jest na urządzeniu.'};
   }
   putV(L, 'quiz', cleanQuiz(x.quiz));
   putV(L, 'gaps', cArr(x.gaps, 500, g => isObj(g) && cNum(g.t) !== undefined && cNum(g.sec) !== undefined ? {t:g.t, sec:g.sec} : undefined));
@@ -3190,9 +3369,7 @@ function cleanArchive(j){
   for (const x of Array.isArray(j.events) ? j.events : []){ const e = cleanEvent(x); if (e) events.push(e); else skipped++; }
   return {lectures, courses, events, skipped};
 }
-async function importArchive(file){
-  if (file.size > 60 * 1048576) throw new Error('too big');
-  const a = cleanArchive(JSON.parse(await file.text()));
+async function mergeArchive(a){
   let n = 0, ne = 0;
   for (const l of a.lectures){ if (!LECT.some(x => x.id === l.id)){ LECT.push(l); await DB.put(l); n++; } }
   for (const [k, v] of Object.entries(a.courses)){ if (!Object.hasOwn(CFG.courses, k)) CFG.courses[k] = v; else CFG.courses[k] = Object.assign({}, v, CFG.courses[k]); }
@@ -3201,9 +3378,119 @@ async function importArchive(file){
   saveCfg(); sortLect();
   return {n, ne, skipped:a.skipped};
 }
+async function importArchive(file){
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  if (head[0] === 0x50 && head[1] === 0x4B) return importFullBackup(file);      // "PK": the full backup (ZIP)
+  if (file.size > 60 * 1048576) throw new Error('too big');
+  return mergeArchive(cleanArchive(JSON.parse(await file.text())));
+}
+
+/* ================= full backup: one ZIP with the notes, the photos and the text of the materials ================= */
+// Recordings stay out: an hour is about 15 MB and a semester would not fit in the phone's memory while the file is built.
+const archiveJson = () => JSON.stringify({app:'slucham', v:1, lectures:LECT, courses:CFG.courses, events:CFG.events || []});
+async function buildFullBackup(){
+  const files = [{name:'archiwum.json', data:archiveJson()}];
+  const photos = (await DB.allIn('photos')).filter(p => p && p.data && LECT.some(l => l.id === p.lid));
+  const list = [];
+  photos.forEach((p, i) => { const file = 'zdjecia/' + (i + 1) + '.jpg'; list.push({file, key:p.key, lid:p.lid, t:p.t, w:p.w, h:p.h, type:p.type || 'image/jpeg'}); files.push({name:file, data:new Uint8Array(p.data)}); });
+  files.push({name:'zdjecia.json', data:JSON.stringify(list)});
+  files.push({name:'materialy.json', data:JSON.stringify({materials:MATS, chunks:await DB.allIn('mchunks')})});
+  return {blob:zipStore(files, 'application/zip'), photos:photos.length, mats:MATS.length};
+}
+// reads a ZIP made by zipStore (files stored without compression), piece by piece, so a large file never sits in memory whole
+const ZIP_NAME = /^(archiwum\.json|zdjecia\.json|materialy\.json|zdjecia\/\d{1,5}\.jpg)$/;
+async function zipEntries(file){
+  const u8 = async (a, b) => new Uint8Array(await file.slice(a, b).arrayBuffer());
+  const tail = await u8(Math.max(0, file.size - 66000), file.size), tv = new DataView(tail.buffer);
+  let e = -1; for (let i = tail.length - 22; i >= 0; i--) if (tv.getUint32(i, true) === 0x06054b50){ e = i; break; }
+  if (e < 0) throw new Error('zip');
+  const n = tv.getUint16(e + 10, true), csize = tv.getUint32(e + 12, true), coff = tv.getUint32(e + 16, true);
+  if (n > 5000 || coff + csize > file.size) throw new Error('zip');
+  const cd = await u8(coff, coff + csize), cv = new DataView(cd.buffer), dec = new TextDecoder(), out = Object.create(null);
+  let p = 0;
+  for (let i = 0; i < n && p + 46 <= cd.length; i++){
+    if (cv.getUint32(p, true) !== 0x02014b50) throw new Error('zip');
+    const method = cv.getUint16(p + 10, true), size = cv.getUint32(p + 20, true), usize = cv.getUint32(p + 24, true);
+    const nl = cv.getUint16(p + 28, true), xl = cv.getUint16(p + 30, true), cl = cv.getUint16(p + 32, true), lho = cv.getUint32(p + 42, true);
+    const name = dec.decode(cd.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    // only the names this app writes, stored as they are; anything else in the file is ignored
+    if (method !== 0 || size !== usize || !ZIP_NAME.test(name) || name in out) continue;
+    out[name] = {size, read:async () => {
+      const lh = await u8(lho, lho + 30), lv = new DataView(lh.buffer);
+      if (lh.length < 30 || lv.getUint32(0, true) !== 0x04034b50) throw new Error('zip');
+      const start = lho + 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
+      if (start + size > file.size) throw new Error('zip');
+      return u8(start, start + size);
+    }};
+  }
+  return out;
+}
+const PHOTO_KEY = /^([A-Za-z0-9_-]{1,40}):p:\d{1,15}$/, CHUNK_KEY = /^([A-Za-z0-9_-]{1,40}):\d{5,6}$/;
+function cleanMaterial(m){
+  if (!isObj(m) || !cId(m.id) || !Object.hasOwn(MAT_KIND, m.kind)) return undefined;
+  const o = {id:m.id, kind:m.kind, course:(cStr(m.course, 120) || '').trim(), lid:cId(m.lid) || '', name:(cStr(m.name, 120) || '').trim() || 'Materiał',
+    pages:cInt(m.pages, 0, 1e5) || 0, chars:cInt(m.chars, 0, 1e9) || 0, chunks:cInt(m.chunks, 0, 1e6) || 0, added:cNum(m.added) || Date.now()};
+  if (!o.course) return undefined;
+  putV(o, 'arts', cInt(m.arts, 0, 1e5));
+  if (isObj(m.isap) && ELI_RE.test(String(m.isap.eli || ''))) o.isap = {eli:String(m.isap.eli), what:cStr(m.isap.what, 60) || '', at:cNum(m.isap.at) || 0, change:cStr(m.isap.change, 30) || ''};
+  return o;
+}
+function cleanChunk(c, mids){
+  if (!isObj(c) || typeof c.key !== 'string') return undefined;
+  const k = CHUNK_KEY.exec(c.key); if (!k || !mids.has(k[1]) || c.mid !== k[1] || BAD_KEYS.has(k[1])) return undefined;
+  const text = cStr(c.text, 8000); if (!text) return undefined;
+  const o = {key:c.key, mid:c.mid, i:cInt(c.i, 0, 1e6) || 0, text, k:cStr(c.k, 30000) || ''};
+  putV(o, 'label', cStr(c.label, 60)); putV(o, 'head', cStr(c.head, 300)); putV(o, 'title', cStr(c.title, 140));
+  putV(o, 'page', cInt(c.page, 0, 1e5)); putV(o, 'page2', cInt(c.page2, 0, 1e5)); putV(o, 'slide', cInt(c.slide, 0, 1e5));
+  if (typeof c.art === 'string' && c.art.length <= 20) o.art = c.art;
+  return o;
+}
+async function importFullBackup(file){
+  if (file.size > 600 * 1048576) throw new Error('too big');
+  const z = await zipEntries(file), dec = new TextDecoder();
+  const main = z['archiwum.json']; if (!main || main.size > 60 * 1048576) throw new Error('not an archive');
+  const r = await mergeArchive(cleanArchive(JSON.parse(dec.decode(await main.read()))));
+  r.photos = 0; r.mats = 0;
+  // materials first (a lecture's slides), then the photos
+  const mj = z['materialy.json'];
+  if (mj && mj.size <= 120 * 1048576){
+    let j = null; try { j = JSON.parse(dec.decode(await mj.read())); } catch { r.skipped++; }
+    if (isObj(j)){
+      const add = [];
+      for (const x of Array.isArray(j.materials) ? j.materials.slice(0, 500) : []){
+        const m = cleanMaterial(x); if (!m){ r.skipped++; continue; }
+        if (MATS.some(y => y.id === m.id)) continue;
+        if (m.lid && (!LECT.some(l => l.id === m.lid) || MATS.some(y => y.kind === 'slides' && y.lid === m.lid))) m.lid = '';
+        add.push(m);
+      }
+      const mids = new Set(add.map(m => m.id)), chunks = [];
+      for (const x of Array.isArray(j.chunks) ? j.chunks : []){ const c = cleanChunk(x, mids); if (c) chunks.push(c); }
+      for (const m of add){
+        const mine = chunks.filter(c => c.mid === m.id); if (!mine.length){ r.skipped++; continue; }
+        m.chunks = mine.length; m.chars = mine.reduce((a, c) => a + c.text.length, 0);
+        await DB.putMany('mchunks', mine); await DB.putIn('materials', m); MATS.push(m); r.mats++;
+      }
+      for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k];
+    }
+  }
+  const pj = z['zdjecia.json'];
+  if (pj && pj.size <= 2 * 1048576){
+    let list = []; try { list = JSON.parse(dec.decode(await pj.read())); } catch { r.skipped++; }
+    for (const x of Array.isArray(list) ? list.slice(0, 5000) : []){
+      const k = isObj(x) && typeof x.key === 'string' && PHOTO_KEY.exec(x.key), ent = isObj(x) && typeof x.file === 'string' && ZIP_NAME.test(x.file) && z[x.file];
+      if (!k || k[1] !== x.lid || BAD_KEYS.has(k[1]) || !ent || ent.size > 8 * 1048576 || !LECT.some(l => l.id === x.lid)){ r.skipped++; continue; }
+      if (await DB.get('photos', x.key)) continue;
+      const data = await ent.read();
+      if (!(data[0] === 0xFF && data[1] === 0xD8 && data[2] === 0xFF)){ r.skipped++; continue; }     // photos are always JPEG here
+      await DB.putIn('photos', {key:x.key, lid:x.lid, t:cNum(x.t, 0, 1e6) || 0, w:cInt(x.w, 1, 20000) || 0, h:cInt(x.h, 1, 20000) || 0, type:'image/jpeg', data:data.buffer});
+      r.photos++;
+    }
+  }
+  return r;
+}
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.29';
+const APP_VERSION = '2026-12-03.30';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
@@ -3237,7 +3524,7 @@ document.addEventListener('visibilitychange', () => {
   for (const l of LECT){
     if (normalizeEvents(l)) DB.put(l);
     if (l.study && l.study.state === 'running'){ l.study.state = 'paused'; l.study.msg = 'Opracowanie przerwało zamknięcie aplikacji. Gotowe tematy są zapisane.'; DB.put(l); }
-    if (l.talkState && l.talkState.state === 'busy'){ l.talkState = {state:'error', msg:'Rozpoznawanie przerwało zamknięcie aplikacji. Nagranie jest w telefonie.'}; DB.put(l); }
+    if (l.talkState && l.talkState.state === 'busy'){ l.talkState = {state:'error', msg:'Rozpoznawanie przerwało zamknięcie aplikacji. Nagranie jest na urządzeniu.'}; DB.put(l); }
     if (l.status === 'recording'){ l.status = 'interrupted'; DB.put(l); }
     else if (l.status === 'done' && transcriptText(l).length - (l.notedChars || 0) > 200){ l.status = 'interrupted'; DB.put(l); }
   }

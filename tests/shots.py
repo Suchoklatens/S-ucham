@@ -42,7 +42,7 @@ SUMMARY = 'TEMAT: Wady oświadczenia woli: błąd i podstęp\n## Najważniejsze\
 
 def lect(i, course, topic, d, h, m, dur, extra=None):
     L = {'id':'L%d' % i, 'course':course, 'topic':topic, 'startedAt':ms(d, h, m), 'endedAt':ms(d, h, m) + dur * 1000, 'durationSec':dur,
-         'transcript':[{'t':j * 40, 'text':t} for j, t in enumerate(TR)], 'notes':'⟦t:0-6⟧\n' + LIVE_NOTES, 'summary':SUMMARY.replace('Wady oświadczenia woli: błąd i podstęp', topic), 'notedChars':0, 'status':'done'}
+         'transcript':[{'t':j * 40, 'text':t} for j, t in enumerate(TR)], 'notes':'⟦t:0-6⟧\n' + LIVE_NOTES, 'summary':SUMMARY.split('\n', 1)[1], 'notedChars':10**9, 'status':'done'}
     if extra: L.update(extra)
     return L
 

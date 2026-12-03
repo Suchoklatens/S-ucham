@@ -35,7 +35,7 @@ async def main():
         # B: both out
         log.clear(); state['mode']='both_out'
         page.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
-        await page.click('[data-act=redo]'); await page.wait_for_selector('.err', timeout=60000); await page.wait_for_timeout(300)
+        await page.click('[data-act=ltool][data-t=more]'); await page.click('[data-act=redo]'); await page.wait_for_selector('.err', timeout=60000); await page.wait_for_timeout(300)
         print('B models used:', log); print('B error:', await page.inner_text('.err'))
         print('errors', errs)
         await b.close()
