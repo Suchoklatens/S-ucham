@@ -2244,8 +2244,16 @@ async function gladia(path, opts){
 }
 function talkMsg(t, err){ const m = $('#talkmsg'); if (m){ m.textContent = t; m.className = err ? 'err' : 'mute'; } }
 const TALK_BUSY = {};
+// after the result is saved on the phone, ask Gladia to delete the job with its audio file and transcript
+async function gladiaForget(L, jobs){
+  let kept = 0;
+  for (const id of jobs){ try { await gladia('/pre-recorded/' + encodeURIComponent(id), {method:'DELETE'}); } catch { kept++; } }
+  if (kept) L.gladiaKept = (L.gladiaKept || 0) + kept; else delete L.gladiaKept;
+  await DB.put(L);
+}
 async function diarizeTalk(L){
   if (TALK_BUSY[L.id]) return; TALK_BUSY[L.id] = true;
+  const jobs = [];
   try {
     if (!CFG.gladiaKey){ L.talkState = {state:'nokey'}; await DB.put(L); render(); return; }
     const recs = (await DB.byLid('audio', L.id)).filter(r => r.full || r.talkPart !== undefined);
@@ -2267,6 +2275,7 @@ async function diarizeTalk(L){
       const fd = new FormData(); fd.append('audio', blob, 'rozmowa.' + (whole.type.includes('mp4') ? 'm4a' : whole.type.includes('ogg') ? 'ogg' : 'webm'));
       const up = await gladia('/upload', {method:'POST', body:fd});
       const job = await gladia('/pre-recorded', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({audio_url:up.audio_url, diarization:true, language_config:{languages:['pl'], code_switching:false}})});
+      if (job.id) jobs.push(job.id);
       const t0 = Date.now(); let res;
       for (;;){
         await sleep(3000);
@@ -2290,14 +2299,21 @@ async function diarizeTalk(L){
     L.speakers = L.speakers || {};
     [...new Set(out.map(x => x.sp))].forEach(sp => { if (!L.speakers[sp]) L.speakers[sp] = 'Osoba ' + (Number(sp) + 1); });
     L.multiPart = parts.length > 1;
-    L.talkState = {state:'done'}; await DB.put(L); render();
+    L.talkState = {state:'done'}; await DB.put(L);
+    await gladiaForget(L, jobs); render();
     await finishLecture(L, true);
   } catch (e){
     L.talkState = {state:'error', msg:(e.status === 401 || e.status === 403 ? 'Gladia nie przyjęła klucza. Sprawdź go w ustawieniach.' : e.message)};
-    await DB.put(L); render();
+    await DB.put(L);
+    if (jobs.length) await gladiaForget(L, jobs);
+    render();
   } finally { delete TALK_BUSY[L.id]; }
 }
+const gladiaKeptNote = L => L.gladiaKept ? '<section class="panel notice tight gladia-kept"><p class="err" style="margin:0">Gladia nie potwierdziła usunięcia nagrania ze swoich serwerów. Możesz je usunąć w panelu app.gladia.io.</p></section>' : '';
 function talkPanel(L){
+  return gladiaKeptNote(L) + talkPanelInner(L);
+}
+function talkPanelInner(L){
   const st = (L.talkState || {}).state;
   if (st === 'busy') return '<section class="panel notice"><h2 class="panel-title">Rozpoznaję osoby</h2><p id="talkmsg" class="mute">Przygotowuję nagranie…</p><p class="help">Gladia potrzebuje ok. minuty na godzinę rozmowy. Możesz wyjść z tego ekranu, ale nie zamykaj aplikacji.</p></section>';
   if (st === 'nokey') return '<section class="panel notice"><h2 class="panel-title">Potrzebny klucz Gladia</h2><p>Do rozpoznawania osób po głosie aplikacja używa darmowej usługi Gladia (10 godzin miesięcznie). Załóż konto na app.gladia.io, skopiuj klucz API i wpisz go w ustawieniach. Nagranie czeka w telefonie.</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button><button class="btn sec" data-act="diarize" data-id="' + esc(L.id) + '">Spróbuj ponownie</button></div><div class="row-btns" style="margin-top:8px"><button class="btn ghost sm" data-act="finish" data-id="' + esc(L.id) + '">Notatki bez podziału na osoby</button></div></section>';
@@ -3191,7 +3207,7 @@ function cleanLecture(x){
   putV(L, 'topic', cStr(x.topic, 200));
   putV(L, 'notes', cStr(x.notes, 400000)); putV(L, 'summary', cStr(x.summary, 20000)); putV(L, 'summaryErr', cStr(x.summaryErr, 300));
   for (const k of ['endedAt', 'durationSec', 'notedChars', 'edited']) putV(L, k, cNum(x[k]));
-  for (const k of ['marks', 'photos']) putV(L, k, cInt(x[k], 0, 1e6));
+  for (const k of ['marks', 'photos', 'gladiaKept']) putV(L, k, cInt(x[k], 0, 1e6));
   L.status = x.status === 'done' ? 'done' : 'interrupted';
   if (x.kind === 'talk') L.kind = 'talk';
   for (const k of ['fixedTopic', 'audioDeleted', 'multiPart', 'fullFailed']) if (typeof x[k] === 'boolean') L[k] = x[k];

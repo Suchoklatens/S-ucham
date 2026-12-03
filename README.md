@@ -175,7 +175,7 @@ Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na kompu
 **Twoje konta u dostawców AI**
 - Klucze Groq i Gladii zakładasz na własne konta i to Ty akceptujesz ich regulaminy.
 - [Umowa Groq](https://console.groq.com/docs/legal/services-agreement) zastrzega, że usługi nie są przeznaczone do użytku konsumenckiego, i wymaga ukończonych 18 lat.
-- Gladia na darmowym planie [może używać przesłanych nagrań do trenowania swoich modeli](https://gladia.io/security). Rozmów z poufnymi treściami lepiej nie nagrywać w trybie „Rozmowa” na darmowym koncie.
+- Gladia na darmowym planie [może używać przesłanych nagrań do trenowania swoich modeli](https://gladia.io/security). Po rozpoznaniu osób aplikacja prosi Gladię o usunięcie nagrania i transkrypcji z jej serwerów; do tej chwili obowiązują zasady darmowego planu. Jeśli Gladia nie potwierdzi usunięcia, aplikacja to pokaże. Rozmów z poufnymi treściami lepiej nie nagrywać w trybie „Rozmowa” na darmowym koncie.
 - Fragmenty dźwięku i tekst notatek trafiają na serwery tych firm, poza Twoim urządzeniem.
 
 **Nagrywanie innych osób**

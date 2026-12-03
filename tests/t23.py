@@ -106,6 +106,8 @@ async def main():
         ok('clean functions keep the app data unchanged', not rt, rt)
         await page.evaluate("go('lecture','Lfx1lect')"); await page.wait_for_timeout(300)
         ok('imported study notes still show sources', await page.locator('#studymd .src-chip').count() == 2)
+        await page.evaluate("go('lecture','Lfx2talk')"); await page.wait_for_timeout(300)
+        ok('Gladia note shown for a kept recording', await page.locator('.gladia-kept').count() == 1)
 
         # 8. API address: https only
         await page.evaluate("go('settings')"); await page.fill('#sttBase', 'http://example.com/v1'); await page.click('[data-act=savecfg]'); await page.wait_for_timeout(200)

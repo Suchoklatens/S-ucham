@@ -58,6 +58,7 @@
       "kind": "talk",
       "fixedTopic": true,
       "multiPart": true,
+      "gladiaKept": 1,
       "parts": [{"t0": 0, "mime": "audio/mp4"}, null, {"t0": 400.5, "mime": "audio/webm;codecs=opus"}],
       "speakers": {"0": "Ja", "1": "Promotor"},
       "talkState": {"state": "error", "msg": "Gladia nie przyjęła klucza. Sprawdź go w ustawieniach."},

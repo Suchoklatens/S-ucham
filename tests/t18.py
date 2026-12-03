@@ -12,7 +12,7 @@ async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--no-sandbox','--autoplay-policy=no-user-gesture-required'])
         ctx=await b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,service_workers='block')
-        page=await ctx.new_page(); errs=[]; prompts=[]; gl={'polls':0,'mode':'ok','upload':0,'init':None}
+        page=await ctx.new_page(); errs=[]; prompts=[]; gl={'polls':0,'mode':'ok','upload':0,'init':None,'log':[]}
         page.on('pageerror',lambda e: errs.append(str(e)))
         async def groq(route):
             u=route.request.url
@@ -23,7 +23,11 @@ async def main():
             await route.fulfill(json={'choices':[{'message':{'content':txt}}]})
         async def glad(route):
             u=route.request.url; m=route.request.method
+            gl['log'].append((m,u.split('/v2')[-1]))
             if gl['mode']=='bad': return await route.fulfill(status=401,json={'message':'Invalid key'})
+            if m=='DELETE':
+                if gl['mode']=='nodelete': return await route.fulfill(status=403,json={'message':'Forbidden'})
+                return await route.fulfill(status=202,body='')
             if u.endswith('/upload'):
                 gl['upload']=len(route.request.post_data_buffer or b''); return await route.fulfill(json={'audio_url':'https://api.gladia.io/file/abc','audio_metadata':{}})
             if u.endswith('/pre-recorded') and m=='POST':
@@ -49,6 +53,9 @@ async def main():
         await page.click('[data-act=diarize]')
         await page.wait_for_function("LECT[0].talkState && LECT[0].talkState.state==='done' && LECT[0].status==='done'",timeout=40000); await page.wait_for_timeout(600)
         ok('uploaded one file', gl['upload']>3000, gl['upload'])
+        dels=[i for i,(m,u) in enumerate(gl['log']) if m=='DELETE']; gets=[i for i,(m,u) in enumerate(gl['log']) if m=='GET']
+        ok('job deleted at Gladia after the result', len(dels)==1 and gl['log'][dels[0]][1]=='/pre-recorded/job1' and gets and dels[0]>max(gets), gl['log'])
+        ok('no Gladia note when delete worked', not await page.evaluate("LECT[0].gladiaKept") and await page.locator('.gladia-kept').count()==0)
         ok('diarization requested in Polish', gl['init'] and gl['init']['diarization'] is True and gl['init']['language_config']['languages']==['pl'], gl['init'])
         tr=await page.evaluate("LECT[0].transcript.map(x=>[x.sp,x.o!==undefined,!!x.a])")
         ok('transcript per person with offsets', len(tr)==4 and [t[0] for t in tr]==[0,1,0,1] and all(t[1] and t[2] for t in tr), tr)
@@ -65,6 +72,11 @@ async def main():
         pl=await page.evaluate("({i:PLAYER.i,cont:PLAYER.cont,t:PLAYER.el.currentTime})")
         ok('plays the whole talk from that turn', pl['cont'] and pl['i']>=1 and pl['t']>=2.9, pl)
         await page.click('[data-act=pstop]')
+        # Gladia refuses the delete: the talk still finishes, with a note
+        gl['mode']='nodelete'; gl['log'].clear(); await page.evaluate("LECT[0].talkState={state:'error',msg:'x'}; LECT[0].status='interrupted'; render()")
+        await page.click('[data-act=diarize]')
+        await page.wait_for_function("LECT[0].talkState.state==='done' && LECT[0].status==='done'",timeout=40000); await page.wait_for_timeout(600)
+        ok('talk done although delete refused', await page.evaluate("LECT[0].gladiaKept")==1 and 'nie potwierdziła usunięcia' in await page.inner_text('#app'), gl['log'])
         # bad key
         gl['mode']='bad'; await page.evaluate("LECT[0].talkState={state:'error',msg:'x'}; render()")
         await page.click('[data-act=diarize]'); await page.wait_for_timeout(1500)
