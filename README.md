@@ -7,7 +7,8 @@
   <a href="#czego-potrzebujesz">Czego potrzebujesz</a> ·
   <a href="#co-potrafi">Co potrafi</a> ·
   <a href="#ile-to-kosztuje">Ile to kosztuje</a> ·
-  <a href="#klucze-api">Klucze API</a>
+  <a href="#klucze-api">Klucze API</a> ·
+  <a href="#bezpieczeństwo-dla-użytkowników">Bezpieczeństwo</a>
 </p>
 
 **słuch'am** to darmowy dyktafon AI na wykłady, działający w przeglądarce na telefonie i komputerze. Telefon albo laptop leży na ławce, a aplikacja na bieżąco zamienia mowę na tekst i co kilka minut dopisuje uporządkowane notatki. Po zajęciach łączy nagranie z podręcznikiem, ustawą i prezentacją w PDF i pisze z tego notatki do nauki, w których przy każdej definicji widać, skąd pochodzi.
@@ -146,6 +147,44 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 - **Rozszerzenia przeglądarki na komputerze.** Mogą czytać otwierane strony, także tę.
 
 Skutki wycieku są ograniczone. Na darmowym planie Groq bez podpiętej karty nikt nie obciąży Cię kosztami; może najwyżej zużywać Twój dzienny limit, dopóki nie unieważnisz klucza. Na płatnym planie ustaw u dostawcy limit wydatków.
+
+## Bezpieczeństwo dla użytkowników
+
+Jeśli chcesz używać słuch'am u siebie, kilka rzeczy nie jest oczywistych. Ta sekcja opisuje, komu i w czym trzeba zaufać.
+
+**Czego autor nie widzi**
+- Aplikacja nie ma serwera ani konta użytkownika. Twój klucz, nagrania, notatki i kalendarz zostają w Twojej przeglądarce na Twoim urządzeniu. Autor nie ma do nich dostępu i niczego nie zbiera.
+- Link do aplikacji prowadzi tylko do jej plików. Ktoś, kto otworzy go na swoim urządzeniu, dostaje osobną, pustą kopię i nie widzi Twoich danych, tak jak Ty nie widzisz jego.
+
+**Komu ufasz, korzystając z linku autora**
+- Otwierając `https://suchoklatens.github.io/S-ucham/`, uruchamiasz kod z tego repozytorium. Aplikacja sama pobiera nowe wersje, gdy autor je opublikuje.
+- Działa to jak każda aplikacja internetowa: zmieniona wersja, opublikowana przez autora albo przez kogoś, kto przejąłby jego konto GitHub, mogłaby odczytać zapisany w przeglądarce klucz. Nie ma tu sklepu ani firmy, które sprawdzają aktualizacje.
+- Pod adresem `suchoklatens.github.io` mogą działać też inne strony autora i dzielą one z aplikacją pamięć przeglądarki. Więcej o tym w sekcji [Klucze API](#klucze-api).
+
+**Najbezpieczniej: własna kopia**
+
+Jeśli nie chcesz polegać na aktualizacjach autora, uruchom własną kopię. Wtedy działa tylko kod, który masz u siebie, pod Twoim adresem.
+1. Zrób fork repozytorium na swoim koncie GitHub (przycisk „Fork”).
+2. W forku wejdź w Settings → Pages, w „Source” wybierz „Deploy from a branch”, gałąź `main`, folder `/ (root)`, i zapisz.
+3. Po minucie aplikacja działa pod `https://<twój-login>.github.io/S-ucham/`.
+
+Nowe wersje nie przyjdą same. Pobierasz je przyciskiem „Sync fork”, kiedy chcesz, i możesz wcześniej zobaczyć, co się zmieniło. Kod łatwo przejrzeć: aplikacja to w zasadzie jeden plik `index.html` bez zależności z internetu, plus pdf.js w oryginalnej wersji Mozilli w `vendor/pdfjs/`.
+
+Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na komputerze wystarczy też lokalny serwer, np. `python3 -m http.server`, i adres `http://localhost:8000`. Telefon połączony z takim serwerem przez sieć domową nie dostanie jednak dostępu do mikrofonu, bo przeglądarki pozwalają na to tylko przez HTTPS albo na `localhost`.
+
+**Twoje konta u dostawców AI**
+- Klucze Groq i Gladii zakładasz na własne konta i to Ty akceptujesz ich regulaminy.
+- [Umowa Groq](https://console.groq.com/docs/legal/services-agreement) zastrzega, że usługi nie są przeznaczone do użytku konsumenckiego, i wymaga ukończonych 18 lat.
+- Gladia na darmowym planie [może używać przesłanych nagrań do trenowania swoich modeli](https://gladia.io/security). Rozmów z poufnymi treściami lepiej nie nagrywać w trybie „Rozmowa” na darmowym koncie.
+- Fragmenty dźwięku i tekst notatek trafiają na serwery tych firm, poza Twoim urządzeniem.
+
+**Nagrywanie innych osób**
+- Za nagrywanie odpowiadasz Ty. Sprawdź, czy prowadzący zgadza się na nagrywanie i co mówi o tym regulamin uczelni. W trybie „Rozmowa” uprzedź rozmówców.
+- Wykład może być chroniony prawem autorskim, więc nagrań i notatek używaj do własnej nauki, a nie do publikowania.
+
+**Twoje dane i kopia**
+- Nie ma chmury, z której dałoby się odzyskać dane. Safari może wyczyścić pamięć strony, której długo nie otwierasz, a usunięcie danych przeglądarki kasuje archiwum. Rób kopię w ustawieniach aplikacji.
+- Aplikacja jest udostępniona na licencji MIT, „tak jak jest”, bez gwarancji. Ważne notatki sprawdzaj ze źródłami, bo AI i rozpoznawanie mowy popełniają błędy.
 
 ## Ograniczenia na iPhonie
 
