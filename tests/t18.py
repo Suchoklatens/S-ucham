@@ -1,5 +1,6 @@
 import asyncio, json
 from playwright.async_api import async_playwright
+from rt import roundtrip
 RES=[]
 def ok(n,c,e=''):
     print(('PASS ' if c else 'FAIL ')+n+(' | '+str(e) if e!='' else '')); RES.append(bool(c))
@@ -73,6 +74,8 @@ async def main():
         await page.screenshot(path='t18-talk.png', full_page=True)
         await page.click('.back[data-act=home]')
         ok('lecture mode still default', await page.locator('[data-act=mode][data-m=lecture].on').count()==1 or await page.locator('[data-act=mode][data-m=talk].on').count()==1)
+        rt = await roundtrip(page)
+        ok('archive import keeps everything the app wrote', not rt, rt)
         ok('no page errors', not errs, errs)
         await b.close()
     print('\n%d/%d passed'%(sum(RES),len(RES)))

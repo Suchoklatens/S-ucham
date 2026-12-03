@@ -4,6 +4,6 @@
 cd "$(dirname "$0")"
 python3 make_pdfs.py >/dev/null
 (cd .. && python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 1
-for t in t22 t18 t16 t15 t14 t13 t12 t11a t11b n_t1 n_t2 t_fb t_prompt t_sttprompt t_install; do
+for t in t23 t22 t18 t16 t15 t14 t13 t12 t11a t11b n_t1 n_t2 t_fb t_prompt t_sttprompt t_install; do
   printf '%-12s ' $t; timeout 400 python3 $t.py 2>&1 | grep -E "passed|FAIL|Error|errors \[" | tr '\n' ' '; echo
 done

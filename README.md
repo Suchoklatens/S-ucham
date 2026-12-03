@@ -133,7 +133,7 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 
 **Gdzie klucza nie ma**
 - W tym repozytorium i na GitHub Pages.
-- W kopii archiwum (plik `.json` z ustawień): zawiera tylko wykłady, przedmioty i kalendarz.
+- W kopii archiwum (plik `.json` z ustawień): zawiera tylko wykłady, przedmioty i kalendarz. Wczytywana kopia jest sprawdzana pole po polu: aplikacja przyjmuje tylko znane pola o właściwym typie, więc cudzy plik nie uruchomi żadnego kodu.
 - W plikach Word, w skopiowanych i udostępnionych notatkach.
 
 **Jak zmienić albo usunąć klucz**

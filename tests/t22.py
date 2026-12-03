@@ -2,6 +2,7 @@
 Run tests/make_pdfs.py first. Serves the repo at http://localhost:8766 (python3 -m http.server 8766 in the repo root)."""
 import asyncio, json, re, zipfile, io, os
 from playwright.async_api import async_playwright
+from rt import roundtrip
 HERE = os.path.dirname(os.path.abspath(__file__)); FX = os.path.join(HERE, 'fixtures')
 URL = 'http://localhost:8766/index.html'
 RES = []
@@ -205,6 +206,8 @@ async def main():
         await page.click('.eyebrow.linkish'); await page.screenshot(path=os.path.join(HERE, 't22-course.png'), full_page=True)
         await page.click('.entry[data-id="Ladm"]'); await page.locator('#studymd .src-chip.k-law').first.click(); await page.wait_for_timeout(200)
         await page.screenshot(path=os.path.join(HERE, 't22-source.png'))
+        rt = await roundtrip(page)
+        ok('archive import keeps everything the app wrote', not rt, rt)
         ok('no page errors', not errs, errs)
 
         # ---------- offline layer keeps the PDF reader after first use ----------

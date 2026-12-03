@@ -1,0 +1,81 @@
+{
+  "app": "slucham",
+  "v": 1,
+  "lectures": [
+    {
+      "id": "Lfx1lect",
+      "course": "Przedmiot A",
+      "topic": "Wykład testowy",
+      "startedAt": 1796000000000,
+      "endedAt": 1796005400000,
+      "durationSec": 5400,
+      "notedChars": 120,
+      "edited": 1796006000000,
+      "status": "done",
+      "marks": 2,
+      "photos": 1,
+      "audioDeleted": true,
+      "fullFailed": false,
+      "notes": "⟦t:0-1⟧\n## Temat pierwszy\n> [!DEF] **Pojęcie** – definicja z wykładu\n- punkt",
+      "summary": "## Podsumowanie\n- krótko",
+      "summaryErr": "Błąd API 429",
+      "transcript": [
+        {"t": 0, "text": "Dzień dobry, zaczynamy.", "a": "Lfx1lect:1796000000000:0"},
+        {"t": 31, "text": "⟦WAŻNE⟧ To będzie na kolokwium. ⟦/WAŻNE⟧", "a": "Lfx1lect:1796000031000:1"}
+      ],
+      "events": [
+        {"id": "efx1aaaa", "date": "2027-01-12", "time": "", "text": "Kolokwium I", "src": "auto"},
+        {"id": "efx1bbbb", "date": "2027-01-20", "time": "10:00", "text": "Egzamin", "note": "sala 12", "src": "auto", "edited": true}
+      ],
+      "dismissed": [{"date": "2027-01-05", "text": "Kolejne zajęcia"}],
+      "gaps": [{"t": 600, "sec": 42}],
+      "quiz": {"at": 1796007000000, "items": [{"q": "Co to jest pojęcie?", "a": "Definicja.", "box": 2, "due": 1796100000000}, {"q": "Drugie pytanie?", "a": "Odpowiedź."}]},
+      "study": {
+        "v": 1,
+        "state": "done",
+        "msg": "",
+        "startedAt": 1796008000000,
+        "doneAt": 1796008600000,
+        "topics": [
+          {"title": "Temat pierwszy", "slides": [2, 3], "win": {"a": 0, "b": 1}, "ck": ["Mfx1book:00000", "Mfx1law:00003"], "done": true, "md": "## Temat pierwszy\n⟦t:0-1⟧\n> [!DEF] **Pojęcie** – definicja {@0}{@1}"},
+          {"title": "Temat drugi", "slides": [], "win": null, "ck": [], "done": false, "md": ""}
+        ],
+        "refs": [
+          {"mid": "Mfx1book", "key": "Mfx1book:00000", "kind": "book", "name": "Podręcznik", "label": "s. 12", "x": "Pojęcie to definicja."},
+          {"mid": "Mfx1law", "key": "Mfx1law:00003", "kind": "law", "name": "Ustawa", "label": "art. 4", "x": "Art. 4. Treść."}
+        ]
+      }
+    },
+    {
+      "id": "Lfx2talk",
+      "course": "Rozmowy",
+      "topic": "Konsultacje",
+      "startedAt": 1796100000000,
+      "endedAt": 1796100900000,
+      "durationSec": 900,
+      "notedChars": 0,
+      "status": "interrupted",
+      "kind": "talk",
+      "fixedTopic": true,
+      "multiPart": true,
+      "parts": [{"t0": 0, "mime": "audio/mp4"}, null, {"t0": 400.5, "mime": "audio/webm;codecs=opus"}],
+      "speakers": {"0": "Ja", "1": "Promotor"},
+      "talkState": {"state": "error", "msg": "Gladia nie przyjęła klucza. Sprawdź go w ustawieniach."},
+      "notes": "## Ustalenia\n- rozdział do 15 grudnia",
+      "summary": "",
+      "transcript": [
+        {"t": 0, "text": "Dzień dobry.", "sp": 0, "a": "Lfx2talk:talk:0", "o": 0.25},
+        {"t": 3, "text": "Proszę oddać rozdział.", "sp": 1, "a": "Lfx2talk:talk:0", "o": 3.05}
+      ],
+      "groqTranscript": [{"t": 0, "text": "dzień dobry proszę oddać rozdział", "a": "Lfx2talk:1796100000000:0"}]
+    }
+  ],
+  "courses": {
+    "Przedmiot A": {"hints": "Zimmermann, k.p.a.", "style": "nauka", "quiz": {"at": 1796009000000, "items": [{"q": "Pytanie z przedmiotu?", "a": "Odpowiedź z przedmiotu.", "box": 0, "due": 1796009000000}]}},
+    "Przedmiot B": {"hints": "", "style": "zwykle"}
+  },
+  "events": [
+    {"id": "efx9mnop", "date": "2027-01-15", "time": "09:30", "text": "Oddanie pracy", "note": "10 pkt", "course": "Przedmiot B", "src": "manual", "created": 1796010000000},
+    {"id": "efx9qrst", "date": "2027-02-01", "time": "", "text": "Egzamin poprawkowy", "note": "", "course": "", "src": "manual", "created": 1796010000001}
+  ]
+}
