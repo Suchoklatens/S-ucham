@@ -6,7 +6,8 @@
   <a href="https://suchoklatens.github.io/S-ucham/"><b>Otwórz aplikację</b></a> ·
   <a href="#czego-potrzebujesz">Czego potrzebujesz</a> ·
   <a href="#co-potrafi">Co potrafi</a> ·
-  <a href="#ile-to-kosztuje">Ile to kosztuje</a>
+  <a href="#ile-to-kosztuje">Ile to kosztuje</a> ·
+  <a href="#klucze-api">Klucze API</a>
 </p>
 
 **słuch'am** to darmowy dyktafon AI na wykłady, działający w przeglądarce na telefonie i komputerze. Telefon albo laptop leży na ławce, a aplikacja na bieżąco zamienia mowę na tekst i co kilka minut dopisuje uporządkowane notatki. Po zajęciach łączy nagranie z podręcznikiem, ustawą i prezentacją w PDF i pisze z tego notatki do nauki, w których przy każdej definicji widać, skąd pochodzi.
@@ -106,9 +107,45 @@ Aplikacja może też korzystać z innego API zgodnego z OpenAI: adres i nazwy mo
 
 ## Prywatność
 
-- Klucze API wpisuje się w ustawieniach. Zostają w przeglądarce na tym urządzeniu i nie trafiają do tego repozytorium ani nigdzie indziej poza Groq i Gladią.
+- Klucze API zostają w przeglądarce na tym urządzeniu i trafiają tylko do Groq i Gladii. Szczegóły w sekcji [Klucze API](#klucze-api).
 - Nagrania i notatki są tylko na urządzeniu, na którym nagrywasz. Do Groq trafiają fragmenty dźwięku do transkrypcji i tekst do notatek, a w trybie rozmowy całe nagranie trafia do Gladii.
 - Kopię archiwum robi się w ustawieniach. Safari może wyczyścić dane aplikacji, której długo nie otwierasz, więc aplikacja przypomina o kopii co tydzień.
+
+## Klucze API
+
+Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co należy do autora aplikacji. Poniżej dokładnie, co się z nim dzieje.
+
+**Gdzie jest zapisany**
+- W pamięci przeglądarki (`localStorage`), we wpisie `slucham_cfg`, razem z innymi ustawieniami. Pola to `sttKey` (Groq), `gladiaKey` (Gladia) i `llmKey` (tylko gdy notatki pisze inny dostawca niż transkrypcję).
+- Zapis następuje po stuknięciu „Zapisz i sprawdź” albo „Zapisz” w ustawieniach.
+- Klucz jest zapisany zwykłym tekstem, bez dodatkowego szyfrowania przez aplikację. Chroni go przeglądarka, która oddziela dane jednej strony od innych, oraz blokada urządzenia.
+- Pamięć jest przypisana do adresu `https://suchoklatens.github.io` i do jednej przeglądarki na jednym urządzeniu. Aplikacja nie przenosi go na inne urządzenia; na nowym urządzeniu klucz wpisuje się od nowa.
+- W ustawieniach pole klucza jest zamaskowane.
+
+**Dokąd jest wysyłany**
+- Klucz Groq trafia tylko w nagłówku `Authorization: Bearer …` zapytań pod adres API z ustawień (domyślnie `https://api.groq.com/openai/v1`). Są trzy rodzaje zapytań: transkrypcja (`/audio/transcriptions`), notatki i pozostałe funkcje AI (`/chat/completions`) oraz sprawdzenie klucza (`/models`).
+- Klucz Gladii trafia tylko w nagłówku `x-gladia-key` zapytań do `https://api.gladia.io/v2` i tylko w trybie „Rozmowa”.
+- Zapytania idą prosto z przeglądarki do dostawcy, szyfrowanym połączeniem (HTTPS). GitHub Pages, z którego ładuje się aplikacja, ich nie widzi.
+- Jeśli zmienisz w ustawieniach adres API, klucz pójdzie pod nowy adres. Wpisuj tam tylko adresy dostawców, którym ufasz.
+- Klucz nigdy nie trafia do adresu URL, do logów w konsoli ani do komunikatów o błędach. Aplikacja nie ma analityki ani skryptów z cudzych serwerów; czytnik PDF jest w repozytorium.
+- Service worker obsługuje tylko pliki aplikacji z jej własnego adresu. Zapytań do API nie przechwytuje ani nie zapisuje.
+
+**Gdzie klucza nie ma**
+- W tym repozytorium i na GitHub Pages.
+- W kopii archiwum (plik `.json` z ustawień): zawiera tylko wykłady, przedmioty i kalendarz.
+- W plikach Word, w skopiowanych i udostępnionych notatkach.
+
+**Jak zmienić albo usunąć klucz**
+- Wklej nowy klucz albo wyczyść pole i zapisz ustawienia. Stary klucz zostaje nadpisany w pamięci przeglądarki.
+- Wyczyszczenie danych strony w przeglądarce albo usunięcie aplikacji z ekranu początkowego kasuje klucz razem z archiwum, więc najpierw zrób kopię archiwum.
+- Klucz, który mógł wyciec, unieważnij u dostawcy: na [console.groq.com/keys](https://console.groq.com/keys) albo w panelu Gladii. Potem utwórz nowy i wklej go w aplikacji.
+
+**Co może zagrozić kluczowi**
+- **Kod uruchomiony pod tym samym adresem.** Wpis w `localStorage` może odczytać każdy skrypt działający na `https://suchoklatens.github.io`. Dotyczy to zmienionej wersji samej aplikacji (dlatego konto GitHub autora powinno mieć weryfikację dwuetapową, a prawo zapisu do repo nikt inny) oraz innych stron GitHub Pages z tego samego konta, które dzielą ten adres.
+- **Dostęp do odblokowanego urządzenia.** Ktoś może wejść w ustawienia aplikacji albo w narzędzia deweloperskie przeglądarki.
+- **Rozszerzenia przeglądarki na komputerze.** Mogą czytać otwierane strony, także tę.
+
+Skutki wycieku są ograniczone. Na darmowym planie Groq bez podpiętej karty nikt nie obciąży Cię kosztami; może najwyżej zużywać Twój dzienny limit, dopóki nie unieważnisz klucza. Na płatnym planie ustaw u dostawcy limit wydatków.
 
 ## Ograniczenia na iPhonie
 
