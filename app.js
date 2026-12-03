@@ -2804,7 +2804,7 @@ async function importArchive(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.23';
+const APP_VERSION = '2026-12-03.24';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
