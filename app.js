@@ -936,6 +936,48 @@ function jumpTo(lid, i, keys){
   }, 60));
 }
 
+/* ---------- from a search result straight to the matching place in the lecture ---------- */
+// marks the first match in each text node; returns the first mark, or the smallest element containing the phrase when it spans formatting
+function markFind(roots, q){
+  let first = null;
+  for (const root of roots){
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+    while (w.nextNode()) nodes.push(w.currentNode);
+    for (const n of nodes){
+      const t = n.nodeValue, f = fold(t), i = f.indexOf(q);
+      if (i < 0 || f.length !== t.length) continue;
+      const m = document.createElement('mark'); m.className = 'find';
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); r.surroundContents(m);
+      if (!first) first = m;
+    }
+  }
+  if (first) return first;
+  for (const root of roots){
+    const els = [...root.querySelectorAll('li, p, td, th, h2, h3, h4, blockquote, .tx, div')].filter(e => fold(e.textContent.replace(/\s+/g, ' ')).includes(q));
+    const leaf = els.find(e => !els.some(o => o !== e && e.contains(o)));
+    if (leaf){ leaf.classList.add('find-box'); return leaf; }
+  }
+  return null;
+}
+function findInLecture(L, q){
+  if (!q) return;
+  requestAnimationFrame(() => setTimeout(() => {
+    if (!(VIEW.name === 'lecture' && VIEW.arg === L.id)) return;
+    const notes = () => [...document.querySelectorAll('.paper .doc-title, .paper .summary, .paper .events, .paper .md')];
+    let hit = markFind(notes(), q);
+    if (!hit && showStudy(L)){ STUDY_TAB[L.id] = 'notes'; render(); hit = markFind(notes(), q); }   // the match is in the class notes, not the study version
+    if (!hit){
+      const row = [...document.querySelectorAll('.tseg')].find(r => fold((r.querySelector('.tx') || r).textContent.replace(/\s+/g, ' ')).includes(q));
+      if (row){ const box = $('#trbox'); if (box) box.open = true; hit = markFind([row.querySelector('.tx') || row], q) || row; row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
+    }
+    if (!hit) return;
+    requestAnimationFrame(() => {
+      const y = hit.getBoundingClientRect().top + window.scrollY - Math.max(80, window.innerHeight * 0.3);
+      window.scrollTo({top:Math.max(0, y), behavior:'smooth'});
+    });
+  }, 60));
+}
+
 function lectureMd(L){
   const title = L.course + (L.topic ? ' — ' + L.topic : '');
   const meta = fmtDate(L.startedAt) + ', ' + fmtTime(L.startedAt) + (L.durationSec ? ' · ' + fmtDur(L.durationSec) : '');
@@ -1156,7 +1198,7 @@ function archiveHtml(){
   return quiz + '<div class="list">' + rows.map(({l, snip}) => {
     const live = R && R.lecture.id === l.id, partial = l.status !== 'done' && !live;
     const meta = [l.topic ? esc(l.course) : '', esc(fmtShort(l.startedAt)), l.durationSec ? '<span class="num">' + fmtDur(l.durationSec) + '</span>' : '', live ? 'nagrywanie' : partial ? '<span class="state">niepełne</span>' : ''].filter(Boolean).join(' · ');
-    return '<button class="entry" data-act="' + (live ? 'back-rec' : 'open') + '" data-id="' + esc(l.id) + '"><div class="entry-main"><div class="entry-title">' + (live ? '<i class="rec-dot" aria-hidden="true"></i>' : '') + '<span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + meta + '</div>' + (snip ? '<div class="entry-snip">' + snip + '</div>' : '') + '</div>' + icon('next') + '</button>';
+    return '<button class="entry" data-act="' + (live ? 'back-rec' : 'open') + '" data-id="' + esc(l.id) + '"' + (q ? ' data-find="1"' : '') + '><div class="entry-main"><div class="entry-title">' + (live ? '<i class="rec-dot" aria-hidden="true"></i>' : '') + '<span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + meta + '</div>' + (snip ? '<div class="entry-snip">' + snip + '</div>' : '') + '</div>' + icon('next') + '</button>';
   }).join('') + '</div>';
 }
 
@@ -2930,7 +2972,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'skipq'){ if (R) R.dropQueue = true; }
   else if (act === 'blackout') $('#blackout').classList.add('on');
   else if (act === 'tab'){ R.tab = b.dataset.tab; $('#notes').hidden = R.tab !== 'notes'; $('#tr').hidden = R.tab !== 'tr'; document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x.dataset.tab === R.tab)); }
-  else if (act === 'open') go('lecture', b.dataset.id);
+  else if (act === 'open'){ go('lecture', b.dataset.id); if (b.dataset.find && L) findInLecture(L, fold(FILTER.q.trim())); }
   else if (act === 'share' && L) shareLecture(L);
   else if (act === 'docx' && L) saveFile(lectureDocx(L), fileBase(L) + '.docx');
   else if (act === 'copy' && L){ try { await navigator.clipboard.writeText(mdPlain(lectureMd(L))); toast('Skopiowane'); } catch { toast('Nie udało się skopiować'); } }
@@ -3161,7 +3203,7 @@ async function importArchive(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.28';
+const APP_VERSION = '2026-12-03.29';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
