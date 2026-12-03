@@ -619,7 +619,7 @@ async function startRecording(course, hints, kind){
   if (R) return;
   const talk = kind === 'talk', title = (course || '').trim();
   course = talk ? 'Rozmowy' : (title || 'Wykład');
-  if (!talk){ CFG.courses[course] = Object.assign(CFG.courses[course] || {}, {hints:(hints || '').trim()}); CFG.lastCourse = course; saveCfg(); }
+  if (!talk){ CFG.courses[course] = Object.assign(CFG.courses[course] || {}, {hints:(hints || '').trim()}); CFG.lastCourse = course; HOME_COURSE = course; saveCfg(); }
   const L = {id:'L' + Date.now().toString(36), course, topic:talk ? title : '', startedAt:Date.now(), endedAt:0, durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'recording'};
   if (talk){ L.kind = 'talk'; L.parts = []; L.fixedTopic = !!title; }
   R = {lecture:L, queue:[], done:0, skipped:0, failed:0, netErr:'', notesErr:'', lastNotesAt:Date.now(), tab:talk ? 'tr' : 'notes', forceWav:false, paused:false, pausedMs:0, marks:0};
@@ -1100,8 +1100,9 @@ function backupDue(){
   if (!fresh || Date.now() - since < 7 * 86400000 || (CFG.backupSnooze && Date.now() < CFG.backupSnooze)) return null;
   return last ? 'Ostatnia kopia archiwum: ' + Math.floor((Date.now() - last) / 86400000) + ' dni temu.' : 'Nie masz jeszcze kopii archiwum.';
 }
+let HOME_COURSE = '';   // subject typed on the home screen in this session only
 function vHome(){
-  const courses = Object.keys(CFG.courses), cur = CFG.lastCourse || '';
+  const courses = Object.keys(CFG.courses), cur = HOME_COURSE;   // empty after every start of the app; earlier subjects are in the list
   const basesOk = baseOk(CFG.sttBase) && (CFG.llmSame || baseOk(CFG.llmBase));
   const ready = CFG.sttKey && (CFG.llmSame || CFG.llmKey) && basesOk;
   const head = '<header class="top"><span class="brand"><span class="rec-dot" aria-hidden="true"></span>słuch&#39;am</span><span class="top-btns"><button class="icon-btn" data-act="cal" aria-label="Kalendarz">' + icon('calendar') + '</button><button class="icon-btn" data-act="settings" aria-label="Ustawienia">' + icon('settings') + '</button></span></header>';
@@ -3013,7 +3014,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'askq'){ ev.preventDefault(); const b = document.querySelector('[data-act="ask"]'); if (b && !b.disabled) b.click(); } });
 $('#srcpanel').addEventListener('click', ev => { if (ev.target.id === 'srcpanel') $('#srcpanel').hidden = true; });
 $('#viewer').addEventListener('click', ev => { if (ev.target.id === 'viewer') $('#viewer').hidden = true; });
-document.addEventListener('input', ev => { if (ev.target.id === 'q'){ FILTER.q = ev.target.value; const a = $('#arch'); if (a) a.innerHTML = archiveHtml(); } });
+document.addEventListener('input', ev => { if (ev.target.id === 'course' && START_MODE !== 'talk') HOME_COURSE = ev.target.value; if (ev.target.id === 'q'){ FILTER.q = ev.target.value; const a = $('#arch'); if (a) a.innerHTML = archiveHtml(); } });
 $('#blackout').addEventListener('click', () => $('#blackout').classList.remove('on'));
 
 /* ================= archive import: only known fields, each of the right type ================= */
@@ -3160,7 +3161,7 @@ async function importArchive(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.27';
+const APP_VERSION = '2026-12-03.28';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
