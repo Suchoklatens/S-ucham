@@ -30,7 +30,7 @@ function saveCfg(){ try { localStorage.setItem('slucham_cfg', JSON.stringify(CFG
 /* ================= storage (IndexedDB, memory fallback) ================= */
 const DB = {
   db:null, mem:new Map(),
-  open(){ return new Promise(res => { try { const rq = indexedDB.open('slucham', 4);
+  open(){ return new Promise(res => { try { const rq = indexedDB.open('slucham', 5);
     rq.onupgradeneeded = () => { const d = rq.result;
       if (!d.objectStoreNames.contains('lectures')) d.createObjectStore('lectures', {keyPath:'id'});
       if (!d.objectStoreNames.contains('segments')) d.createObjectStore('segments', {keyPath:'key'});
@@ -38,6 +38,7 @@ const DB = {
       if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', {keyPath:'key'}).createIndex('lid', 'lid');
       if (!d.objectStoreNames.contains('materials')){ const m = d.createObjectStore('materials', {keyPath:'id'}); m.createIndex('course', 'course'); m.createIndex('lid', 'lid'); }
       if (!d.objectStoreNames.contains('mchunks')) d.createObjectStore('mchunks', {keyPath:'key'}).createIndex('mid', 'mid');
+      if (!d.objectStoreNames.contains('mfiles')) d.createObjectStore('mfiles', {keyPath:'mid'});
     };
     rq.onsuccess = () => { this.db = rq.result; res(); }; rq.onerror = () => res(); } catch { res(); } }); },
   all(){ if (!this.db) return Promise.resolve([...this.mem.values()]);
@@ -159,14 +160,14 @@ async function chatInner(system, user, onWait, opts){
   const content = imgs.length ? [{type:'text', text:user}, ...imgs.map(u => ({type:'image_url', image_url:{url:u}}))] : user;
   const body = {model:imgs.length ? opts.model : activeModel(c.model), messages:[{role:'system', content:system}, {role:'user', content}], temperature:0.2};
   tuneBody(body);
-  const need = estTokens(system + user) + imgs.length * 2100;
+  const need = estTokens(system + user) + imgs.length * ((opts && opts.imgTok) || 2100);
   let tries = 0, j;
   for (;;){
     await paceTokens(need, onWait);
     const slot = {t:Date.now(), n:need}; TOK_WINDOW.push(slot);
     try {
       j = await api(c.base, c.key, '/chat/completions', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
-      if (j.usage && j.usage.total_tokens) slot.n = j.usage.total_tokens;
+      LAST_TOKENS = j.usage && j.usage.total_tokens || 0; if (LAST_TOKENS) slot.n = LAST_TOKENS;
       break;
     } catch (e){
       const i = TOK_WINDOW.indexOf(slot); if (i >= 0) TOK_WINDOW.splice(i, 1);
@@ -206,7 +207,7 @@ async function chatInner(system, user, onWait, opts){
   LAST_MODEL = body.model;
   return String(t).replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
 }
-let LAST_MODEL = '';
+let LAST_MODEL = '', LAST_TOKENS = 0;
 
 /* ================= transcription ================= */
 const HALLU = [
@@ -1138,7 +1139,7 @@ let VIEW = {name:'home', arg:null};
 const FILTER = {q:'', course:''};
 function go(name, arg){
   hideBack();
-  if (RELOAD_PENDING && !R && !WORKING && name === 'home'){ location.reload(); return; }
+  if (RELOAD_PENDING && !R && !WORKING && !OCR_RUN && name === 'home'){ location.reload(); return; }
   if (name === 'lecture' && typeof arg === 'string') delete LTOOL[arg];   // a lecture opens with its tool panels closed
   VIEW = {name, arg}; render(); window.scrollTo(0, 0);
 }
@@ -2334,8 +2335,8 @@ async function saveSpeakers(L){
 let MATS = [];
 const MAT_KIND = {book:{lab:'Podręcznik', ic:'book'}, law:{lab:'Ustawa', ic:'scale'}, slides:{lab:'Prezentacja', ic:'slides'}};
 const matsFor = c => MATS.filter(m => m.course === c && m.kind !== 'slides');
-const slidesFor = L => L ? MATS.find(m => m.kind === 'slides' && m.lid === L.id) : null;
-const freeSlides = c => MATS.filter(m => m.kind === 'slides' && m.course === c && !m.lid);
+const slidesFor = L => L ? MATS.find(m => m.kind === 'slides' && m.lid === L.id && matReady(m)) : null;
+const freeSlides = c => MATS.filter(m => m.kind === 'slides' && m.course === c && !m.lid && matReady(m));
 let PDFJS = null;
 async function loadPdfjs(){
   if (PDFJS) return PDFJS;
@@ -2490,7 +2491,8 @@ function slideChunks(pages){
     return {slide:p.n, label:'slajd ' + p.n, title:title.slice(0, 140), page:p.n, text:p.lines.map(l => l.t).join('\n')};
   }).filter(Boolean);
 }
-async function importMaterial(file, kind, name, course, lid, onProg, extra){
+// reads the PDF; slides that are only pictures come back in "need" (their text has to be read from the image, see startOcr)
+async function readMaterial(file, kind, onProg){
   const buf = await file.arrayBuffer();
   let pages;
   try { pages = await pdfPages(buf, onProg); }
@@ -2502,8 +2504,21 @@ async function importMaterial(file, kind, name, course, lid, onProg, extra){
   cleanPages(pages);
   const all = pages.map(p => p.lines.map(l => l.t).join('\n')).join('\n');
   const q = textQuality(all, pages.length, kind);
-  if (q === 'scan') throw new Error('Ten PDF nie ma tekstu do odczytania – to najpewniej skan albo same obrazy. Takich plików aplikacja jeszcze nie czyta.');
   if (q === 'enc') throw new Error('Polskie znaki w tym PDF-ie są zapisane w sposób, którego nie da się poprawnie odczytać. Spróbuj innego wydania pliku.');
+  if (kind === 'slides'){
+    // a picture slide: no letters in its text layer (a slide number or a logo do not count). Short slides with a few words are not pictures.
+    // In a deck that is mostly pictures, also slides with only a few words as text (a title over a pasted picture) are read, so their content is not lost.
+    const letters = p => (p.lines.map(l => l.t).join(' ').match(/\p{L}/gu) || []).length;
+    const pics = pages.filter(p => letters(p) < 4), scan = pics.length >= Math.max(1, Math.ceil(pages.length * 0.6));
+    const need = (scan ? pages.filter(p => letters(p) < 40) : pics).map(p => p.n);
+    // a few pictures among text slides (a photo, a diagram) are fine; many, or all, are worth reading
+    if (need.length && (scan || need.length >= Math.max(3, Math.ceil(pages.length * 0.25)))) return {pages, need, scan};
+    return {pages, need:[]};
+  }
+  if (q === 'scan') throw new Error('Ten PDF nie ma tekstu do odczytania – to najpewniej skan. Skanów podręczników i ustaw aplikacja jeszcze nie czyta (prezentacje złożone z obrazów odczyta).');
+  return {pages, need:[]};
+}
+async function saveMaterial(pages, kind, name, course, lid, extra){
   const chunks = kind === 'slides' ? slideChunks(pages) : kind === 'law' ? lawChunks(paragraphs(pages)) : bookChunks(paragraphs(pages));
   if (!chunks.length) throw new Error('Nie znalazłem w tym PDF-ie tekstu.');
   const id = 'M' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -2515,17 +2530,31 @@ async function importMaterial(file, kind, name, course, lid, onProg, extra){
   await DB.putIn('materials', rec); MATS.push(rec);
   return rec;
 }
+async function importMaterial(file, kind, name, course, lid, onProg, extra){
+  const r = await readMaterial(file, kind, onProg);
+  if (r.need.length){ const e = new Error('Ta prezentacja to obrazy – tekst trzeba z nich odczytać.'); e.ocr = r; throw e; }
+  return saveMaterial(r.pages, kind, name, course, lid, extra);
+}
 async function deleteMaterial(id){
-  await DB.delByIndex('mchunks', 'mid', id); await DB.delIn('materials', id);
+  await DB.delByIndex('mchunks', 'mid', id); await DB.delIn('materials', id); await DB.delIn('mfiles', id);
   MATS = MATS.filter(m => m.id !== id);
 }
 async function matChunks(mids){ const out = []; for (const id of mids) out.push(...await DB.byIndex('mchunks', 'mid', id)); return out; }
 const fmtChars = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mln znaków' : n >= 1000 ? Math.round(n / 1000) + ' tys. znaków' : n + ' znaków';
 function matMeta(m){
+  if (m.ocr){
+    const o = m.ocr, part = o.done + ' z ' + o.total;
+    if (o.state === 'run') return 'Odczytuję tekst ze slajdów: ' + part + (o.wait === 'rec' ? ' · wstrzymane na czas nagrywania' : typeof o.wait === 'number' ? ' · czekam na limit Groq (' + o.wait + ' s)' : '');
+    if (o.err === 'limit') return 'Wstrzymane na dzienny limit Groq: odczytano ' + part + ' slajdów. Dokończ jutro.';
+    return (o.err ? 'Zatrzymane (' + o.err + ')' : 'Przerwane') + ': odczytano ' + part + ' slajdów.';
+  }
   if (m.isap) return 'Ustawa · ' + (m.arts ? m.arts + ' art. · ' : '') + 'ISAP, ' + m.isap.what + ', pobrano ' + new Date(m.isap.at).toLocaleDateString('pl-PL');
-  return [MAT_KIND[m.kind].lab, m.pages + ' ' + plural(m.pages, 'strona', 'strony', 'stron'), m.kind === 'law' && m.arts ? m.arts + ' art.' : m.kind === 'slides' ? '' : fmtChars(m.chars)].filter(Boolean).join(' · ').replace(/(\d+) (strona|strony|stron)$/, (a, n) => m.kind === 'slides' ? n + ' ' + plural(+n, 'slajd', 'slajdy', 'slajdów') : a);
+  return [MAT_KIND[m.kind].lab, m.pages + ' ' + plural(m.pages, 'strona', 'strony', 'stron'), m.kind === 'law' && m.arts ? m.arts + ' art.' : m.kind === 'slides' ? (m.fromImages ? 'tekst odczytany z obrazów' : '') : fmtChars(m.chars)].filter(Boolean).join(' · ').replace(/(\d+) (strona|strony|stron)$/, (a, n) => m.kind === 'slides' ? n + ' ' + plural(+n, 'slajd', 'slajdy', 'slajdów') : a);
 }
-const matRow = (m, extra) => '<div class="mat"><span class="mat-ic">' + icon(MAT_KIND[m.kind].ic) + '</span><div class="mat-main"><div class="mat-name">' + esc(m.name) + '</div><div class="mat-meta">' + esc(matMeta(m)) + '</div></div>' + (extra || (m.isap ? '<button class="icon-btn sm" data-act="isapupd" data-mid="' + esc(m.id) + '" aria-label="Sprawdź, czy w ISAP jest nowszy tekst">' + icon('redo') + '</button>' : '') + '<button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>') + '</div>';
+const ocrBtns = m => (m.ocr.state === 'run' ? '<button class="btn ghost sm" data-act="ocrstop" data-mid="' + esc(m.id) + '">Przerwij</button>' : '<button class="btn sec sm" data-act="ocrresume" data-mid="' + esc(m.id) + '">Dokończ</button><button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>');
+const matRow = (m, extra) => m.ocr
+  ? '<div class="mat"><span class="mat-ic">' + icon(MAT_KIND[m.kind].ic) + '</span><div class="mat-main"><div class="mat-name">' + esc(m.name) + '</div><div class="mat-meta" id="ocr-' + esc(m.id) + '">' + esc(matMeta(m)) + '</div><div class="bar"><i id="ocrbar-' + esc(m.id) + '" style="width:' + Math.round(m.ocr.done / Math.max(1, m.ocr.total) * 100) + '%"></i></div></div>' + ocrBtns(m) + '</div>'
+  : '<div class="mat"><span class="mat-ic">' + icon(MAT_KIND[m.kind].ic) + '</span><div class="mat-main"><div class="mat-name">' + esc(m.name) + '</div><div class="mat-meta">' + esc(matMeta(m)) + '</div></div>' + (extra || (m.isap ? '<button class="icon-btn sm" data-act="isapupd" data-mid="' + esc(m.id) + '" aria-label="Sprawdź, czy w ISAP jest nowszy tekst">' + icon('redo') + '</button>' : '') + '<button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>') + '</div>';
 let MAT_PENDING = null, MAT_ASK = null;
 function guessKind(name){
   const n = fold(name);
@@ -2535,12 +2564,14 @@ function guessKind(name){
 }
 function matForm(){
   const P = MAT_PENDING; if (!P) return '';
+  if (P.ocr && !P.busy) return ocrPlanHtml(P);
   if (P.busy) return '<div class="matform"><div class="mat-name">' + esc(P.name) + '</div><p class="mute" id="matprog">' + esc(P.prog || 'Otwieram plik…') + '</p><div class="bar"><i id="matbar" style="width:' + (P.pct || 0) + '%"></i></div></div>';
   const kinds = P.lid ? ['slides'] : ['book', 'law', 'slides'];
   return '<div class="matform">' + (P.err ? '<p class="err">' + esc(P.err) + '</p>' : '') +
     '<label class="lbl first" for="matname">Nazwa</label><input id="matname" value="' + esc(P.name) + '" autocomplete="off">' +
     (kinds.length > 1 ? '<div class="lbl">Rodzaj</div><div class="seg mat-seg" role="radiogroup">' + kinds.map(k => '<button role="radio" data-act="matkind" data-k="' + k + '" class="' + (P.kind === k ? 'on' : '') + '" aria-checked="' + (P.kind === k) + '">' + MAT_KIND[k].lab + '</button>').join('') + '</div>' +
       '<p class="help" style="margin:6px 0 0">' + (P.kind === 'law' ? 'Ustawa dzielona jest na artykuły, więc w notatkach źródło będzie wyglądać jak „art. 46”.' : P.kind === 'slides' ? 'Prezentację bez przypisania wybierzesz potem na ekranie wykładu.' : 'Podręcznik albo rozdziały. W notatkach źródłem będzie numer strony.') + '</p>' : '') +
+    (P.file && P.file.size > 25 * 1048576 ? '<p class="help ocr-note">' + icon('info') + 'Duży plik (' + Math.round(P.file.size / 1048576) + ' MB): wczytanie może potrwać kilka minut, a telefon w tym czasie zwolni. Zwykły tekst z PDF-a czyta się w telefonie i nie zużywa limitów Groq; zapytam osobno, gdyby trzeba było odczytywać obrazy.</p>' : '') +
     '<div class="row-btns" style="margin-top:14px"><button class="btn pri" data-act="matgo">Dodaj</button><button class="btn sec" data-act="matcancel">Anuluj</button></div></div>';
 }
 function matsPanel(c){
@@ -2554,6 +2585,7 @@ function slidesPanel(L){
   const s = slidesFor(L), free = freeSlides(L.course);
   if (MAT_PENDING && MAT_PENDING.lid === L.id) return '<section class="panel mats" id="matpanel"><h2 class="panel-title">' + icon('slides') + 'Prezentacja do tego wykładu</h2>' + matForm() + '</section>';
   return '<section class="panel mats" id="matpanel"><h2 class="panel-title">' + icon('slides') + 'Prezentacja do tego wykładu</h2>' +
+    MATS.filter(m => m.ocr && m.ocr.lid === L.id).map(m => '<div class="mat-list">' + matRow(m) + '</div>').join('') +
     (s ? matRow(s, '<button class="btn ghost sm" data-act="slideoff" data-mid="' + esc(s.id) + '">Odłącz</button>')
       : '<p class="help" style="margin-top:0">Ze slajdów powstaje układ notatek „Do nauki”. Bez prezentacji tematy wezmę z notatek z zajęć.</p>' +
         (free.length ? '<div class="mat-list">' + free.map(m => matRow(m, '<button class="btn sec sm" data-act="slideon" data-mid="' + esc(m.id) + '">Wybierz</button>')).join('') + '</div>' : '') +
@@ -2564,13 +2596,129 @@ async function runImport(){
   P.name = (($('#matname') || {}).value || P.name).trim() || P.name;
   P.busy = true; P.err = ''; render();
   try {
-    const rec = await importMaterial(P.file, P.kind, P.name, P.course, P.lid, (n, tot) => {
+    const r = await readMaterial(P.file, P.kind, (n, tot) => {
       P.prog = 'Czytam stronę ' + n + ' z ' + tot + '…'; P.pct = Math.round(n / tot * 100);
       const a = $('#matprog'), b = $('#matbar'); if (a) a.textContent = P.prog; if (b) b.style.width = P.pct + '%';
     });
+    if (r.need.length){ P.ocr = {need:r.need, total:r.pages.length, pages:r.pages, scan:!!r.scan}; P.busy = false; render(); return; }    // ask first: reading pictures uses Groq
+    const rec = await saveMaterial(r.pages, P.kind, P.name, P.course, P.lid);
     MAT_PENDING = null; render(); toast('Dodano: ' + rec.name + ' (' + matMeta(rec) + ')');
   } catch (e){ P.busy = false; P.err = e.message || String(e); render(); }
 }
+
+/* ---------- slides that are only pictures: the text is read from each slide by a model that reads images ---------- */
+// Runs once, when the presentation is added; afterwards the slides are plain text like any other.
+// Uses the model that reads screenshots (its own daily limit at Groq), pauses at the daily limit and while recording, and can be finished later.
+const OCR_LIMIT = {tpd:200000, tpm:7000};      // Groq free plan for that model: 200 thousand tokens a day, 8 thousand a minute (the app keeps under 7)
+const OCR_TOK = 1600;                          // tokens for one slide before the app has measured it (picture about 1000 + instruction + text)
+const OCR_SIDE = 1280;                         // longer side of the picture sent, in pixels: enough for slide text, few tokens
+const ocrModel = () => CFG.visionModel || 'qwen/qwen3.8-27b';
+const ocrTok = () => Math.max(400, Math.min(6000, Math.round(+CFG.ocrTok || OCR_TOK)));
+const SYS_OCR = `Przepisz tekst widoczny na slajdzie z prezentacji do wykładu. Pierwsza linia to tytuł slajdu (jeśli go nie ma, napisz krótko, czego dotyczy slajd, i dodaj na końcu „(bez tytułu)”). Dalej przepisz cały pozostały tekst w kolejności czytania: każdy punkt albo akapit w osobnej linii, punkty zaczynaj od „- ”, wiersze tabeli zapisz jako komórki rozdzielone „ | ”. Przepisuj wiernie, z polskimi znakami, numerami artykułów i liczbami dokładnie tak, jak są na slajdzie. Nie opisuj zdjęć ani grafik, nie streszczaj, nie dodawaj nic od siebie. Jeśli na slajdzie nie ma żadnego tekstu, zwróć tylko słowo BRAK.`;
+// how long it takes and how much of the day's limit it uses
+function ocrEstimate(n){
+  const tok = ocrTok(), perMin = Math.max(1, Math.floor(OCR_LIMIT.tpm / tok)), perDay = Math.max(1, Math.floor(OCR_LIMIT.tpd / tok));
+  const min = Math.max(1, Math.ceil(n / perMin)), days = Math.ceil(n / perDay);
+  return {n, tok, min, days, perDay, pct:Math.round(n * tok / OCR_LIMIT.tpd * 100)};
+}
+const fmtMin = m => m < 60 ? m + ' min' : (Math.floor(m / 60) + ' godz.' + (m % 60 ? ' ' + (m % 60) + ' min' : ''));
+function ocrPlanHtml(P){
+  const e = ocrEstimate(P.ocr.need.length), big = e.days > 1 || e.pct >= 25 || e.min >= 15;
+  const what = P.ocr.scan ? 'Ta prezentacja to same obrazy, bez tekstu do skopiowania.' : P.ocr.need.length + ' z ' + P.ocr.total + ' slajdów to same obrazy, bez tekstu do skopiowania.';
+  return '<div class="matform"><div class="mat-name">' + esc(P.name) + '</div>' +
+    '<p style="margin:6px 0 0">' + esc(what) + ' Aplikacja może odczytać z nich tekst – raz, teraz – a potem używać go jak zwykłych slajdów.</p>' +
+    '<div class="ocr-est' + (big ? ' big' : '') + '">' + (big ? icon('alert') : icon('info')) + '<div>' +
+      '<b>Szacunek: ok. ' + fmtMin(e.min) + ' i ok. ' + Math.round(e.n * e.tok / 1000) + ' tys. tokenów.</b> ' +
+      (e.days > 1
+        ? 'To więcej niż dzienny darmowy limit modelu, który czyta obrazy (mieści się ok. ' + e.perDay + ' slajdów na dobę), więc odczyt potrwa ok. ' + e.days + ' ' + plural(e.days, 'dzień', 'dni', 'dni') + ': sam zatrzyma się na limicie, a następnego dnia dokończysz go jednym stuknięciem.'
+        : 'To ok. ' + Math.max(1, e.pct) + '% dziennego darmowego limitu modelu, który czyta obrazy.') +
+      ' Ten limit nie dotyczy głównego modelu notatek z wykładów; ten model jest tylko ich ostatnim zapasowym.' +
+      ' Odczyt działa w tle, wstrzymuje się na czas nagrywania i można go przerwać.</div></div>' +
+    '<div class="row-btns" style="margin-top:14px"><button class="btn pri" data-act="ocrgo">' + icon('slides') + 'Odczytaj tekst' + (e.n > 1 ? ' (' + e.n + ' ' + plural(e.n, 'slajd', 'slajdy', 'slajdów') + ')' : '') + '</button>' +
+      (P.ocr.scan ? '' : '<button class="btn sec" data-act="ocrskip">Dodaj bez nich</button>') + '<button class="btn ghost" data-act="matcancel">Anuluj</button></div></div>';
+}
+// slide picture: JPEG with the longer side about OCR_SIDE pixels
+async function slideJpeg(doc, n){
+  const page = await doc.getPage(n);
+  try {
+    const v1 = page.getViewport({scale:1}), scale = Math.min(3, OCR_SIDE / Math.max(v1.width, v1.height)), v = page.getViewport({scale});
+    const cv = document.createElement('canvas'); cv.width = Math.round(v.width); cv.height = Math.round(v.height);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({canvasContext:cx, viewport:v}).promise;
+    const url = cv.toDataURL('image/jpeg', 0.78); cv.width = cv.height = 0; return url;
+  } finally { page.cleanup(); }
+}
+function ocrChunk(text, n){
+  const lines = String(text || '').replace(/```[a-z]*\n?|```/g, '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!lines.length || (lines.length === 1 && /^brak\.?$/i.test(lines[0]))) return null;
+  const title = lines[0].replace(/^#+\s*/, '').replace(/\s*\(bez tytułu\)\s*$/i, '').slice(0, 140);
+  return {slide:n, label:'slajd ' + n, title, page:n, text:[title, ...lines.slice(1)].join('\n').slice(0, 6000), ocr:true};
+}
+const slideKey = (mid, n) => mid + ':' + String(n).padStart(5, '0');
+function chunkRec(mid, c){ return {...c, key:slideKey(mid, c.slide), mid, i:c.slide, k:[...wordKeys((c.title || '') + ' ' + c.text)].join(' ')}; }
+// starts reading: keeps the PDF on the device until the text is read, saves the slides that already have text
+async function startOcr(P){
+  const id = 'M' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const need = new Set(P.ocr.need);
+  const textSlides = slideChunks(P.ocr.pages.filter(p => !need.has(p.n)));
+  await DB.putIn('mfiles', {mid:id, blob:P.file});
+  if (textSlides.length) await DB.putMany('mchunks', textSlides.map(c => chunkRec(id, c)));
+  const rec = {id, kind:'slides', course:P.course, lid:'', name:P.name.slice(0, 120), pages:P.ocr.total, chars:0, chunks:0, added:Date.now(),
+    ocr:{todo:[...need].sort((a, b) => a - b), total:need.size, done:0, state:'run', err:'', lid:P.lid || ''}};      // a lecture's slides are attached when the text is complete
+  await DB.putIn('materials', rec); MATS.push(rec);
+  runOcr(id);
+  return rec;
+}
+let OCR_RUN = '', OCR_STOP = false;
+function ocrUi(m){
+  const el = document.getElementById('ocr-' + m.id); if (el) el.textContent = matMeta(m);
+  const bar = document.getElementById('ocrbar-' + m.id); if (bar) bar.style.width = Math.round(m.ocr.done / Math.max(1, m.ocr.total) * 100) + '%';
+}
+async function runOcr(mid){
+  const m = MATS.find(x => x.id === mid); if (!m || !m.ocr || OCR_RUN) return;
+  OCR_RUN = mid; OCR_STOP = false; m.ocr.state = 'run'; m.ocr.err = ''; await DB.putIn('materials', m); rerenderMats();
+  let doc = null;
+  try {
+    const f = await DB.get('mfiles', mid);
+    if (!f || !f.blob) throw Object.assign(new Error('Na urządzeniu nie ma już pliku tej prezentacji. Usuń ją i dodaj jeszcze raz.'), {fatal:true});
+    const pdfjs = await loadPdfjs();
+    doc = await pdfjs.getDocument({data:new Uint8Array(await f.blob.arrayBuffer()), cMapUrl:new URL('vendor/pdfjs/cmaps/', location.href).href, cMapPacked:true, isEvalSupported:false, disableFontFace:true}).promise;
+    while (m.ocr.todo.length){
+      if (OCR_STOP) throw Object.assign(new Error(''), {stopped:true});
+      while (R){ m.ocr.wait = 'rec'; ocrUi(m); await sleep(4000); if (OCR_STOP) throw Object.assign(new Error(''), {stopped:true}); }
+      m.ocr.wait = '';
+      const n = m.ocr.todo[0];
+      const img = await slideJpeg(doc, n);
+      const out = await chat(SYS_OCR, 'Slajd ' + n + ' z ' + m.pages + '.', sec => { m.ocr.wait = sec; ocrUi(m); }, {images:[img], model:ocrModel(), imgTok:ocrTok() - 300});
+      m.ocr.wait = '';
+      if (LAST_TOKENS) CFG.ocrTok = Math.round(CFG.ocrTok ? CFG.ocrTok * 0.7 + LAST_TOKENS * 0.3 : LAST_TOKENS);     // learn the real cost of a slide
+      const c = ocrChunk(out, n);
+      if (c) await DB.putMany('mchunks', [chunkRec(mid, c)]);
+      m.ocr.todo.shift(); m.ocr.done++;
+      await DB.putIn('materials', m); saveCfg(); ocrUi(m);
+    }
+    // done: the slides are ordinary text now
+    const ch = await DB.byIndex('mchunks', 'mid', mid), want = m.ocr.lid;
+    m.chunks = ch.length; m.chars = ch.reduce((a, c) => a + c.text.length, 0); m.fromImages = m.ocr.total; delete m.ocr;
+    const L = want && LECT.find(l => l.id === want); if (L && !slidesFor(L)) m.lid = want;
+    await DB.putIn('materials', m); await DB.delIn('mfiles', mid);
+    for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k];
+    toast(ch.length ? 'Odczytano tekst prezentacji „' + m.name + '”' : 'W prezentacji „' + m.name + '” nie znalazłem tekstu', 4000);
+  } catch (e){
+    const mm = MATS.find(x => x.id === mid);
+    if (mm && mm.ocr){
+      mm.ocr.state = 'paused'; mm.ocr.wait = '';
+      mm.ocr.err = e.stopped ? '' : e.status === 429 && e.daily ? 'limit' : (e.status === 400 || e.status === 404) ? 'Model ' + ocrModel() + ' nie przyjął obrazu slajdu (' + String(e.message || '').slice(0, 120) + ').' : (e.message || String(e)).slice(0, 300);
+      await DB.putIn('materials', mm);
+      if (!e.stopped) toast(mm.ocr.err === 'limit' ? 'Wyczerpany dzienny limit modelu, który czyta obrazy. Odczyt prezentacji dokończysz jutro' : 'Odczyt prezentacji się zatrzymał: ' + mm.ocr.err, 6000);
+    }
+  } finally {
+    try { if (doc) await doc.destroy(); } catch {}
+    OCR_RUN = ''; OCR_STOP = false; rerenderMats();
+  }
+}
+function rerenderMats(){ try { if ((VIEW.name === 'course' || VIEW.name === 'lecture') && !(MAT_PENDING && MAT_PENDING.busy)) render(); } catch {} }
+const matReady = m => !m.ocr;     // slides still being read are not used for notes yet
 
 /* ---------- statutes straight from ISAP (the Sejm's public ELI API, which allows requests from this page) ---------- */
 const ELI_API = 'https://api.sejm.gov.pl/eli';
@@ -3207,7 +3355,20 @@ document.addEventListener('click', async ev => {
   else if (act === 'isapclose'){ if (!(ISAP && ISAP.busy)){ ISAP = null; render(); } }
   else if (act === 'isapupd') isapUpdate(b.dataset.mid);
   else if (act === 'matcancel'){ MAT_PENDING = null; render(); }
-  else if (act === 'matdel'){ const m = MATS.find(x => x.id === b.dataset.mid); if (m && confirm('Usunąć „' + m.name + '” z materiałów? Notatki „Do nauki”, które już powstały, zostaną.')){ await deleteMaterial(m.id); render(); } }
+  else if (act === 'ocrgo' && MAT_PENDING && MAT_PENDING.ocr){
+    if (OCR_RUN){ toast('Najpierw musi się skończyć odczyt innej prezentacji (albo go przerwij)', 4000); return; }
+    const P = MAT_PENDING; P.busy = true; P.prog = 'Zapisuję plik…'; render();
+    try { await startOcr(P); MAT_PENDING = null; render(); toast('Odczytuję tekst ze slajdów. Możesz w tym czasie korzystać z aplikacji', 4000); }
+    catch (e){ P.busy = false; P.err = e.message || String(e); P.ocr = null; render(); }
+  }
+  else if (act === 'ocrskip' && MAT_PENDING && MAT_PENDING.ocr){
+    const P = MAT_PENDING, need = new Set(P.ocr.need);
+    try { const rec = await saveMaterial(P.ocr.pages.filter(p => !need.has(p.n)), 'slides', P.name, P.course, P.lid, {pages:P.ocr.total}); MAT_PENDING = null; render(); toast('Dodano: ' + rec.name + ' (bez ' + need.size + ' slajdów z obrazami)'); }
+    catch (e){ P.err = e.message || String(e); P.ocr = null; render(); }
+  }
+  else if (act === 'ocrstop'){ if (OCR_RUN === b.dataset.mid) OCR_STOP = true; }
+  else if (act === 'ocrresume'){ if (OCR_RUN){ toast('Trwa odczyt innej prezentacji', 3000); return; } runOcr(b.dataset.mid); }
+  else if (act === 'matdel'){ const m = MATS.find(x => x.id === b.dataset.mid); if (m && confirm('Usunąć „' + m.name + '” z materiałów? Notatki „Do nauki”, które już powstały, zostaną.')){ if (OCR_RUN === m.id){ OCR_STOP = true; while (OCR_RUN === m.id) await sleep(200); } await deleteMaterial(m.id); render(); } }
   else if (act === 'slideon' && L){ const m = MATS.find(x => x.id === b.dataset.mid); if (m){ m.lid = L.id; await DB.putIn('materials', m); render(); } }
   else if (act === 'slideoff'){ const m = MATS.find(x => x.id === b.dataset.mid); if (m){ m.lid = ''; await DB.putIn('materials', m); render(); } }
   else if (act === 'jump'){ showBack(b); jumpTo(b.dataset.id, parseInt(b.dataset.i, 10), b.dataset.k); }
@@ -3416,8 +3577,9 @@ async function buildFullBackup(){
   const list = [];
   photos.forEach((p, i) => { const file = 'zdjecia/' + (i + 1) + '.jpg'; list.push({file, key:p.key, lid:p.lid, t:p.t, w:p.w, h:p.h, type:p.type || 'image/jpeg'}); files.push({name:file, data:new Uint8Array(p.data)}); });
   files.push({name:'zdjecia.json', data:JSON.stringify(list)});
-  files.push({name:'materialy.json', data:JSON.stringify({materials:MATS, chunks:await DB.allIn('mchunks')})});
-  return {blob:zipStore(files, 'application/zip'), photos:photos.length, mats:MATS.length};
+  const ready = MATS.filter(matReady), rid = new Set(ready.map(m => m.id));
+  files.push({name:'materialy.json', data:JSON.stringify({materials:ready, chunks:(await DB.allIn('mchunks')).filter(c => rid.has(c.mid))})});
+  return {blob:zipStore(files, 'application/zip'), photos:photos.length, mats:ready.length};
 }
 // reads a ZIP made by zipStore (files stored without compression), piece by piece, so a large file never sits in memory whole
 const ZIP_NAME = /^(archiwum\.json|zdjecia\.json|materialy\.json|zdjecia\/\d{1,5}\.jpg)$/;
@@ -3453,7 +3615,7 @@ function cleanMaterial(m){
   const o = {id:m.id, kind:m.kind, course:(cStr(m.course, 120) || '').trim(), lid:cId(m.lid) || '', name:(cStr(m.name, 120) || '').trim() || 'Materiał',
     pages:cInt(m.pages, 0, 1e5) || 0, chars:cInt(m.chars, 0, 1e9) || 0, chunks:cInt(m.chunks, 0, 1e6) || 0, added:cNum(m.added) || Date.now()};
   if (!o.course) return undefined;
-  putV(o, 'arts', cInt(m.arts, 0, 1e5));
+  putV(o, 'arts', cInt(m.arts, 0, 1e5)); putV(o, 'fromImages', cInt(m.fromImages, 1, 1e5));
   if (isObj(m.isap) && ELI_RE.test(String(m.isap.eli || ''))) o.isap = {eli:String(m.isap.eli), what:cStr(m.isap.what, 60) || '', at:cNum(m.isap.at) || 0, change:cStr(m.isap.change, 30) || ''};
   return o;
 }
@@ -3465,6 +3627,7 @@ function cleanChunk(c, mids){
   putV(o, 'label', cStr(c.label, 60)); putV(o, 'head', cStr(c.head, 300)); putV(o, 'title', cStr(c.title, 140));
   putV(o, 'page', cInt(c.page, 0, 1e5)); putV(o, 'page2', cInt(c.page2, 0, 1e5)); putV(o, 'slide', cInt(c.slide, 0, 1e5));
   if (typeof c.art === 'string' && c.art.length <= 20) o.art = c.art;
+  if (c.ocr === true) o.ocr = true;
   return o;
 }
 async function importFullBackup(file){
@@ -3512,10 +3675,10 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-03.31';
+const APP_VERSION = '2026-12-06.32';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
-function reloadWhenIdle(){ if (R || WORKING || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
+function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !dbg().noSW){
   navigator.serviceWorker.register('sw.js').then(reg => { SW_REG = reg; }).catch(() => {});
   let hadController = !!navigator.serviceWorker.controller;
@@ -3536,13 +3699,14 @@ async function checkUpdate(){
   } catch {}
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && RELOAD_PENDING && !R && !WORKING && VIEW.name !== 'edit'){ location.reload(); return; }
+  if (document.visibilityState === 'hidden' && RELOAD_PENDING && !R && !WORKING && !OCR_RUN && VIEW.name !== 'edit'){ location.reload(); return; }
   if (document.visibilityState === 'visible' && !R){ checkUpdate(); recoverPending(); }
 });
 
 /* ================= boot ================= */
 (async () => {
   await DB.open(); LECT = await DB.all(); sortLect(); MATS = await DB.allIn('materials');
+  for (const m of MATS) if (m.ocr && m.ocr.state === 'run'){ m.ocr.state = 'paused'; m.ocr.wait = ''; DB.putIn('materials', m); }
   for (const l of LECT){
     if (normalizeEvents(l)) DB.put(l);
     if (l.study && l.study.state === 'running'){ l.study.state = 'paused'; l.study.msg = 'Opracowanie przerwało zamknięcie aplikacji. Gotowe tematy są zapisane.'; DB.put(l); }

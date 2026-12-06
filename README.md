@@ -47,6 +47,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 
 **Po wykładzie: notatki do nauki**
 - Do przedmiotu dodajesz podręcznik i ustawę w PDF, do wykładu prezentację. Ustawę można też pobrać prosto z ISAP: wpisujesz nazwę, a aplikacja bierze aktualny tekst ujednolicony (albo najnowszy jednolity) i potem sprawdza, czy nie ma nowszego. Aplikacja układa tematy ze slajdów i do każdego dobiera strony podręcznika, artykuły ustawy oraz właściwy kawałek nagrania.
+- Prezentacje złożone z obrazów (slajdy wklejone jako zdjęcia) też się nadają: tekst slajdów jest odczytywany raz, przy dodawaniu, przez model Groq z obsługą obrazów. Przed startem aplikacja pokazuje, ile to potrwa i jaką część dziennego darmowego limitu zajmie. Przy dużej prezentacji ostrzega, że odczyt rozłoży się na kilka dni, sama wstrzymuje się na limicie i na czas nagrywania, a potem kończy jednym przyciskiem „Dokończ”. Zwykłe PDF-y z tekstem, nawet bardzo duże, czytane są na urządzeniu i nie zużywają limitów.
 - Definicje, przesłanki i liczby pochodzą tylko ze źródeł pisanych, a z wykładu to, co prowadzący podkreślił. Przy każdym punkcie jest źródło: strona, artykuł, slajd albo czas nagrania.
 - Liczby, których nie ma w materiałach, są oznaczone „do sprawdzenia”, a rozbieżności między nagraniem a ustawą opisane.
 - Stuknięcie w czas przy punkcie przewija do zdania w transkrypcji i odtwarza nagranie od tego miejsca.
@@ -86,7 +87,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 | Internet przez cały wykład | wysyłanie dźwięku do transkrypcji i pisanie notatek | tak |
 | Klucz API Groq (darmowy) | transkrypcja, notatki, opracowanie do nauki, pytania, odczyt terminów ze zrzutów | tak |
 | Klucz API Gladia (darmowy, 10 h miesięcznie) | rozpoznawanie osób po głosie w trybie „Rozmowa” | nie, tylko do rozmów |
-| PDF-y z warstwą tekstu: podręcznik, ustawa, prezentacja | notatki do nauki ze źródłami | nie, tylko do „Opracuj do nauki” |
+| PDF-y: podręcznik i ustawa z warstwą tekstu, prezentacja także z samych obrazów | notatki do nauki ze źródłami | nie, tylko do „Opracuj do nauki” |
 
 Najlepiej sprawdzona jest na iPhonie w Safari i w Chrome na komputerze. Na Androidzie w Chrome powinna działać tak samo, ale nie była jeszcze testowana na prawdziwym telefonie. Konto ani instalacja czegokolwiek poza samą aplikacją nie są potrzebne.
 
@@ -191,7 +192,7 @@ flowchart TD
 <summary><b>Krok po kroku</b></summary>
 
 1. **Import PDF.** pdf.js czyta plik na urządzeniu. Aplikacja usuwa powtarzające się nagłówki, stopki i numery stron, skleja wyrazy przeniesione do następnej linii i zachowuje indeksy górne, żeby art. 2¹ nie zamienił się w art. 21.
-2. **Podział na fragmenty.** Podręcznik dzieli się na kawałki po 1200–1800 znaków z numerami stron, ustawa na artykuły, prezentacja na slajdy. W pamięci zostaje tylko tekst, sam plik PDF nie jest przechowywany. Skany bez tekstu są odrzucane.
+2. **Podział na fragmenty.** Podręcznik dzieli się na kawałki po 1200–1800 znaków z numerami stron, ustawa na artykuły, prezentacja na slajdy. W pamięci zostaje tylko tekst, sam plik PDF nie jest przechowywany (wyjątek: prezentacja z obrazów leży w pamięci tylko do końca odczytu, żeby dało się go dokończyć po przerwie). Slajdy bez tekstu są odczytywane przez model z obsługą obrazów, każdy raz; skany książek na razie są odrzucane.
 3. **Tematy.** Aplikacja układa tematy z tytułów slajdów: łączy slajdy o tym samym tytule i pomija stronę tytułową, plan i bibliografię. Bez prezentacji tematy powstają z działów notatek z zajęć.
 4. **Dobór źródeł.** Do każdego tematu aplikacja wybiera na urządzeniu 3 najlepiej pasujące fragmenty ze wszystkich podręczników i ustaw przedmiotu. Numer artykułu w temacie ma pierwszeństwo przed podobieństwem słów. Do AI trafiają tylko te fragmenty, nie cała książka.
 5. **Fragment wykładu.** Aplikacja szuka w transkrypcji miejsca, w którym omawiano dany temat, i dołącza je, żeby notatka zawierała to, co prowadzący podkreślił.

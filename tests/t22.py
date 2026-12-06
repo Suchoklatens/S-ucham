@@ -51,7 +51,7 @@ async def main():
           rq.onsuccess = () => { const tx = rq.result.transaction('lectures', 'readwrite'); tx.objectStore('lectures').put({id:'Lold', course:'Stary', topic:'Wykład sprzed aktualizacji', startedAt:Date.now()-86400e3, status:'done', transcript:[{t:0,text:'x'}], notes:'## A\\n- b', summary:''}); tx.oncomplete = () => { rq.result.close(); res(); }; }; })""")
         await p0.goto(URL); await p0.wait_for_timeout(600)
         mig = await p0.evaluate("({n:LECT.filter(l=>l.id==='Lold').length, v:DB.db.version, stores:[...DB.db.objectStoreNames]})")
-        ok('migration v3 -> v4 keeps lectures and adds stores', mig['n'] == 1 and mig['v'] == 4 and 'materials' in mig['stores'] and 'mchunks' in mig['stores'], mig)
+        ok('migration v3 -> v4 keeps lectures and adds stores', mig['n'] == 1 and mig['v'] >= 4 and 'materials' in mig['stores'] and 'mchunks' in mig['stores'], mig)
         await ctx0.close()
 
         ctx = await b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True, service_workers='block')

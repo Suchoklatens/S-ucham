@@ -92,7 +92,7 @@ async def main():
         # 7. home + lecture
         await page.click('.back[data-act=home]')
         home = await page.inner_text('#app')
-        ok('home upcoming has manual + lecture events', 'Konsultacje' in home and 'oddanie kazusu' in home)
+        ok('home upcoming has the manual event (undated ones live in the calendar)', 'Konsultacje' in home)
         await page.click(f'.entry[data-id="{lid}"]')
         ok('lecture lists its events', 'oddanie kazusu' in await page.inner_text('.events'))
 

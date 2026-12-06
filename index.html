@@ -461,6 +461,12 @@ body.has-player #backnotes{bottom:calc(84px + env(safe-area-inset-bottom))}
 .mat-seg{margin-top:4px}
 .bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:var(--hit);transition:width .2s}
+.ocr-est{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px;border-radius:12px;background:var(--raised);font-size:14px;line-height:21px;color:var(--ink2)}
+.ocr-est b{color:var(--ink);font-weight:500}
+.ocr-est .ic{flex:none;width:18px;height:18px;margin-top:2px}
+.ocr-est.big .ic{color:var(--warn)}
+.ocr-note{display:flex;gap:8px;align-items:flex-start}.ocr-note .ic{flex:none;width:16px;height:16px;margin-top:3px}
+.mat-main .bar{margin-top:6px}
 
 .study-box .row-btns{margin-top:4px}
 .plan-list{margin:0 0 10px;padding-left:22px;font-size:14px;line-height:21px;color:var(--ink2)}
@@ -502,6 +508,6 @@ body.has-player #backnotes{bottom:calc(84px + env(safe-area-inset-bottom))}
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
-<script src="app.js?v=2026-12-03.31"></script>
+<script src="app.js?v=2026-12-06.32"></script>
 </body>
 </html>
