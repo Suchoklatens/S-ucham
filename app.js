@@ -3616,6 +3616,13 @@ async function finishLecture(L, redo){
     try { if (await autoDecks(L.course).then(x => x.length)) render(); } catch {}
   } catch (e){ R = null; render(); const m2 = $('#msg'); if (m2){ m2.className = 'err'; m2.textContent = 'Nie udało się: ' + e.message; } }
 }
+// touch feedback: iOS shows :active only with a touch listener; a button that turns disabled right after it was
+// pressed is doing something longer, so it gets a small spinner until it is enabled again
+document.addEventListener('touchstart', () => {}, {passive:true});
+let PRESSED = null;
+document.addEventListener('click', ev => { PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
+new MutationObserver(ms => { for (const m of ms){ const t = m.target; if (!(t instanceof HTMLButtonElement)) continue; if (t.disabled && t === PRESSED) t.classList.add('busy'); else if (!t.disabled) t.classList.remove('busy'); } })
+  .observe(document.getElementById('app'), {subtree:true, attributes:true, attributeFilter:['disabled']});
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, L = b.dataset.id && LECT.find(l => l.id === b.dataset.id);
   if (b.classList.contains('menu-item') && L && LTOOL[L.id] === 'more') toggleTool(L, 'more');   // a choice from the menu closes it
@@ -4042,7 +4049,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.41';
+const APP_VERSION = '2026-12-06.42';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

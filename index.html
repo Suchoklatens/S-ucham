@@ -540,6 +540,39 @@ body.has-player #backnotes{bottom:calc(84px + env(safe-area-inset-bottom))}
 .src-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .src-body{font-size:15px;line-height:23px;color:var(--ink2);border-top:1px solid var(--line);padding-top:10px}
 .src-body p{margin:0 0 10px}
+
+/* ---------- motion: every button answers a touch – in quickly, back with a soft spring ---------- */
+:root{--spring:cubic-bezier(.34,1.45,.64,1);--press-bg:color-mix(in srgb,var(--raised) 82%,var(--ink) 9%)}
+.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary{
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .34s var(--spring),background-color .18s var(--ease),color .18s var(--ease),border-color .18s var(--ease),box-shadow .24s var(--ease),opacity .18s var(--ease)}
+@media (hover:hover) and (pointer:fine){
+  .btn.pri:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.14)}
+  .btn.sec:hover:not(:disabled),.ltool:hover,.chip:hover{background:var(--press-bg)}
+  .btn-rec:hover{transform:translateY(-1px);box-shadow:0 8px 22px color-mix(in srgb,var(--rec) 32%,transparent)}
+  .qp-row:hover{border-color:var(--ink3)}
+  .entry:hover>.ic:last-child{transform:translateX(2px)}
+}
+.btn:active:not(:disabled),.btn-rec:active,.ltool:active,.src-chip:active,.chip:active,.seg button:active,.menu-item:active,.cal-d:active,button.tseg:active,.jump:active{transform:scale(.96);transition-duration:.09s}
+.entry:active,.qp-row:active,details>summary:active{transform:scale(.985);transition-duration:.09s}
+.back:active,.icon-btn:active{transform:scale(.92);transition-duration:.09s}
+.btn.pri:active:not(:disabled),.btn-rec:active{opacity:.86;transform:scale(.96);box-shadow:none;transition-duration:.09s}
+.btn.sec:active:not(:disabled),.btn.ghost:active:not(:disabled),.ltool:active,.chip:active,.menu-item:active,.icon-btn:active,.back:active{background:var(--press-bg)}
+.btn .ic,.back .ic,.entry>.ic,.ltool .ic,.menu-item .ic,.btn-rec .ic{transition:transform .34s var(--spring)}
+.btn:active:not(:disabled) .ic,.ltool:active .ic,.menu-item:active .ic{transform:scale(.88);transition-duration:.09s}
+.back:active .ic{transform:translateX(-3px);transition-duration:.09s}
+.entry:active>.ic:last-child{transform:translateX(3px);transition-duration:.09s}
+:is(.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.src-chip,.cal-d,button.tseg,.jump,details>summary):focus-visible{outline:2px solid var(--ink2);outline-offset:2px}
+button:disabled{cursor:default}
+/* busy: a button that started something longer shows a small spinner instead of its icon */
+.btn.busy,button.busy:disabled{opacity:1;cursor:progress}
+.btn.busy .ic{display:none}
+.btn.busy::before{content:"";flex:none;width:14px;height:14px;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:btnspin .7s linear infinite}
+@keyframes btnspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){
+  .btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary,.btn .ic,.back .ic,.entry>.ic,.ltool .ic,.menu-item .ic{transition:background-color .18s,color .18s,opacity .18s;transform:none!important;box-shadow:none}
+  .btn.busy::before{animation-duration:1.6s}
+}
 </style>
 </head>
 <body>
@@ -552,6 +585,6 @@ body.has-player #backnotes{bottom:calc(84px + env(safe-area-inset-bottom))}
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
-<script src="app.js?v=2026-12-06.41"></script>
+<script src="app.js?v=2026-12-06.42"></script>
 </body>
 </html>
