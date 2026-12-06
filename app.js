@@ -1161,7 +1161,7 @@ function render(){
   else if (VIEW.name === 'evimport') html = vImport();
   else if (VIEW.name === 'settings') html = vSettings();
   else html = vHome();
-  a.innerHTML = '<div class="view">' + html + '</div>';
+  a.innerHTML = '<div class="view' + (RENDER_STILL ? ' still' : '') + '">' + html + '</div>'; RENDER_STILL = false;
   if (VIEW.name === 'rec' && R){ uiNotes(); uiTranscript(); uiStatus(); uiRecState(); WAVE_COL = null; drawWave(); }
   if (VIEW.name === 'lecture') loadPhotos(VIEW.arg);
   if (VIEW.name === 'settings') fillStorage();
@@ -1826,6 +1826,48 @@ async function flipCard(el){
     if (it && FSRS_LIB) g.innerHTML = gradeButtons(it, +g.dataset.q, cap, round);
   }
   g.classList.add('on');
+}
+// The card leaves before the next one comes: known – it lifts away with confetti; not yet – it wobbles and drops back
+// into the pile, with a quiet grey note saying when it comes back. Without motion (system setting) it just changes.
+let CARD_LEAVING = false, RENDER_STILL = false;     // still: next card only, the rest of the screen does not fade in again
+async function cardExit(btn, g){
+  if (CARD_LEAVING) return false;
+  const card = $('.fc'), grade = btn.closest('.fc-grade');
+  if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+  CARD_LEAVING = true; if (grade) grade.style.pointerEvents = 'none';
+  try {
+    let a;
+    if (g >= 3){
+      confetti(btn);
+      a = card.animate([{transform:'none', opacity:1}, {transform:'translateY(-14px) scale(1.02)', opacity:1, offset:.3}, {transform:'translateY(-90px) scale(.96)', opacity:0}], {duration:420, easing:'cubic-bezier(.4,0,.2,1)', fill:'forwards'});
+    } else {
+      backNote(card, btn.dataset.round ? 'Jeszcze raz na końcu' : 'Wróci na końcu nauki');
+      a = card.animate([
+        {transform:'none', opacity:1},
+        {transform:'translateX(-7px) rotate(-1.2deg)', opacity:1, offset:.14},
+        {transform:'translateX(6px) rotate(1deg)', opacity:1, offset:.28},
+        {transform:'translateX(-3px) rotate(-.4deg)', opacity:1, offset:.4},
+        {transform:'translate(-14px, 90px) rotate(-4deg) scale(.92)', opacity:0}
+      ], {duration:560, easing:'cubic-bezier(.55,0,.75,.4)', fill:'forwards'});
+    }
+    if (grade) grade.animate([{opacity:1}, {opacity:0}], {duration:260, fill:'forwards'});
+    await a.finished;
+  } catch {}
+  CARD_LEAVING = false; RENDER_STILL = true;
+  return true;
+}
+function backNote(from, text){
+  const r = from.getBoundingClientRect(), n = document.createElement('div');
+  n.className = 'back-note'; n.innerHTML = icon('redo') + '<span>' + esc(text) + '</span>';
+  n.style.left = (r.left + r.width / 2) + 'px'; n.style.top = (r.top + r.height * .55) + 'px';
+  document.body.appendChild(n);
+  n.animate([
+    {transform:'translate(-50%, -20%) scale(.92)', opacity:0},
+    {transform:'translate(-50%, -50%) scale(1)', opacity:1, offset:.2},
+    {transform:'translate(-50%, -60%) scale(1)', opacity:1, offset:.7},
+    {transform:'translate(-50%, -110%) scale(.98)', opacity:0}
+  ], {duration:1300, easing:'ease-out', fill:'forwards'});
+  setTimeout(() => n.remove(), 1400);
 }
 // A burst of confetti shot upwards from a button.
 function confetti(from){
@@ -3684,8 +3726,8 @@ document.addEventListener('click', async ev => {
   else if (act === 'studyon'){ try { await loadFsrs(); } catch {} STUDY.on = true; STUDY.show = false; STUDY.again = []; render(); window.scrollTo(0, 0); }
   else if (act === 'studyoff'){ STUDY.on = false; STUDY.again = []; render(); }
   else if (act === 'flip') flipCard(b);
-  else if (act === 'grade' && b.dataset.round){ const g = parseInt(b.dataset.g, 10); if (g >= 3) confetti(b); againAnswer(g); }
-  else if (act === 'grade'){ if (+b.dataset.g >= 3) confetti(b);
+  else if (act === 'grade' && b.dataset.round){ const g = parseInt(b.dataset.g, 10); if (await cardExit(b, g)) againAnswer(g); }
+  else if (act === 'grade'){ if (!await cardExit(b, +b.dataset.g)) return;
     if (+b.dataset.g === 1){ const x = VIEW.name === 'review' ? REVIEW.cur && {arg:REVIEW.cur.arg, qi:REVIEW.cur.qi} : {arg:VIEW.arg, qi:parseInt(b.dataset.q, 10)}; if (x && !STUDY.again.some(y => sameArg(y.arg, x.arg) && y.qi === x.qi)) STUDY.again.push(x); } if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); }
   else if (act === 'review'){ try { await loadFsrs(); } catch {} STUDY.show = false; STUDY.again = []; go('review'); }
   else if (act === 'finish' && L) finishLecture(L, false);
@@ -3997,7 +4039,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.38';
+const APP_VERSION = '2026-12-06.39';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
