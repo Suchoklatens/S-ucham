@@ -553,6 +553,7 @@ async function transcribeSeg(seg, L, ctx){
       if (ctx.rec){ ctx.forceWav = true; CFG.autoWav = true; saveCfg(); ctx.rec.switchToWav(); }
     }
   }
+  if (seg.wantSegs){ seg.segs = Array.isArray(j.segments) ? j.segments : null; seg.dur = +j.duration || 0; }      // files: rows keep their times
   let text = '';
   if (Array.isArray(j.segments) && j.segments.length) text = j.segments.filter(s => !(s.no_speech_prob > 0.7 && s.avg_logprob < -1)).map(s => s.text).join(' ');
   else text = j.text || '';
@@ -771,6 +772,202 @@ async function recoverPending(){
     }
     if (ok || failed){ toast('Dosłane fragmenty: ' + ok + (failed ? ', nieczytelne: ' + failed : '') + '. Otwórz wykład i dokończ notatki', 5000); if (VIEW.name !== 'rec') render(); }
   } finally { RECOVERING = false; }
+}
+
+/* ================= recordings from other devices: an audio file becomes a lecture like one recorded here ================= */
+// The original file is kept for playback (one record, rows play from their offset), Whisper gets it whole when it
+// fits under Groq's 25 MB limit, otherwise in parts: MP3 cut at frame boundaries, WAV cut in its samples, anything
+// else decoded in the browser at 16 kHz and sent as WAV parts of 10 minutes. Each part's text lands in the
+// transcript with its time, then notes and the summary are written as after a recording.
+const AUD_LIM = 24 * 1048576, AUD_PART = 20 * 1048576, AUD_WAV_SEC = 600;
+const audLim = () => dbg().audLim || AUD_LIM, audPart = () => dbg().audPart || AUD_PART, audWavSec = () => dbg().audWavSec || AUD_WAV_SEC;     // smaller in tests
+const AUD_EXT = /\.(mp3|m4a|mp4|aac|wav|wave|ogg|oga|opus|flac|webm|amr|3gp|caf|wma|mpga|mpeg)$/i;
+let AUD = null;           // the import form on the home screen: {file, name, size, dur, date, time, busy, msg, err}
+let IMPORTING = '';       // id of the lecture whose file is being transcribed now
+const audExt = (name, type) => { const m = String(name || '').match(/\.([a-z0-9]{2,5})$/i); if (m) return m[1].toLowerCase().replace('wave', 'wav').replace('mpga', 'mp3'); return /mpeg|mp3/.test(type) ? 'mp3' : /wav/.test(type) ? 'wav' : /ogg/.test(type) ? 'ogg' : /webm/.test(type) ? 'webm' : 'm4a'; };
+const audType = (ext, type) => type || ({mp3:'audio/mpeg', wav:'audio/wav', ogg:'audio/ogg', opus:'audio/ogg', flac:'audio/flac', webm:'audio/webm', aac:'audio/aac', amr:'audio/amr'}[ext] || 'audio/mp4');
+// the length of the recording, from the browser's player (0 when it cannot tell)
+function audDuration(blob){
+  return new Promise(res => {
+    const a = document.createElement('audio'), url = URL.createObjectURL(blob); let done = false;
+    const end = v => { if (done) return; done = true; URL.revokeObjectURL(url); res(isFinite(v) && v > 0 ? v : 0); };
+    a.preload = 'metadata'; a.onloadedmetadata = () => end(a.duration); a.onerror = () => end(0); setTimeout(() => end(0), 8000); a.src = url;
+  });
+}
+// a valid MPEG audio frame header at p (sync, version, layer, bitrate, sample rate)
+function mp3Head(u, p){
+  if (u[p] !== 0xFF || (u[p + 1] & 0xE0) !== 0xE0) return false;
+  const ver = (u[p + 1] >> 3) & 3, lay = (u[p + 1] >> 1) & 3, br = u[p + 2] >> 4, sr = (u[p + 2] >> 2) & 3;
+  return ver !== 1 && lay !== 0 && br !== 0 && br !== 15 && sr !== 3;
+}
+async function audParts(file, ext, dur, onMsg){
+  const LIM = audLim(), PART = audPart();
+  if (file.size <= LIM) return [{blob:file, ext, t0:0}];
+  if (ext === 'mp3'){
+    const cuts = [0];
+    for (let at = PART; at < file.size - Math.min(1048576, PART / 4); at += PART){
+      const u = new Uint8Array(await file.slice(at, at + 65536).arrayBuffer());
+      let p = 0; while (p < u.length - 4 && !mp3Head(u, p)) p++;
+      cuts.push(at + p);
+    }
+    cuts.push(file.size);
+    return cuts.slice(0, -1).map((a, i) => ({blob:file.slice(a, cuts[i + 1], 'audio/mpeg'), ext:'mp3', t0:dur ? dur * a / file.size : 0, approx:true}));
+  }
+  if (ext === 'wav'){
+    const head = new DataView(await file.slice(0, 65536).arrayBuffer());
+    let p = 12, fmt = null, data = null;
+    while (p + 8 <= head.byteLength){
+      const id = String.fromCharCode(head.getUint8(p), head.getUint8(p + 1), head.getUint8(p + 2), head.getUint8(p + 3)), size = head.getUint32(p + 4, true);
+      if (id === 'fmt ') fmt = {ch:head.getUint16(p + 10, true), rate:head.getUint32(p + 12, true), align:head.getUint16(p + 20, true), bits:head.getUint16(p + 22, true), tag:head.getUint16(p + 8, true)};
+      if (id === 'data'){ data = {at:p + 8, size:Math.min(size, file.size - p - 8)}; break; }
+      p += 8 + size + (size & 1);
+    }
+    if (fmt && data && fmt.align){
+      const step = Math.floor(PART / fmt.align) * fmt.align, out = [];
+      for (let a = 0; a < data.size; a += step){
+        const len = Math.min(step, data.size - a), h = new DataView(new ArrayBuffer(44)), w = (o, s) => { for (let i = 0; i < 4; i++) h.setUint8(o + i, s.charCodeAt(i)); };
+        w(0, 'RIFF'); h.setUint32(4, 36 + len, true); w(8, 'WAVE'); w(12, 'fmt '); h.setUint32(16, 16, true); h.setUint16(20, fmt.tag, true); h.setUint16(22, fmt.ch, true);
+        h.setUint32(24, fmt.rate, true); h.setUint32(28, fmt.rate * fmt.align, true); h.setUint16(32, fmt.align, true); h.setUint16(34, fmt.bits, true); w(36, 'data'); h.setUint32(40, len, true);
+        out.push({blob:new Blob([h.buffer, file.slice(data.at + a, data.at + a + len)], {type:'audio/wav'}), ext:'wav', t0:a / (fmt.rate * fmt.align)});
+      }
+      return out;
+    }
+  }
+  // anything else (m4a from the iPhone's Voice Memos, aac, ogg…): decoded here at 16 kHz, then WAV parts
+  onMsg && onMsg('Dekoduję nagranie w przeglądarce…');
+  let buf;
+  try { buf = await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(await file.arrayBuffer()); }
+  catch { throw new Error('Tego pliku nie da się podzielić w przeglądarce, a jest za duży, żeby wysłać go w całości (ponad 24 MB). Zapisz go jako MP3 albo podziel na krótsze części.'); }
+  const n = buf.length, rate = buf.sampleRate, chans = [...Array(buf.numberOfChannels)].map((_, c) => buf.getChannelData(c)), per = audWavSec() * rate, out = [];
+  for (let a = 0; a < n; a += per){
+    const len = Math.min(per, n - a), pcm = new Int16Array(len);
+    for (let i = 0; i < len; i++){ let s = 0; for (const ch of chans) s += ch[a + i]; s /= chans.length; pcm[i] = Math.max(-1, Math.min(1, s)) * 32767; }
+    out.push({blob:encodeWav(pcm, rate), ext:'wav', t0:a / rate});
+  }
+  return out;
+}
+// Whisper's segments grouped into transcript rows of about half a minute, each pointing at its place in the file
+function audRows(segs, text, t0, key){
+  const rows = []; let cur = null;
+  for (const s of segs || []){
+    if (s.no_speech_prob > 0.7 && s.avg_logprob < -1) continue;
+    const st = t0 + (+s.start || 0), tx = String(s.text || '').trim(); if (!tx) continue;
+    if (!cur || st - cur.st >= 28){ cur = {st, parts:[]}; rows.push(cur); }
+    cur.parts.push(tx);
+  }
+  if (!rows.length && text) rows.push({st:t0, parts:[text]});
+  return rows.map(r => ({t:Math.round(r.st), text:cleanText(r.parts.join(' '), ''), a:key, o:Math.round(r.st * 10) / 10})).filter(r => r.text);
+}
+function audMsg(t, err){
+  if (AUD){ AUD.msg = err ? '' : t; AUD.err = err ? t : ''; }
+  const el = $('#audmsg'); if (el){ el.className = err ? 'err' : 'mute'; el.textContent = t; }
+  const lm = IMPORTING && VIEW.name === 'lecture' && VIEW.arg === IMPORTING && $('#impmsg'); if (lm) lm.textContent = t;
+}
+async function audStart(){
+  const A = AUD; if (!A || A.busy) return;
+  if (R){ audMsg('Najpierw zakończ bieżące nagranie.', true); return; }
+  if (IMPORTING){ audMsg('Trwa wczytywanie innego nagrania. Poczekaj, aż się skończy.', true); return; }
+  const talk = START_MODE === 'talk', title = (($('#audcourse') || {}).value || '').trim();
+  const date = ($('#auddate') || {}).value || '', time = ($('#audtime') || {}).value || '';
+  const course = talk ? 'Rozmowy' : (title || 'Wykład');
+  let startedAt = A.guess;
+  if (YMD_RE.test(date)){ const d = new Date(date + 'T' + (HM_RE.test(time) ? time : '12:00') + ':00'); if (!isNaN(d)) startedAt = +d; }
+  A.busy = true; render(); audMsg('Zapisuję plik na urządzeniu…');
+  const ext = audExt(A.file.name, A.file.type), type = audType(ext, A.file.type);
+  const L = {id:'L' + Date.now().toString(36), course, topic:talk ? title : '', startedAt, endedAt:startedAt + Math.round((A.dur || 0) * 1000), durationSec:Math.round(A.dur || 0), transcript:[], notes:'', summary:'', notedChars:0, status:'interrupted',
+    source:'file', fileName:String(A.file.name || '').slice(0, 160), imp:{done:0, total:0}};
+  if (talk){ L.kind = 'talk'; L.fixedTopic = !!title; L.parts = [{t0:0, mime:type}]; }
+  else if (title){ CFG.courses[course] = CFG.courses[course] || {}; saveCfg(); }
+  const key = talk ? L.id + ':talk:0' : L.id + ':file';
+  try { await DB.putIn('audio', Object.assign({key, lid:L.id, type, data:await A.file.arrayBuffer()}, talk ? {talkPart:0} : {file:true})); }
+  catch { A.busy = false; audMsg('Nie udało się zapisać pliku – za mało miejsca w pamięci przeglądarki.', true); render(); return; }
+  if (talk){       // a conversation goes the way a recorded one does after „Zakończ”: Gladia recognises the speakers and writes the notes
+    L.imp = null; L.talkState = {state:CFG.gladiaKey ? 'busy' : 'nokey'};
+    LECT.push(L); sortLect(); await DB.put(L); AUD = null; go('lecture', L.id); diarizeTalk(L); return;
+  }
+  LECT.push(L); sortLect(); await DB.put(L);
+  const file = A.file; AUD = null;
+  toast('Nagranie zapisane. Przepisuję je na tekst…', 3500);
+  go('lecture', L.id);
+  audRun(L, file);
+}
+// transcribe the parts not done yet; can continue later from the stored file ("Dokończ wczytywanie")
+async function audRun(L, file){
+  if (IMPORTING) return;
+  IMPORTING = L.id; WORKING++;
+  try {
+    if (!file){
+      const rec = (await DB.byLid('audio', L.id)).find(r => r.file || r.talkPart === 0);
+      if (!rec){ L.imp = null; await DB.put(L); render(); toast('Pliku tego nagrania nie ma już na urządzeniu'); return; }
+      file = new File([rec.data], L.fileName || 'nagranie', {type:rec.type || ''});
+    }
+    const ext = audExt(L.fileName || file.name, file.type), key = isTalk(L) ? L.id + ':talk:0' : L.id + ':file';
+    if (!L.durationSec){ const d = await audDuration(file); if (d){ L.durationSec = Math.round(d); L.endedAt = L.startedAt + L.durationSec * 1000; } }
+    const parts = await audParts(file, ext, L.durationSec || 0, t => audMsg(t));
+    L.imp = {done:Math.min(L.imp && L.imp.done || 0, parts.length), total:parts.length}; await DB.put(L); if (VIEW.name === 'lecture' && VIEW.arg === L.id) render();
+    for (let i = L.imp.done; i < parts.length; i++){
+      const p = parts[i], tag = parts.length > 1 ? ' (część ' + (i + 1) + ' z ' + parts.length + ')' : '';
+      const seg = {blob:p.blob, ext:p.ext, wantSegs:true};
+      let text = null;
+      for (let tries = 1; text === null; tries++){
+        audMsg('Przepisuję nagranie na tekst' + tag + '…');
+        try { text = await transcribeSeg(seg, L, {}); }
+        catch (e){
+          if (e.daily || tries >= 6 || e.status === 400 || e.status === 413 || e.status === 422 || e.status === 401){ throw Object.assign(new Error(e.daily ? 'Wyczerpany dzienny limit Groq na transkrypcję. Dokończ wczytywanie jutro.' : e.status === 413 ? 'Ta część pliku jest za duża dla Groq.' : (e.message || String(e))), {stop:true}); }
+          const wait = Math.min(60, Math.max(e.retryAfter || 0, 5 * tries));
+          audMsg('Czekam ' + Math.round(wait) + ' s na limit Groq' + tag + '…'); await sleep(wait * 1000);
+        }
+      }
+      const rows = audRows(seg.segs, text, p.t0, key);
+      L.transcript.push(...rows); L.imp.done = i + 1;
+      if (!L.durationSec && seg.dur) L.durationSec = Math.round(p.t0 + seg.dur);
+      await DB.put(L); if (VIEW.name === 'lecture' && VIEW.arg === L.id){ RENDER_STILL = true; render(); }
+    }
+    if (!L.endedAt || L.endedAt <= L.startedAt){ L.endedAt = L.startedAt + (L.durationSec || ((L.transcript.slice(-1)[0] || {}).t || 0)) * 1000; }
+    L.imp = null; await DB.put(L);
+    IMPORTING = ''; WORKING--;
+    if (!L.transcript.length){ toast('W nagraniu nie rozpoznano mowy', 4000); render(); return; }
+    if (VIEW.name === 'lecture' && VIEW.arg === L.id) render();
+    await finishLecture(L, false);
+    return;
+  } catch (e){
+    toast(e.message || String(e), 6000);
+    const lm = $('#impmsg'); if (lm){ lm.className = 'err'; lm.textContent = e.message || String(e); }
+  } finally {
+    if (IMPORTING === L.id){ IMPORTING = ''; WORKING--; }
+    if (VIEW.name === 'lecture' && VIEW.arg === L.id){ RENDER_STILL = true; render(); }
+  }
+}
+function audPick(){ const f = $('#audf'); if (f){ f.value = ''; f.click(); } }
+async function audChosen(file){
+  if (!file) return;
+  if (!/^audio\//.test(file.type) && !AUD_EXT.test(file.name) && !/^video\/(mp4|quicktime|webm)/.test(file.type)){ toast('To nie wygląda na plik dźwiękowy (mp3, m4a, wav…)', 4000); return; }
+  if (file.size > 600 * 1048576){ toast('Plik jest za duży (ponad 600 MB)', 4000); return; }
+  const dur = await audDuration(file);
+  const guess = Math.max(0, (file.lastModified || Date.now()) - Math.round(dur * 1000));
+  const g = new Date(guess);
+  AUD = {file, name:file.name, size:file.size, dur, guess, date:ymd(g), time:pad2(g.getHours()) + ':' + pad2(g.getMinutes()), course:HOME_COURSE};
+  render(); const p = $('#audpanel'); if (p) p.scrollIntoView({block:'start', behavior:'smooth'});
+}
+function audPanel(){
+  const A = AUD, talk = START_MODE === 'talk', courses = Object.keys(CFG.courses);
+  const mb = (A.size / 1048576).toFixed(1).replace('.', ','), parts = A.size > audLim() ? Math.ceil(A.size / audPart()) : 1;
+  return '<section class="panel" id="audpanel"><h2 class="panel-title">' + icon('upload') + (talk ? 'Nagranie rozmowy z pliku' : 'Nagranie wykładu z pliku') + '</h2>' +
+    '<p class="aud-file"><b>' + esc(A.name) + '</b><span>' + mb + ' MB' + (A.dur ? ' · ' + fmtDur(A.dur) : '') + (parts > 1 ? ' · wyślę w ' + parts + ' częściach' : '') + '</span></p>' +
+    (talk ? '<label class="lbl" for="audcourse">Tytuł rozmowy (opcjonalnie)</label><input id="audcourse" value="' + esc(A.course || '') + '" placeholder="np. Konsultacje z promotorem" autocomplete="off" autocapitalize="sentences"' + (A.busy ? ' disabled' : '') + '>'
+      : '<label class="lbl" for="audcourse">Przedmiot</label><input id="audcourse" list="courses" value="' + esc(A.course || '') + '" placeholder="np. Prawo administracyjne" autocomplete="off" autocapitalize="sentences"' + (A.busy ? ' disabled' : '') + '><datalist id="courses">' + courses.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>') +
+    '<div class="aud-when"><div><label class="lbl" for="auddate">Data nagrania</label><input id="auddate" type="date" value="' + esc(A.date) + '"' + (A.busy ? ' disabled' : '') + '></div><div><label class="lbl" for="audtime">Godzina</label><input id="audtime" type="time" value="' + esc(A.time) + '"' + (A.busy ? ' disabled' : '') + '></div></div>' +
+    '<p class="help">Data z pliku – popraw, jeśli nagranie było kiedy indziej. Plik zostaje na urządzeniu do odsłuchu, tak jak nagranie z aplikacji.</p>' +
+    '<div class="row-btns aud-go"><button class="btn pri" data-act="audgo"' + (A.busy ? ' disabled' : '') + '>' + icon('check') + 'Wczytaj i zrób notatki</button><button class="btn ghost" data-act="audcancel"' + (A.busy ? ' disabled' : '') + '>Anuluj</button></div>' +
+    '<p id="audmsg" class="' + (A.err ? 'err' : 'mute') + '">' + esc(A.err || A.msg || '') + '</p></section>';
+}
+// on the lecture screen while the file is being transcribed, or when that stopped halfway
+function impPanel(L){
+  if (!L.imp) return '';
+  const busy = IMPORTING === L.id, done = L.imp.done || 0, total = L.imp.total || 0;
+  return '<section class="panel notice"><h2 class="panel-title">' + icon('upload') + (busy ? 'Przepisuję nagranie na tekst' : 'Wczytywanie przerwane') + '</h2>' +
+    '<p>' + esc(L.fileName || 'Nagranie z pliku') + (total ? ' – gotowe części: ' + done + ' z ' + total : '') + '.' + (busy ? ' Możesz w tym czasie korzystać z aplikacji.' : ' Plik jest na urządzeniu, więc można dokończyć od miejsca, w którym przerwało.') + '</p>' +
+    (busy ? '<p id="impmsg" class="mute"></p>' : '<div class="row-btns"><button class="btn pri" data-act="audresume" data-id="' + esc(L.id) + '">' + icon('redo') + 'Dokończ wczytywanie</button></div><p id="impmsg" class="mute"></p>') + '</section>';
 }
 
 /* ================= markdown ================= */
@@ -1136,6 +1333,7 @@ const ICONS = {
   lock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   brain:'<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/>',
   layers:'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   volume:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
 };
 const icon = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>';
@@ -1223,10 +1421,12 @@ function vHome(){
   if (R) main = '<section class="panel notice"><div class="rec-head"><span class="rec-dot"></span><b>' + (R.paused ? 'Pauza: ' : 'Nagrywanie trwa: ') + esc(R.lecture.course) + '</b></div><div class="row-btns"><button class="btn pri" data-act="back-rec">Wróć do nagrania</button></div></section>';
   else if (!ready && CFG.sttKey && !basesOk) main = '<section class="panel notice"><h2 class="panel-title">Popraw adres API</h2><p>' + BASE_MSG + '. Aplikacja nie wyśle klucza pod adres bez szyfrowania. Popraw go w ustawieniach (domyślny adres Groq: https://api.groq.com/openai/v1).</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button></div></section>';
   else if (!ready) main = '<section class="panel notice"><h2 class="panel-title">Połącz z usługą transkrypcji</h2><p>Aplikacja potrzebuje klucza API, żeby zamieniać mowę na tekst i pisać notatki. Wpisujesz go raz, zostaje tylko na tym urządzeniu.</p><div class="row-btns"><button class="btn pri" data-act="settings">Dodaj klucz API</button></div></section>';
+  else if (AUD) main = audPanel();
   else if (START_MODE === 'talk') main = '<section class="panel">' + modeSwitch() +
     '<label class="lbl" for="course">Tytuł rozmowy (opcjonalnie)</label>' +
     '<input id="course" placeholder="np. Konsultacje z promotorem" autocomplete="off" autocapitalize="sentences">' +
     '<button class="btn-rec" data-act="start" data-kind="talk"><span class="w" aria-hidden="true"></span>Nagraj rozmowę</button>' +
+    '<button class="btn ghost wide aud-pick" data-act="audpick">' + icon('upload') + 'Wczytaj nagranie z pliku</button>' +
     '<p class="help">' + (CFG.gladiaKey ? 'Po zakończeniu aplikacja rozpozna osoby po głosie (Gladia), a potem zrobi notatki: kto co powiedział, ustalenia i zadania. Telefon połóż między rozmówcami.' : 'Do rozpoznawania osób potrzebny jest darmowy klucz Gladia (10 godzin miesięcznie). Możesz nagrać rozmowę już teraz i dodać klucz w ustawieniach przed jej opracowaniem.') + '</p></section>';
   else main = '<section class="panel">' + modeSwitch() +
     '<label class="lbl" for="course">Przedmiot</label>' +
@@ -1234,6 +1434,7 @@ function vHome(){
     '<datalist id="courses">' + courses.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
     '<details class="hints"><summary>' + icon('next') + 'Słowa kluczowe dla transkrypcji</summary><textarea id="hints" placeholder="Zimmermann, k.p.a., decyzja administracyjna, WSA">' + esc((CFG.courses[cur] || {}).hints || '') + '</textarea><p class="help">Nazwiska, skróty i terminy, które mogą paść na wykładzie. Zapamiętuję je osobno dla każdego przedmiotu.</p><p class="help" id="autoterms" hidden></p></details>' +
     '<button class="btn-rec" data-act="start"><span class="w" aria-hidden="true"></span>Zacznij słuchać</button>' +
+    '<button class="btn ghost wide aud-pick" data-act="audpick">' + icon('upload') + 'Wczytaj nagranie z dyktafonu</button>' +
     '<p class="help">' + hint + '</p></section>';
   const full = STORE.failAt ? '<section class="panel notice tight" id="storewarn"><h2 class="panel-title">' + icon('alert') + 'Brakuje miejsca w pamięci</h2><p>' + (STORE.kind === 'audio' ? 'Część nagrania nie zapisała się do odsłuchu.' : 'Ostatni zapis się nie udał, więc nowe notatki mogą zniknąć po zamknięciu aplikacji.') + ' Pobierz kopię, a potem usuń stare nagrania w ustawieniach.</p><div class="row-btns"><button class="btn pri sm" data-act="exportfull">' + icon('download') + 'Pobierz kopię</button><button class="btn sec sm" data-act="settings">Ustawienia</button></div></section>' : '';
   const nRev = R ? 0 : reviewPool(0).length;
@@ -1415,8 +1616,8 @@ function vLecture(L){
   const ask = ASK[L.id];
   const nTr = (L.transcript || []).length, marks = Number(L.marks) || 0, nQuiz = quizCount(L.quiz);
   return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Archiwum</button><button class="icon-btn" data-act="edit" data-id="' + esc(L.id) + '" aria-label="Edytuj notatki">' + icon('edit') + '</button></header>' +
-    (isTalk(L) ? talkPanel(L) : '') +
-    (unfinished && !(isTalk(L) && L.talkState && L.talkState.state !== 'done') ? '<section class="panel notice"><h2 class="panel-title">Notatki są niepełne</h2><p>Nagranie zostało przerwane albo nie wszystko zdążyło się przetworzyć. Transkrypcja jest zapisana, więc notatki można z niej dokończyć.</p><div class="row-btns"><button class="btn pri" data-act="finish" data-id="' + esc(L.id) + '">Dokończ notatki</button></div></section>' : '') +
+    (isTalk(L) ? talkPanel(L) : '') + impPanel(L) +
+    (unfinished && !L.imp && IMPORTING !== L.id && !(isTalk(L) && L.talkState && L.talkState.state !== 'done') ? '<section class="panel notice"><h2 class="panel-title">Notatki są niepełne</h2><p>Nagranie zostało przerwane albo nie wszystko zdążyło się przetworzyć. Transkrypcja jest zapisana, więc notatki można z niej dokończyć.</p><div class="row-btns"><button class="btn pri" data-act="finish" data-id="' + esc(L.id) + '">Dokończ notatki</button></div></section>' : '') +
     studyPanel(L) +
     lectureTools(L, hasAudio, nQuiz, ask) +
     '<article class="paper">' +
@@ -4228,6 +4429,10 @@ document.addEventListener('click', async ev => {
   if (act === 'theme'){ haptic(); if (window.THEME) THEME.set(b.dataset.t); }
   else if (act === 'themetoggle'){ haptic(); if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
   else if (act === 'settings') go('settings');
+  else if (act === 'audpick') audPick();
+  else if (act === 'audgo') audStart();
+  else if (act === 'audcancel'){ AUD = null; render(); }
+  else if (act === 'audresume' && L) audRun(L, null);
   else if (act === 'ach'){ ACH_CAL.y = 0; go('ach'); }
   else if (act === 'achcal'){ const d = new Date(ACH_CAL.y, ACH_CAL.m + (+b.dataset.d), 1); ACH_CAL.y = d.getFullYear(); ACH_CAL.m = d.getMonth(); haptic(); const el = $('#achcal'); if (el) el.outerHTML = achCalHtml(achStats()); }
   else if (act === 'achrow'){
@@ -4376,6 +4581,7 @@ document.addEventListener('change', async ev => {
   if (ev.target.id === 'c-style'){ const c = ev.target.dataset.c; CFG.courses[c] = CFG.courses[c] || {}; if (ev.target.value) CFG.courses[c].style = ev.target.value; else delete CFG.courses[c].style; saveCfg(); toast('Styl zapisany. Nowe notatki z tego przedmiotu będą w tym stylu'); }
   if (ev.target.id === 'matf' && ev.target.files.length && MAT_ASK){ const f = ev.target.files[0]; MAT_PENDING = {file:f, course:MAT_ASK.course, lid:MAT_ASK.lid, name:f.name.replace(/\.pdf$/i, ''), kind:MAT_ASK.lid ? 'slides' : guessKind(f.name)}; MAT_ASK = null; render(); const mp = $('#matpanel'); if (mp) mp.scrollIntoView({block:'center'}); }
   if (ev.target.id === 'impimgf' && ev.target.files.length) addImportImages(ev.target.files);
+  if (ev.target.id === 'audf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; audChosen(f); }     // cleared: the same file can be picked again
   if (ev.target.classList && ev.target.classList.contains('imp-on') && IMP.items){ syncImportForm(); const n = IMP.items.filter(x => x.on).length; const bb = document.querySelector('[data-act=impadd]'); if (bb){ bb.textContent = 'Dodaj zaznaczone (' + n + ')'; bb.disabled = !n; } ev.target.closest('.imp-row').classList.toggle('off', !ev.target.checked); }
   if (ev.target.id === 'camf'){ const f = ev.target.files && ev.target.files[0]; if (f) takePhoto(f); setTimeout(() => { PICKING = false; }, 4000); }
   if (ev.target.id === 'impf' && ev.target.files[0]){
@@ -4522,6 +4728,9 @@ function cleanLecture(x){
   putV(L, 'parts', cArr(x.parts, 50, p => isObj(p) ? Object.assign({t0:cNum(p.t0) || 0}, typeof p.mime === 'string' && /^[\w\/;=.+ -]{1,60}$/.test(p.mime) ? {mime:p.mime} : {}) : null));
   putV(L, 'study', cleanStudyRec(x.study));
   putV(L, 'deckOff', cArr(x.deckOff, 50, d => cId(d)));
+  if (x.source === 'file') L.source = 'file';
+  putV(L, 'fileName', cStr(x.fileName, 160));
+  if (isObj(x.imp) && cInt(x.imp.done, 0, 1e4) !== undefined && cInt(x.imp.total, 0, 1e4) !== undefined) L.imp = {done:x.imp.done, total:x.imp.total};
   return L;
 }
 function cleanCourse(v){
@@ -4671,7 +4880,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.54';
+const APP_VERSION = '2026-12-06.55';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

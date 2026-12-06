@@ -44,6 +44,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - „Oznacz jako ważne” wrzuca ostatnie ok. 30 sekund do notatek, a „Zdjęcie” dołącza slajd albo tablicę w miejscu, w którym padły.
 - Bez zasięgu nic nie ginie: niewysłane fragmenty czekają na urządzeniu i wysyłają się później.
 - Pojęcia z prezentacji i podręcznika przedmiotu trafiają do rozpoznawania mowy jako podpowiedź, więc fachowe słowa rzadziej są przekręcane. Prezentację wystarczy dodać przed zajęciami.
+- Nagranie z innego dyktafonu (mp3, m4a, wav i inne) można wczytać z pliku: aplikacja przepisuje je na tekst i robi notatki jak z własnego nagrania, z odsłuchem i przejściem do transkrypcji. Duże pliki dzieli na części poniżej limitu Groq; przerwane wczytywanie można dokończyć później.
 
 **Po wykładzie: notatki do nauki**
 - Do przedmiotu dodajesz podręcznik i ustawę w PDF, do wykładu prezentację. Ustawę można też pobrać prosto z ISAP: wpisujesz nazwę, a aplikacja bierze aktualny tekst ujednolicony (albo najnowszy jednolity) i potem sprawdza, czy nie ma nowszego. Aplikacja układa tematy ze slajdów i do każdego dobiera strony podręcznika, artykuły ustawy oraz właściwy kawałek nagrania.
