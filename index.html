@@ -333,6 +333,56 @@ body.has-player #app{padding-bottom:96px}
 .fc-btn small{display:block;font-size:12px;line-height:16px;font-weight:400;opacity:.7;margin-top:3px;white-space:normal}
 .fc-wrap{animation:fc-enter .35s ease both}
 .view.still>*:not(.fc-wrap){animation:none}
+/* kinds of flashcards */
+.mode-seg{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;margin:14px 0 4px;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
+.mode-seg::-webkit-scrollbar{display:none}
+.mode-seg button{flex:1 0 auto;font:inherit;font-size:13.5px;line-height:18px;padding:8px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer;white-space:nowrap}
+.mode-seg button.on{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-ink);font-weight:600}
+.sx-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px 20px 20px;min-height:300px;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(0,0,0,.04),0 10px 30px rgba(0,0,0,.06);transition:border-color .25s var(--ease),box-shadow .25s var(--ease)}
+.sx-card.is-ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
+.sx-card.is-bad{border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
+.sx-load{align-items:center;justify-content:center;text-align:center;gap:12px;color:var(--ink2);font-size:15px}
+.sx-load small{font-size:12px;color:var(--ink3);max-width:260px}
+.sx-spin{width:26px;height:26px;border:2.5px solid var(--line);border-top-color:var(--ink2);border-radius:50%;animation:btnspin .8s linear infinite}
+.sx-q{font-size:20px;line-height:29px;color:var(--ink);margin-bottom:18px}
+.sx-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto}
+.sx-list{display:flex;flex-direction:column;gap:8px}
+.sx-opt{display:flex;align-items:center;justify-content:center;text-align:center;min-height:52px;height:auto;padding:12px 14px;border-radius:16px;font-size:16px;line-height:21px;white-space:normal;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+.sx-list .sx-opt{justify-content:flex-start;text-align:left}
+div.sx-opt.ok{background:color-mix(in srgb,var(--ok) 14%,var(--card));border-color:var(--ok);color:var(--ink);font-weight:600}
+div.sx-opt.bad{background:color-mix(in srgb,var(--danger) 12%,var(--card));border-color:var(--danger);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--danger) 70%,transparent)}
+div.sx-opt.dim{opacity:.5}
+.sx-type{display:flex;gap:8px;margin-top:auto}
+.sx-type input{flex:1;min-width:0;height:50px;font-size:17px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+.sx-type input:focus{outline:2px solid var(--ink2);outline-offset:1px}
+.sx-type .btn{height:50px}
+.sx-dunno{margin-top:12px;align-self:center;font-size:14px;color:var(--ink3)}
+.sx-typed{font-size:18px;line-height:26px;padding:10px 14px;border-radius:14px;border:1px solid var(--line)}
+.sx-typed.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--card))}
+.sx-typed.bad{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,var(--card));text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--danger) 60%,transparent)}
+.sx-res{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:16px;font-weight:600}
+.sx-res .ic{width:20px;height:20px}
+.sx-res.ok{color:var(--ok)}
+.sx-res.bad{color:var(--danger)}
+.sx-ans{margin-top:8px;font-size:15px;line-height:23px;color:var(--ink2)}
+.sx-ans b{display:block;font-size:17px;color:var(--ink);margin-bottom:4px}
+.sx-ans p{margin:0}
+.sx-ans .q-src{margin-top:10px}
+.sx-over{margin-top:12px;align-self:flex-start;font-size:14px}
+.sx-next{margin-top:18px}
+.sx-fail{margin:10px 2px}
+.mx{display:grid;grid-template-columns:1.25fr 1fr;gap:8px;align-items:start}
+.mx-col{display:flex;flex-direction:column;gap:8px}
+.mx-q,.mx-a{font:inherit;text-align:left;font-size:14px;line-height:19px;padding:10px 11px;border-radius:14px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .18s var(--ease),border-color .18s var(--ease),opacity .25s var(--ease)}
+.mx-a{font-weight:600}
+.mx-q.sel,.mx-a.sel{border-color:var(--ink);background:var(--card);box-shadow:0 0 0 1px var(--ink)}
+.mx-q.ok,.mx-a.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,var(--card));color:var(--ink2);cursor:default}
+.mx-q.bad,.mx-a.bad{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,var(--card))}
+.mx-sum{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.mx-row{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border-radius:12px;background:var(--raised);font-size:14px;line-height:19px;color:var(--ink2)}
+.mx-row b{color:var(--ink)}
+.mx-row.bad{box-shadow:inset 3px 0 0 var(--danger)}
+@media (prefers-reduced-motion: reduce){.sx-spin{animation-duration:1.6s}}
 @keyframes fc-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden}
 /* flashcards: which sources */
@@ -595,6 +645,6 @@ button:disabled{cursor:default}
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
-<script src="app.js?v=2026-12-06.44"></script>
+<script src="app.js?v=2026-12-06.45"></script>
 </body>
 </html>

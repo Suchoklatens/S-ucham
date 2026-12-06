@@ -1701,10 +1701,11 @@ function vQuiz(arg){
   const exam = ex ? '<p class="exam-note">' + icon('calendar') + '<span>' + esc(ex.text) + ' – ' + esc(dayOnly(evDate(ex.date))) + ' (' + daysTo(ex.date) + '). Powtórki są ułożone tak, żeby każde pytanie wróciło najpóźniej dzień wcześniej.</span></p>' : '';
   if (q && q.items.length && STUDY.on){
     const it = due[0], ag = it ? null : againNext(arg);
-    if (ag) return '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' +
-      flashCard('Runda na koniec: jeszcze ' + STUDY.again.filter(x => sameArg(x.arg, arg)).length + ' ' + plural(STUDY.again.filter(x => sameArg(x.arg, arg)).length, 'pytanie', 'pytania', 'pytań') + ' do utrwalenia', ag.it, ag.qi, ag.cap, true);
-    return '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + exam +
-      (it ? flashCard('Zostało teraz: ' + due.length + ' · opanowane: ' + known + ' z ' + q.items.length, it, q.items.indexOf(it), cap)
+    const top = '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>';
+    if (ag){ const rr = STUDY.again.filter(x => sameArg(x.arg, arg)).map(x => ({arg:x.arg, qi:x.qi, it:q.items[x.qi], cap})).filter(x => x.it);
+      return top + studyCard('Runda na koniec: jeszcze ' + rr.length + ' ' + plural(rr.length, 'pytanie', 'pytania', 'pytań') + ' do utrwalenia', rr, true); }
+    return top + exam +
+      (it ? studyCard('Zostało teraz: ' + due.length + ' · opanowane: ' + known + ' z ' + q.items.length, due.map(d => ({arg, qi:q.items.indexOf(d), it:d, cap})))
         : '<section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Opanowane: ' + known + ' z ' + q.items.length + '. ' + nextDueText(q.items, cap) + '</p><div class="row-btns"><button class="btn sec" data-act="studyoff">Wszystkie pytania</button></div></section>');
   }
   const study = willStudyQuiz(arg);
@@ -1718,7 +1719,7 @@ function vQuiz(arg){
 }
 const SYS_QUIZ = `Na podstawie notatek z wykładu ułóż pytania do powtórki przed egzaminem. Korzystaj wyłącznie z notatek: nie dodawaj faktów spoza nich. Pytania mają sprawdzać zrozumienie najważniejszych tez, definicji, podziałów i przykładów; punkty oznaczone „Ważne:” uwzględnij w pierwszej kolejności. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z notatek. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź"}]}, bez żadnego innego tekstu.`;
 // FSRS without minute steps: a question comes back after days, like in Fiszkoteka
-const STUDY = {on:false, show:false, again:[]};   // again: questions answered „Do powtórki” in this sitting, asked once more at the end
+const STUDY = {on:false, show:false, again:[], cur:null, view:null, ans:null, set:null};   // again: questions answered „Do powtórki” in this sitting, asked once more at the end
 const BOX_DAYS = [0, 1, 3, 7, 14, 30];     // the old fixed intervals: only when the FSRS file cannot be loaded (first use without internet)
 
 /* ---------- spaced repetition: FSRS from ts-fsrs (Open Spaced Repetition, MIT), file in vendor/ts-fsrs ---------- */
@@ -1837,7 +1838,7 @@ let CARD_LEAVING = false, RENDER_STILL = false;     // still: next card only, th
 async function cardExit(btn, g){
   if (CARD_LEAVING) return false;
   haptic();
-  const card = $('.fc'), grade = btn.closest('.fc-grade');
+  const card = $('.fc') || $('.sx-card'), grade = btn.closest('.fc-grade');
   if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
   CARD_LEAVING = true; if (grade) grade.style.pointerEvents = 'none';
   try {
@@ -1875,6 +1876,207 @@ function backNote(from, text){
   ], {duration:1300, easing:'ease-out', fill:'forwards'});
   setTimeout(() => n.remove(), 1400);
 }
+
+/* ---------- kinds of flashcards: turn over, true or false, pick the answer, type it, match pairs ---------- */
+// Every kind ends the same way: right counts like „Potrafię”, wrong like „Do powtórki” (tomorrow, and once more at
+// the end of this sitting). The extra material (a short answer, wrong options, a true and a false sentence) is made
+// by the model once per question, the first time a kind needs it, and kept with the question.
+const MODES = [['flip', 'Fiszka', 'Fiszka do odwrócenia'], ['tf', 'Prawda?', 'Prawda czy fałsz'], ['mc', 'Wybór', 'Wybierz odpowiedź'], ['type', 'Wpisz', 'Wpisz odpowiedź'], ['match', 'Pary', 'Połącz w pary']];
+const studyMode = () => MODES.some(m => m[0] === CFG.studyMode) ? CFG.studyMode : 'flip';
+const refKey = r => qKey(r.arg) + ':' + r.qi;
+const hasX = it => !!(it && it.x && it.x.k && Array.isArray(it.x.w) && it.x.w.length >= 2 && it.x.t && it.x.f);
+const EXTRA = {busy:false, fail:''};
+const SYS_QUIZ_PLUS = `Dostajesz pytania z odpowiedziami do nauki przed egzaminem z prawa. Dla każdego przygotuj materiał do innych rodzajów ćwiczeń:
+- "k": najkrótsza poprawna odpowiedź, 1–6 słów, wynikająca wprost z odpowiedzi (pojęcie, nazwa, przesłanka, skutek);
+- "w": trzy błędne odpowiedzi tej samej długości i tego samego rodzaju co "k", z tej samej dziedziny, wiarygodne, ale na pewno nieprawdziwe w świetle odpowiedzi; bez żartów i bez „żadne z powyższych”;
+- "t": jedno zdanie twierdzące, prawdziwe, oddające sedno odpowiedzi (bez słów „pytanie” i „odpowiedź”);
+- "f": to samo zdanie z jedną istotną zmianą, przez którą jest fałszywe (inny termin, inna przesłanka, inny skutek albo podmiot); nie dodawaj samego „nie”.
+Korzystaj tylko z podanych odpowiedzi. Pisz po polsku. Zwróć wyłącznie JSON: {"items":[{"i":1,"k":"…","w":["…","…","…"],"t":"…","f":"…"}]}.`;
+async function ensureExtras(refs){
+  const need = [], seen = new Set();
+  for (const r of refs){ if (r.it && !hasX(r.it) && !seen.has(r.it)){ seen.add(r.it); need.push(r); } if (need.length >= 20) break; }
+  if (!need.length || EXTRA.busy) return false;
+  EXTRA.busy = true; EXTRA.fail = '';
+  try {
+    const out = await chat(SYS_QUIZ_PLUS, need.map((r, i) => (i + 1) + '. Pytanie: ' + r.it.q + '\nOdpowiedź: ' + r.it.a).join('\n\n'));
+    const a = out.indexOf('{'), b = out.lastIndexOf('}'), got = JSON.parse(out.slice(a, b + 1)).items || [];
+    const clean = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const targets = new Map();
+    for (const g of Array.isArray(got) ? got : []){
+      const r = need[(parseInt(g && g.i, 10) || 0) - 1]; if (!r) continue;
+      const k = clean(g.k, 80), t = clean(g.t, 300), f = clean(g.f, 300);
+      const w = (Array.isArray(g.w) ? g.w : []).map(x => clean(x, 80)).filter(x => x && fold(x) !== fold(k)).slice(0, 3);
+      if (!k || w.length < 2 || !t || !f || fold(t) === fold(f)) continue;
+      r.it.x = {k, w, t, f};
+      const T = quizTarget(r.arg); if (T) targets.set(qKey(r.arg), T);
+    }
+    for (const T of targets.values()) await T.save();
+    if (!need.some(r => hasX(r.it))) EXTRA.fail = 'Model nie przygotował pytań do tego trybu.';
+  } catch (e){ EXTRA.fail = e instanceof SyntaxError ? 'Odpowiedź modelu była nieczytelna.' : (e.message || 'Błąd'); }
+  EXTRA.busy = false;
+  return true;
+}
+function lev(a, b){
+  if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+  let prev = Array.from({length:b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++){
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// typed answer: the short answer itself, with a typo or two, or all its key words (inflected forms count)
+function typedOk(typed, it){
+  const n = t => fold(t).replace(/[^a-z0-9]+/g, ' ').trim();
+  const u = n(typed), k = n(it.x ? it.x.k : ''); if (!u || !k) return false;
+  if (u === k) return true;
+  const L = Math.max(u.length, k.length);
+  if (L >= 4 && lev(u, k) <= Math.floor(L * .2)) return true;
+  const stem = w => w.slice(0, Math.max(4, Math.min(6, w.length - 2))), kw = k.split(' ').filter(w => w.length > 3);
+  const uw = u.split(' ').map(w => w.slice(0, 6));
+  return kw.length > 0 && kw.every(w => uw.some(x => x.startsWith(stem(w)) || stem(x) === stem(w)));
+}
+// each card shown gets its own draw: a true or a false sentence, the order of the options
+function viewFor(r){
+  const key = refKey(r);
+  if (!STUDY.view || STUDY.view.key !== key){
+    const o = Array.from({length:1 + (r.it.x ? r.it.x.w.length : 0)}, (_, i) => i);
+    for (let i = o.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+    STUDY.view = {key, tf:Math.random() < .5, order:o}; STUDY.ans = null;
+  }
+  return STUDY.view;
+}
+function modeBar(){
+  const m = studyMode();
+  return '<div class="mode-seg" role="tablist" aria-label="Rodzaj fiszek">' + MODES.map(([k, lab, full]) => '<button role="tab" aria-selected="' + (k === m) + '" aria-label="' + full + '" title="' + full + '"' + (k === m ? ' class="on"' : '') + ' data-act="smode" data-m="' + k + '">' + lab + '</button>').join('') + '</div>';
+}
+// the card for the chosen kind; refs = what is up next ({arg, qi, it, cap}), the first one is shown, pairs take five
+function studyCard(meta, refs, round){
+  const r = refs[0]; let m = studyMode();
+  STUDY.cur = r ? {arg:r.arg, qi:r.qi, round:!!round} : null;
+  if (m === 'match' && refs.length < 2) m = 'mc';                       // one question left: nothing to pair it with
+  if (m !== 'flip'){
+    const want = m === 'match' ? refs.slice(0, 5) : [r];
+    if (want.some(x => !hasX(x.it))){
+      if (!EXTRA.fail){
+        if (!EXTRA.busy) ensureExtras(refs.slice(0, 20)).then(() => { if (VIEW.name === 'quiz' || VIEW.name === 'review'){ RENDER_STILL = true; render(); } });
+        return modeBar() + '<div class="fc-wrap"><div class="mini-h">' + meta + '</div><div class="sx-card sx-load" role="status"><span class="sx-spin" aria-hidden="true"></span>Przygotowuję pytania do tego trybu…<small>Za pierwszym razem dla 20 najbliższych pytań; potem od razu.</small></div></div>';
+      }
+      if (!want.some(x => hasX(x.it))) return modeBar() + '<p class="help sx-fail">Tego trybu nie da się teraz przygotować (' + esc(EXTRA.fail) + '). <button class="linkish" data-act="sretry">Spróbuj jeszcze raz</button></p>' + flashCard(meta, r.it, r.qi, r.cap, round);
+    }
+    if (m === 'match') return modeBar() + matchCard(meta, refs.slice(0, 5).filter(x => hasX(x.it)), round);
+    return modeBar() + answerCard(meta, r, round, m);
+  }
+  return modeBar() + flashCard(meta, r.it, r.qi, r.cap, round);
+}
+function answerCard(meta, r, round, m){
+  const it = r.it, x = it.x, v = viewFor(r), A = STUDY.ans && STUDY.ans.key === v.key ? STUDY.ans : null;
+  const opt = (lab, cls, act) => act ? '<button class="btn sec sx-opt" ' + act + '>' + esc(lab) + '</button>' : '<div class="sx-opt' + (cls ? ' ' + cls : '') + '">' + esc(lab) + '</div>';
+  let body;
+  if (m === 'tf'){
+    body = '<span class="fc-tag">Prawda czy fałsz?</span><div class="sx-q">' + esc(v.tf ? x.t : x.f) + '</div><div class="sx-two">' +
+      (A ? opt('Prawda', v.tf ? 'ok' : A.pick === '1' ? 'bad' : '') + opt('Fałsz', !v.tf ? 'ok' : A.pick === '0' ? 'bad' : '')
+         : opt('Prawda', '', 'data-act="sans" data-v="1"') + opt('Fałsz', '', 'data-act="sans" data-v="0"')) + '</div>';
+  } else if (m === 'mc'){
+    const labs = v.order.map(i => i === 0 ? x.k : x.w[i - 1]);
+    body = '<span class="fc-tag">Wybierz odpowiedź</span><div class="sx-q">' + esc(it.q) + '</div><div class="sx-list">' +
+      labs.map((lab, j) => A ? opt(lab, v.order[j] === 0 ? 'ok' : A.pick === String(j) ? 'bad' : 'dim') : opt(lab, '', 'data-act="sans" data-v="' + j + '"')).join('') + '</div>';
+  } else {
+    body = '<span class="fc-tag">Wpisz odpowiedź</span><div class="sx-q">' + esc(it.q) + '</div>' +
+      (A ? '<div class="sx-typed ' + (A.ok ? 'ok' : 'bad') + '">' + esc(A.typed || '—') + '</div>'
+         : '<div class="sx-type"><input id="sxin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Krótko: pojęcie, nazwa, przesłanka" aria-label="Twoja odpowiedź"><button class="btn pri" data-act="sans" data-v="type">Sprawdź</button></div>' +
+           '<button class="linkish sx-dunno" data-act="sans" data-v="dunno">Nie wiem – pokaż odpowiedź</button>');
+  }
+  if (A){
+    body += '<div class="sx-res ' + (A.ok ? 'ok' : 'bad') + '">' + icon(A.ok ? 'check' : 'x') + (A.ok ? 'Dobrze' : m === 'tf' ? 'Nie – to zdanie jest ' + (v.tf ? 'prawdziwe' : 'fałszywe') : 'Źle') + '</div>' +
+      '<div class="sx-ans">' + (m !== 'tf' ? '<b>' + esc(x.k) + '</b>' : '') + '<p>' + esc(it.a) + '</p>' + quizSrcHtml(it) + '</div>' +
+      (m === 'type' && A.pick !== 'dunno' ? '<button class="linkish sx-over" data-act="sover">' + (A.ok ? 'Jednak źle – policz do powtórki' : 'Miałem rację – zalicz') + '</button>' : '') +
+      '<button class="btn pri wide sx-next" data-act="snext" data-g="' + (A.ok ? 3 : 1) + '"' + (round ? ' data-round="1"' : '') + '>Dalej</button>';
+  }
+  return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div><div class="sx-card' + (A ? (A.ok ? ' is-ok' : ' is-bad') : '') + '">' + body + '</div></div>';
+}
+function curRef(){
+  const c = STUDY.cur; if (!c) return null;
+  const T = quizTarget(c.arg), it = T && T.store.quiz && T.store.quiz.items[c.qi];
+  return it ? {arg:c.arg, qi:c.qi, it, cap:quizCap(c.arg), round:c.round} : null;
+}
+function studyAnswer(v){
+  const r = curRef(); if (!r || !hasX(r.it)) return;
+  const vw = viewFor(r), m = studyMode(); let ok, typed = '';
+  if (m === 'tf') ok = (v === '1') === vw.tf;
+  else if (m === 'mc') ok = vw.order[+v] === 0;
+  else if (v === 'dunno') ok = false;
+  else { typed = ($('#sxin') || {}).value || ''; if (!typed.trim()){ const i = $('#sxin'); if (i) i.focus(); return; } ok = typedOk(typed, r.it); }
+  STUDY.ans = {key:vw.key, ok, pick:v, typed};
+  haptic(); RENDER_STILL = true; render();
+  const n = $('.sx-next'); if (n) n.scrollIntoView({block:'nearest', behavior:'smooth'});
+}
+async function studyNext(b){
+  const g = +b.dataset.g, r = curRef(); if (!r) return;
+  if (!await cardExit(b, g)) return;
+  STUDY.ans = null; STUDY.view = null;
+  if (b.dataset.round) return againAnswer(g);
+  if (g === 1 && !STUDY.again.some(y => sameArg(y.arg, r.arg) && y.qi === r.qi)) STUDY.again.push({arg:r.arg, qi:r.qi});
+  gradeCard(r.arg, r.qi, g);
+}
+// pairs: up to five questions, their short answers shuffled; tap one of each. A wrong try marks that question.
+function matchCard(meta, refs, round){
+  const key = refs.map(refKey).join('|');
+  if (!STUDY.set || STUDY.set.key !== key){
+    const right = refs.map((_, i) => i); for (let i = right.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [right[i], right[j]] = [right[j], right[i]]; }
+    STUDY.set = {key, refs:refs.map(r => ({arg:r.arg, qi:r.qi})), right, done:[], miss:[], selQ:null, selA:null, round:!!round};
+  }
+  const S = STUDY.set, all = S.done.length === refs.length;
+  const head = '<span class="fc-tag">Połącz pytanie z odpowiedzią</span>';
+  if (all){
+    const good = refs.length - S.miss.length;
+    return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div><div class="sx-card ' + (S.miss.length ? 'is-bad' : 'is-ok') + '">' + head +
+      '<div class="sx-res ' + (S.miss.length ? 'bad' : 'ok') + '">' + icon(S.miss.length ? 'x' : 'check') + 'Od razu dobrze: ' + good + ' z ' + refs.length + '</div>' +
+      '<div class="mx-sum">' + refs.map((r, i) => '<div class="mx-row' + (S.miss.includes(i) ? ' bad' : '') + '"><span>' + esc(r.it.q) + '</span><b>' + esc(r.it.x.k) + '</b></div>').join('') + '</div>' +
+      (S.miss.length ? '<p class="help">' + (round ? 'Pomylone zostają w rundzie na koniec.' : 'Pomylone wrócą na końcu nauki i jutro.') + '</p>' : '') +
+      '<button class="btn pri wide sx-next" data-act="mnext" data-g="' + (S.miss.length ? 1 : 3) + '"' + (round ? ' data-round="1"' : '') + '>Dalej</button></div></div>';
+  }
+  return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div><div class="sx-card sx-match">' + head + '<div class="mx">' +
+    '<div class="mx-col">' + refs.map((r, i) => '<button class="mx-q' + (S.done.includes(i) ? ' ok' : '') + (S.selQ === i ? ' sel' : '') + '" data-act="mq" data-i="' + i + '"' + (S.done.includes(i) ? ' aria-disabled="true"' : '') + '>' + esc(r.it.q) + '</button>').join('') + '</div>' +
+    '<div class="mx-col">' + S.right.map(i => '<button class="mx-a' + (S.done.includes(i) ? ' ok' : '') + (S.selA === i ? ' sel' : '') + '" data-act="ma" data-i="' + i + '"' + (S.done.includes(i) ? ' aria-disabled="true"' : '') + '>' + esc(refs[i].it.x.k) + '</button>').join('') + '</div>' +
+    '</div></div></div>';
+}
+function matchTap(side, i, b){
+  const S = STUDY.set; if (!S || S.done.includes(i)) return;
+  if (side === 'q') S.selQ = S.selQ === i ? null : i; else S.selA = S.selA === i ? null : i;
+  document.querySelectorAll('.mx-q').forEach(e => e.classList.toggle('sel', +e.dataset.i === S.selQ));
+  document.querySelectorAll('.mx-a').forEach(e => e.classList.toggle('sel', +e.dataset.i === S.selA));
+  if (S.selQ == null || S.selA == null) return;
+  const q = S.selQ, a = S.selA; S.selQ = S.selA = null;
+  const qe = document.querySelector('.mx-q[data-i="' + q + '"]'), ae = document.querySelector('.mx-a[data-i="' + a + '"]');
+  if (q === a){
+    S.done.push(q); haptic();
+    [qe, ae].forEach(e => { if (e){ e.classList.remove('sel'); e.classList.add('ok'); e.setAttribute('aria-disabled', 'true'); if (!calm()) e.animate([{transform:'scale(1)'}, {transform:'scale(1.04)', offset:.4}, {transform:'scale(1)'}], {duration:320, easing:'ease-out'}); } });
+    if (S.done.length === S.refs.length) setTimeout(() => { RENDER_STILL = true; render(); }, 380);
+  } else {
+    if (!S.miss.includes(q)) S.miss.push(q);
+    [qe, ae].forEach(e => { if (e){ e.classList.remove('sel'); e.classList.add('bad'); if (!calm()) e.animate([{transform:'translateX(0)'}, {transform:'translateX(-6px)'}, {transform:'translateX(5px)'}, {transform:'translateX(-3px)'}, {transform:'translateX(0)'}], {duration:360, easing:'ease-out'}); setTimeout(() => e.classList.remove('bad'), 600); } });
+  }
+}
+async function matchNext(b){
+  const S = STUDY.set; if (!S) return;
+  if (!await cardExit(b, +b.dataset.g)) return;
+  STUDY.set = null;
+  if (S.round){
+    const keep = [];
+    S.refs.forEach((r, i) => { const at = STUDY.again.findIndex(x => sameArg(x.arg, r.arg) && x.qi === r.qi); if (at >= 0){ const x = STUDY.again.splice(at, 1)[0]; if (S.miss.includes(i)) keep.push(x); } });
+    STUDY.again.push(...keep); render(); return;
+  }
+  const saved = new Map();
+  S.refs.forEach((r, i) => {
+    const g = S.miss.includes(i) ? 1 : 3, T = gradeCard(r.arg, r.qi, g, true);
+    if (T) saved.set(qKey(r.arg), T);
+    if (g === 1 && !STUDY.again.some(y => sameArg(y.arg, r.arg) && y.qi === r.qi)) STUDY.again.push({arg:r.arg, qi:r.qi});
+  });
+  for (const T of saved.values()) await T.save();
+  render();
+}
 // A burst of confetti shot upwards from a button.
 function confetti(from){
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1905,7 +2107,7 @@ function dueAfter(due, g, now){
   const tomorrow = dayStart(+now + 86400000);
   return g === 1 ? tomorrow : Math.max(dayStart(due), tomorrow);
 }
-function gradeCard(arg, qi, g){
+function gradeCard(arg, qi, g, quiet){
   const T = quizTarget(arg), it = T.store.quiz.items[qi]; if (!it || !(g >= 1 && g <= 4)) return;
   const now = new Date();
   if (FSRS_LIB){
@@ -1916,6 +2118,7 @@ function gradeCard(arg, qi, g){
     it.box = ok ? Math.min(5, (it.box || 0) + 1) : 0;
     it.due = capDue(dueAfter(+now + BOX_DAYS[Math.max(1, it.box)] * 86400000, ok ? 3 : 1, now), quizCap(arg));
   }
+  if (quiet) return T;
   T.save(); STUDY.show = false; render();
 }
 const sameArg = (a, b) => a && b && a.kind === b.kind && (a.id || '') === (b.id || '') && (a.course || '') === (b.course || '');
@@ -1951,12 +2154,13 @@ function vReview(){
   const head = '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Zakończ</button></header>';
   const ag = c ? null : againNext(null);
   if (ag){ REVIEW.cur = null; const n = STUDY.again.length;
-    return head + '<div class="eyebrow">' + esc(ag.T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(ag.T.title) + '</h1>' + flashCard('Runda na koniec: jeszcze ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + ' do utrwalenia', ag.it, ag.qi, ag.cap, true); }
+    const rr = STUDY.again.map(x => { const T = quizTarget(x.arg), it = T && T.store.quiz && T.store.quiz.items[x.qi]; return it ? {arg:x.arg, qi:x.qi, it, cap:quizCap(x.arg)} : null; }).filter(Boolean);
+    return head + '<div class="eyebrow">' + esc(ag.T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(ag.T.title) + '</h1>' + studyCard('Runda na koniec: jeszcze ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + ' do utrwalenia', rr, true); }
   if (!c){ REVIEW.cur = null; return head + '<h1 class="page-title">Powtórka</h1><section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Kolejne pytania wrócą, gdy przyjdzie ich termin. Liczbę pytań na dany dzień zobaczysz na ekranie głównym.</p><div class="row-btns"><button class="btn pri" data-act="home">Wróć</button></div></section>'; }
   REVIEW.cur = {arg:c.arg, qi:c.qi};
   const ex = nextExam(quizCourse(c.arg));
   return head + '<div class="eyebrow">' + esc(c.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(c.title) + '</h1>' +
-    flashCard('Zostało na dziś: ' + pool.length + (ex ? ' · ' + esc(ex.text) + ' ' + daysTo(ex.date) : ''), c.it, c.qi, c.cap);
+    studyCard('Zostało na dziś: ' + pool.length + (ex ? ' · ' + esc(ex.text) + ' ' + daysTo(ex.date) : ''), pool.map(p => ({arg:p.arg, qi:p.qi, it:p.it, cap:p.cap})));
 }
 
 /* ---------- Anki: a text file Anki imports as notes (File → Import), with the deck, tags and a stable id ---------- */
@@ -3673,7 +3877,7 @@ let PRESSED = null;
 document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
 // A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
 // because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
-const PRESS_SEL = '.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
+const PRESS_SEL = '.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let PRESS = null;
 document.addEventListener('pointerdown', ev => {
@@ -3730,6 +3934,13 @@ document.addEventListener('click', async ev => {
     rows.forEach(o => all ? sel.delete(o.id) : sel.add(o.id)); render();
   }
   else if (act === 'qsrc') openOwnSource(QSRC[+b.dataset.i]);
+  else if (act === 'smode'){ haptic(); CFG.studyMode = b.dataset.m; saveCfg(); STUDY.view = STUDY.ans = STUDY.set = null; STUDY.show = false; EXTRA.fail = ''; RENDER_STILL = true; render(); }
+  else if (act === 'sretry'){ EXTRA.fail = ''; RENDER_STILL = true; render(); }
+  else if (act === 'sans') studyAnswer(b.dataset.v);
+  else if (act === 'sover'){ if (STUDY.ans){ STUDY.ans.ok = !STUDY.ans.ok; RENDER_STILL = true; render(); } }
+  else if (act === 'snext') studyNext(b);
+  else if (act === 'mq' || act === 'ma') matchTap(act === 'mq' ? 'q' : 'a', +b.dataset.i, b);
+  else if (act === 'mnext') matchNext(b);
   else if (act === 'forceupd') forceUpdate(b);
   else if (act === 'quizanki'){ const T = quizTarget(VIEW.arg); if (T && quizCount(T.store.quiz)) saveFile(new Blob([ankiTxt(VIEW.arg)], {type:'text/plain;charset=utf-8'}), ('Anki - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.txt'); }
   else if (act === 'quizdocx'){ const T = quizTarget(VIEW.arg); saveFile(buildDocx(quizMd(VIEW.arg)), ('Powtórka - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.docx'); }
@@ -3812,7 +4023,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'impdrop'){ IMP.text = ($('#imptext') || {}).value || ''; IMP.images.splice(parseInt(b.dataset.i, 10), 1); render(); }
   else if (act === 'impread') readImport();
   else if (act === 'impadd') addImported();
-  else if (act === 'studyon'){ try { await loadFsrs(); } catch {} NAV_ANIM = 'fwd'; STUDY.on = true; STUDY.show = false; STUDY.again = []; render(); window.scrollTo(0, 0); }
+  else if (act === 'studyon'){ try { await loadFsrs(); } catch {} NAV_ANIM = 'fwd'; STUDY.view = STUDY.ans = STUDY.set = null; STUDY.on = true; STUDY.show = false; STUDY.again = []; render(); window.scrollTo(0, 0); }
   else if (act === 'studyoff'){ NAV_ANIM = 'back'; STUDY.on = false; STUDY.again = []; render(); }
   else if (act === 'flip') flipCard(b);
   else if (act === 'grade' && b.dataset.round){ const g = parseInt(b.dataset.g, 10); if (await cardExit(b, g)) againAnswer(g); }
@@ -3852,6 +4063,7 @@ document.addEventListener('change', async ev => {
   if (ev.target.id === 'course'){ const h = $('#hints'); if (h) h.value = (CFG.courses[ev.target.value.trim()] || {}).hints || ''; fillAutoTerms(); }
 });
 document.addEventListener('input', ev => { if (ev.target.id === 'qpn') qpSetN(ev.target.value, true); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'sxin'){ ev.preventDefault(); studyAnswer('type'); } });
 document.addEventListener('focusout', ev => { if (ev.target.id === 'qpn') qpSetN(ev.target.value); });
 document.addEventListener('change', ev => {
   const k = ev.target.dataset && ev.target.dataset.qp; if (!k || VIEW.name !== 'quiz') return;
@@ -3908,6 +4120,8 @@ function cleanQuiz(q){
     putV(o, 'box', cInt(it.box, 0, 5)); putV(o, 'due', cNum(it.due));
     putV(o, 'f', cFsrs(it.f));
     putV(o, 'r', cArr(it.r, 3, x => Array.isArray(x) && x.length === 2 && cId(x[0]) && cInt(x[1], 0, 1999) !== undefined ? [x[0], x[1]] : undefined));
+    if (isObj(it.x)){ const k = cStr(it.x.k, 80), t = cStr(it.x.t, 300), f = cStr(it.x.f, 300), w = cArr(it.x.w, 3, y => cStr(y, 80));
+      if (k && t && f && w && w.length >= 2) o.x = {k, w, t, f}; }
     putV(o, 's', cArr(it.s, 3, x => {
       if (!isObj(x) || !Object.hasOwn(MAT_KIND, x.kind) || !cStr(x.name, 200)) return undefined;
       const r = {kind:x.kind, name:cStr(x.name, 200), label:cStr(x.label, 120) || ''};
@@ -4132,7 +4346,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.44';
+const APP_VERSION = '2026-12-06.45';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
