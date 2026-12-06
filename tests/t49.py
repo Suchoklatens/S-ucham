@@ -71,7 +71,21 @@ async def main():
         # ---- the screen
         await page.click('.streak-row'); await page.wait_for_selector('.ach-streak')
         ok('home strip opens the achievements', await page.locator('.page-title').inner_text() == 'Osiągnięcia')
-        ok('heat map: 18 weeks x 7 days, today outlined', await page.locator('.hm i').count() == 126 and await page.locator('.hm i.hn').count() == 1)
+        dim = await page.evaluate("new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate()")
+        ok('calendar: this month, every day, today outlined, Monday first', await page.locator('.ac-d:not(.pad)').count() == dim and await page.locator('.ac-d.hn').count() == 1 and (await page.locator('.ac-grid .cal-w').all_inner_texts())[0] == 'Pn', dim)
+        ok('next month locked at the current one', await page.locator('[data-act=achcal][data-d="1"]').is_disabled())
+        info = await page.inner_text('#acinfo')
+        ok('today described under the calendar', 'dzień zaliczony' in info or 'odpowied' in info or 'nagranie' in info, info)
+        m0 = await page.inner_text('.ach-cal .cal-month')
+        await page.click('[data-act=achcal][data-d="-1"]'); await page.wait_for_timeout(150)
+        m1 = await page.inner_text('.ach-cal .cal-month')
+        ok('arrow back: the previous month (data from the seed reaches it)', m1 != m0 and not await page.locator('[data-act=achcal][data-d="1"]').is_disabled(), [m0, m1])
+        await page.click('[data-act=achcal][data-d="1"]'); await page.wait_for_timeout(150)
+        ok('arrow forward: back to this month', await page.inner_text('.ach-cal .cal-month') == m0)
+        day = page.locator('.ac-d.h1').first
+        if await day.count():
+            await day.click(); await page.wait_for_timeout(100)
+            ok('tap on a day: what was done that day', 'odpowied' in await page.inner_text('#acinfo') and 'sel' in (await day.get_attribute('class')).split(), await page.inner_text('#acinfo'))
         ok('7 badges with levels, 6 hidden tiles (1 unlocked)', await page.locator('.ach-row').count() == 7 and await page.locator('.ach-tile').count() == 6 and await page.locator('.ach-tile:not(.locked)').count() == 1)
         txt = await page.inner_text('.ach-list')
         ok('progress shown: "Słuchacz" 4 / 5, "Pamięć słonia" Brąz', '4 / 5' in txt and 'Pamięć słonia' in txt and 'Brąz' in txt, txt[:400])

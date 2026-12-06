@@ -473,20 +473,27 @@ div.sx-opt.dim{opacity:.5}
 .as-today{display:flex;align-items:center;gap:6px;margin:14px 0 0;font-size:14px;line-height:20px;color:var(--ink2)}
 .as-today.ok{color:var(--ok);font-weight:500}
 .as-today .ic{width:16px;height:16px}
-.heat{display:flex;gap:6px;margin-top:16px}
-.hm-d{display:grid;grid-template-rows:repeat(7,1fr);gap:3px;font-size:10px;line-height:1;color:var(--ink3)}
-.hm-d i{font-style:normal;display:flex;align-items:center;height:100%}
-.hm{flex:1;display:grid;grid-template-rows:repeat(7,auto);grid-auto-flow:column;grid-auto-columns:1fr;gap:3px}
-.hm i,.hm-leg i{display:block;aspect-ratio:1;border-radius:3px;background:var(--raised)}
-.hm i.h1,.hm-leg i.h1{background:color-mix(in srgb,var(--flame) 28%,var(--raised))}
-.hm i.h2,.hm-leg i.h2{background:color-mix(in srgb,var(--flame) 62%,var(--raised))}
-.hm i.h3{background:var(--flame)}
-.hm i.hz,.hm-leg i.hz{background:var(--raised);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--t4) 70%,transparent)}
-.hm i.hn{outline:1.5px solid var(--ink2);outline-offset:1px}
-.hm i.hm-f{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
-.hm-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:12px;line-height:16px;color:var(--ink3)}
-.hm-leg span{display:inline-flex;align-items:center;gap:6px}
-.hm-leg i{width:11px;height:11px}
+.ach-cal{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.ac-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px 2px}
+.ac-d{justify-self:center;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:400 15px/1 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);background:transparent;-webkit-tap-highlight-color:transparent}
+.ac-d.pad{visibility:hidden}
+.ac-d.h1,.ac-leg i.h1{background:color-mix(in srgb,var(--flame) 26%,var(--card))}
+.ac-d.h2,.ac-leg i.h2{background:color-mix(in srgb,var(--flame) 70%,var(--card))}
+.ac-d.h2{font-weight:600}
+.ac-d.h3{background:var(--flame);color:#fff;font-weight:600}
+.ac-d.hz,.ac-leg i.hz{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--t4) 75%,transparent)}
+.ac-d.hn{font-weight:700;box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--ink2)}
+.ac-d.sel:not(.hn){box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--ink3)}
+.ac-d.hz.hn{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--t4) 75%,transparent),0 0 0 2px var(--card),0 0 0 3.5px var(--ink2)}
+.ac-d.fut{color:var(--ink3);opacity:.5}
+.ac-d:disabled{opacity:.5}
+.ac-info{margin:12px 2px 0;font-size:13px;line-height:19px;color:var(--ink2);min-height:19px}
+.ac-info b{font-weight:600;color:var(--ink)}
+.ac-leg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:10px;font-size:12px;line-height:16px;color:var(--ink3)}
+.ac-leg span{display:inline-flex;align-items:center;gap:6px}
+.ac-leg i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.ac-leg .ac-sum{margin-left:auto}
+.ach-cal .icon-btn:disabled{opacity:.3}
 .streak-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px 10px 10px;margin:0 0 12px;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--ink)}
 .sr-fl{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--flame) 14%,var(--card));color:var(--flame)}
 .sr-fl .ic{width:20px;height:20px;fill:color-mix(in srgb,var(--flame) 30%,transparent)}
@@ -775,6 +782,6 @@ button:disabled{cursor:default}
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
-<script src="app.js?v=2026-12-06.51"></script>
+<script src="app.js?v=2026-12-06.52"></script>
 </body>
 </html>

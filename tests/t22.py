@@ -199,7 +199,7 @@ async def main():
         await page.click('[data-act=studycancel]')
 
         # ---------- 9. layout ----------
-        await page.click('.back[data-act=home]'); await page.click('.entry[data-id="Ladm"]'); await page.wait_for_timeout(300)
+        await page.click('.back[data-act=home]'); await page.click('.entry[data-id="Ladm"]'); await page.wait_for_timeout(800)   # after the page entrance (0.56 s, slides 22 px sideways)
         ok('no horizontal scroll at 390 px (light)', await page.evaluate("document.documentElement.scrollWidth") <= 390)
         await page.screenshot(path=os.path.join(HERE, 't22-light.png'), full_page=True)
         await page.emulate_media(color_scheme='dark'); await page.wait_for_timeout(200)

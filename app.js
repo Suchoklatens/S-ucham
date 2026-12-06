@@ -2364,6 +2364,38 @@ function achStrip(){
   const sub = s.todayOk ? 'dzisiaj zaliczone' : s.cur ? 'dziś jeszcze ' + left + ' ' + plural(left, 'fiszka', 'fiszki', 'fiszek') + ' albo wykład' : 'zacznij nową serię';
   return '<button class="streak-row' + (s.todayOk ? ' ok' : '') + '" data-act="ach"><span class="sr-fl">' + icon('flame') + '</span><span class="sr-t"><b>' + s.cur + ' ' + plural(s.cur, 'dzień', 'dni', 'dni') + ' z rzędu</b><span>' + sub + '</span></span><span class="sr-go">Osiągnięcia' + icon('next') + '</span></button>';
 }
+// the streak calendar: a real month, Monday first, with arrows to earlier months; a tap on a day says what was done that day
+const ACH_CAL = {y:0, m:0, sel:''};
+const dayLevel = x => dayOk(x) ? ((x.n >= 40 || (x.rec >= ACH_DAY.recSec && x.n >= ACH_DAY.answers)) ? 3 : 2) : x && (x.n || x.rec) ? 1 : 0;
+function achCalHtml(st){
+  const now = new Date(), today = todayYmd();
+  if (!ACH_CAL.sel){ ACH_CAL.y = now.getFullYear(); ACH_CAL.m = now.getMonth(); ACH_CAL.sel = today; }
+  const y = ACH_CAL.y, m = ACH_CAL.m, first = new Date(y, m, 1), dim = new Date(y, m + 1, 0).getDate(), pad = (first.getDay() + 6) % 7;
+  const firstData = Object.keys(st.days).filter(k => YMD_RE.test(k)).sort()[0] || today;
+  const atNow = y === now.getFullYear() && m === now.getMonth(), atFirst = y * 12 + m <= +firstData.slice(0, 4) * 12 + (+firstData.slice(5, 7) - 1);
+  const cells = []; let okDays = 0;
+  for (let i = 0; i < pad; i++) cells.push('<span class="ac-d pad"></span>');
+  for (let d = 1; d <= dim; d++){
+    const k = y + '-' + pad2(m + 1) + '-' + pad2(d), x = st.days[k], fut = k > today, lv = fut ? 0 : dayLevel(x), fz = st.streak.frozen.has(k);
+    if (lv >= 2) okDays++;
+    cells.push('<button class="ac-d h' + lv + (fz ? ' hz' : '') + (k === today ? ' hn' : '') + (fut ? ' fut' : '') + (k === ACH_CAL.sel ? ' sel' : '') + '" data-act="achday" data-d="' + k + '"' + (fut ? ' disabled' : '') +
+      ' aria-label="' + esc(evDate(k).toLocaleDateString('pl-PL', {day:'numeric', month:'long'})) + (lv >= 2 ? ', dzień zaliczony' : lv ? ', trochę nauki' : '') + (fz ? ', wolne' : '') + '">' + d + '</button>');
+  }
+  return '<div class="ach-cal" id="achcal"><div class="cal-nav"><button class="icon-btn" data-act="achcal" data-d="-1" aria-label="Poprzedni miesiąc"' + (atFirst ? ' disabled' : '') + '>' + icon('back') + '</button>' +
+    '<div class="cal-month">' + MONTHS[m] + ' ' + y + '</div><button class="icon-btn flip" data-act="achcal" data-d="1" aria-label="Następny miesiąc"' + (atNow ? ' disabled' : '') + '>' + icon('back') + '</button></div>' +
+    '<div class="ac-grid">' + WDAYS.map(w => '<span class="cal-w">' + w + '</span>').join('') + cells.join('') + '</div>' +
+    '<p class="ac-info" id="acinfo">' + achDayInfo(st, ACH_CAL.sel) + '</p>' +
+    '<div class="ac-leg"><span><i class="h1"></i>trochę</span><span><i class="h2"></i>dzień zaliczony</span><span><i class="hz"></i>wolne</span><span class="ac-sum">' + (okDays ? 'Zaliczone w tym miesiącu: ' + okDays : '') + '</span></div></div>';
+}
+function achDayInfo(st, k){
+  if (!k) return '';
+  const x = st.days[k] || {n:0, rec:0}, parts = [];
+  if (x.n) parts.push(x.n + ' ' + plural(x.n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi'));
+  if (x.rec) parts.push('nagranie ' + Math.round(x.rec / 60) + ' min');
+  const day = cap1(evDate(k).toLocaleDateString('pl-PL', {weekday:'long', day:'numeric', month:'long'}));
+  const what = st.streak.frozen.has(k) ? 'wolne – seria trwa dalej' : dayOk(x) ? 'dzień zaliczony' : parts.length ? 'za mało, żeby zaliczyć dzień' : k === todayYmd() ? 'jeszcze nic' : 'bez nauki';
+  return '<b>' + esc(day) + ':</b> ' + (parts.length ? parts.join(', ') + ' – ' : '') + what;
+}
 function vAch(){
   const A = achData(), st = achStats(), s = st.streak, today = todayYmd();
   const head = '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Wróć</button></header>';
@@ -2371,19 +2403,10 @@ function vAch(){
   const todayTxt = s.todayOk ? icon('check') + 'Dzisiejszy dzień zaliczony'
     : s.today.n ? 'Dziś: ' + s.today.n + ' ' + plural(s.today.n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi') + '. Jeszcze ' + left + ' albo wszystkie fiszki na dziś'
     : 'Dzień zaliczysz: 10 fiszek, wszystkie na dziś albo nagrany wykład (10+ min)';
-  // the last 18 weeks, a column a week, Monday on top
-  const WEEKS = 18, start = ymdAdd(weekOf(today), -7 * (WEEKS - 1)), cells = [];
-  for (let i = 0; i < WEEKS * 7; i++){
-    const k = ymdAdd(start, i), x = st.days[k];
-    if (k > today){ cells.push('<i class="hm-f"></i>'); continue; }
-    const ok = dayOk(x), lv = ok ? ((x.n >= 40 || (x.rec >= ACH_DAY.recSec && x.n >= ACH_DAY.answers)) ? 3 : 2) : x && (x.n || x.rec) ? 1 : 0;
-    cells.push('<i class="h' + lv + (s.frozen.has(k) ? ' hz' : '') + (k === today ? ' hn' : '') + '" title="' + esc(fmtShort(evDate(k))) + (x && x.n ? ': ' + x.n + ' odp.' : '') + (x && x.rec ? ', nagranie ' + Math.round(x.rec / 60) + ' min' : '') + (s.frozen.has(k) ? ' (wolne)' : '') + '"></i>');
-  }
   const streak = '<section class="panel ach-streak">' +
     '<div class="as-top"><span class="as-fl' + (s.cur ? ' on' : '') + '">' + icon('flame') + '</span><div><div class="as-n">' + s.cur + '</div><div class="as-l">' + plural(s.cur, 'dzień', 'dni', 'dni') + ' z rzędu</div></div><div class="as-best"><small>Najdłuższa</small><b>' + st.best + ' ' + plural(st.best, 'dzień', 'dni', 'dni') + '</b></div></div>' +
     '<p class="as-today' + (s.todayOk ? ' ok' : '') + '">' + todayTxt + '</p>' +
-    '<div class="heat" role="img" aria-label="Dni nauki z ostatnich 18 tygodni"><span class="hm-d"><i>Pn</i><i></i><i>Śr</i><i></i><i>Pt</i><i></i><i>Nd</i></span><span class="hm">' + cells.join('') + '</span></div>' +
-    '<div class="hm-leg"><span><i class="h1"></i>trochę</span><span><i class="h2"></i>dzień zaliczony</span><span><i class="h0 hz"></i>wolne</span></div>' +
+    achCalHtml(st) +
     '<p class="help">Wolne: raz w tygodniu jeden opuszczony dzień nie przerywa serii. ' + (s.freeUsed ? 'W tym tygodniu już wykorzystane.' : 'W tym tygodniu jeszcze dostępne.') + '</p></section>';
   let have = 0;
   const top = ACH_TIERS.length;
@@ -4189,7 +4212,9 @@ document.addEventListener('click', async ev => {
   if (act === 'theme'){ haptic(); if (window.THEME) THEME.set(b.dataset.t); }
   else if (act === 'themetoggle'){ haptic(); if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
   else if (act === 'settings') go('settings');
-  else if (act === 'ach') go('ach');
+  else if (act === 'ach'){ ACH_CAL.sel = ''; go('ach'); }
+  else if (act === 'achcal'){ const d = new Date(ACH_CAL.y, ACH_CAL.m + (+b.dataset.d), 1); ACH_CAL.y = d.getFullYear(); ACH_CAL.m = d.getMonth(); const now = new Date(), cur = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); ACH_CAL.sel = cur ? todayYmd() : ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)); haptic(); const el = $('#achcal'); if (el) el.outerHTML = achCalHtml(achStats()); }
+  else if (act === 'achday'){ ACH_CAL.sel = b.dataset.d; document.querySelectorAll('.ac-d.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); const i = $('#acinfo'); if (i) i.innerHTML = achDayInfo(achStats(), ACH_CAL.sel); }
   else if (act === 'achrow' || act === 'achtile'){
     const id = b.dataset.id, open = !ACH_OPEN.has(id); open ? ACH_OPEN.add(id) : ACH_OPEN.delete(id); haptic();
     b.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open));
@@ -4632,7 +4657,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.51';
+const APP_VERSION = '2026-12-06.52';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
