@@ -3545,7 +3545,8 @@ function vSettings(){
     '<details style="margin-top:12px"><summary>' + icon('next') + 'Inny dostawca do notatek</summary><label class="check"><input type="checkbox" id="llmSame"' + (CFG.llmSame ? ' checked' : '') + '>Ten sam klucz i adres co transkrypcja</label><label class="lbl" for="llmBase">Adres API zgodny z OpenAI</label><input id="llmBase" value="' + esc(CFG.llmBase) + '" placeholder="https://openrouter.ai/api/v1" autocapitalize="off" spellcheck="false"><label class="lbl" for="llmKey">Klucz</label><input id="llmKey" type="password" value="' + esc(CFG.llmKey) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></details>' +
     '<div class="row-btns" style="margin-top:20px"><button class="btn sec" data-act="savecfg">Zapisz</button></div></section>' +
     '<section class="panel"><h2 class="panel-title">Pamięć urządzenia</h2><p class="help" style="margin-top:0">Nagrania zostają na urządzeniu, żeby można było odsłuchać fragment wykładu. Godzina nagrania to ok. 15 MB.</p><div id="stor" class="mute" style="margin:12px 0 0">Sprawdzam…</div><div class="row-btns" style="margin-top:16px"><button class="btn sec sm" data-act="delold">' + icon('trash') + 'Usuń nagrania starsze niż 30 dni</button></div></section>' +
-    '<section class="panel"><h2 class="panel-title">Kopia archiwum</h2><p class="help" style="margin-top:0">Wszystko jest zapisane w pamięci tej przeglądarki. Safari może ją wyczyścić, jeśli długo nie otwierasz strony, więc co jakiś czas zrób kopię. Aplikacja przypomni o niej po tygodniu. Kopia (plik ZIP) zawiera notatki, transkrypcje, kalendarz, pytania z postępem powtórek, zdjęcia i materiały. Nie zawiera nagrań dźwięku.</p><div class="row-btns" style="margin-top:16px"><button class="btn pri sm" data-act="exportfull">' + icon('download') + 'Pobierz kopię</button><button class="btn sec sm" data-act="import">Wczytaj kopię</button><input type="file" id="impf" accept="application/zip,.zip,application/json,.json" hidden></div><div class="quiet" style="margin-bottom:0"><button class="btn ghost sm" data-act="export">Same notatki (mały plik JSON)</button></div></section>';
+    '<section class="panel"><h2 class="panel-title">Kopia archiwum</h2><p class="help" style="margin-top:0">Wszystko jest zapisane w pamięci tej przeglądarki. Safari może ją wyczyścić, jeśli długo nie otwierasz strony, więc co jakiś czas zrób kopię. Aplikacja przypomni o niej po tygodniu. Kopia (plik ZIP) zawiera notatki, transkrypcje, kalendarz, pytania z postępem powtórek, zdjęcia i materiały. Nie zawiera nagrań dźwięku.</p><div class="row-btns" style="margin-top:16px"><button class="btn pri sm" data-act="exportfull">' + icon('download') + 'Pobierz kopię</button><button class="btn sec sm" data-act="import">Wczytaj kopię</button><input type="file" id="impf" accept="application/zip,.zip,application/json,.json" hidden></div><div class="quiet" style="margin-bottom:0"><button class="btn ghost sm" data-act="export">Same notatki (mały plik JSON)</button></div></section>' +
+    '<section class="panel"><h2 class="panel-title">Wersja aplikacji</h2><p class="help" style="margin-top:0">' + esc(verLabel(APP_VERSION)) + '. Aplikacja aktualizuje się sama, gdy wrócisz do ekranu głównego albo zamkniesz ją i otworzysz ponownie.</p><div class="row-btns"><button class="btn sec sm" data-act="forceupd">' + icon('redo') + 'Sprawdź aktualizację</button></div></section>';
 }
 
 async function fillStorage(){
@@ -3642,6 +3643,7 @@ document.addEventListener('click', async ev => {
     rows.forEach(o => all ? sel.delete(o.id) : sel.add(o.id)); render();
   }
   else if (act === 'qsrc') openOwnSource(QSRC[+b.dataset.i]);
+  else if (act === 'forceupd') forceUpdate(b);
   else if (act === 'quizanki'){ const T = quizTarget(VIEW.arg); if (T && quizCount(T.store.quiz)) saveFile(new Blob([ankiTxt(VIEW.arg)], {type:'text/plain;charset=utf-8'}), ('Anki - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.txt'); }
   else if (act === 'quizdocx'){ const T = quizTarget(VIEW.arg); saveFile(buildDocx(quizMd(VIEW.arg)), ('Powtórka - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.docx'); }
   else if (act === 'fcourse'){ FILTER.course = b.dataset.c; document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.c === FILTER.course)); $('#arch').innerHTML = archiveHtml(); }
@@ -4039,7 +4041,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.39';
+const APP_VERSION = '2026-12-06.40';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
@@ -4047,6 +4049,19 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !dbg().noSW
   navigator.serviceWorker.register('sw.js').then(reg => { SW_REG = reg; }).catch(() => {});
   let hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadWhenIdle(); hadController = true; });
+}
+const verLabel = v => { const m = /^(\d{4})-(\d\d)-(\d\d)\.(\d+)$/.exec(v); return m ? 'Wersja ' + m[4] + ' z ' + (+m[3]) + '.' + m[2] + '.' + m[1] : 'Wersja ' + v; };
+// "Sprawdź aktualizację": fetch the newest files now and restart the app with them
+async function forceUpdate(btn){
+  if (R || WORKING || OCR_RUN){ toast('Najpierw zakończ nagrywanie albo poczekaj, aż skończy się praca w tle.', 3500); return; }
+  btn.disabled = true; const was = btn.innerHTML; btn.textContent = 'Sprawdzam…';
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const v = String((await r.json()).version || '');
+    if (!v || v === APP_VERSION){ toast('Masz najnowszą wersję (' + verLabel(APP_VERSION).replace('Wersja ', '') + ').', 3000); btn.disabled = false; btn.innerHTML = was; return; }
+    btn.textContent = 'Pobieram ' + verLabel(v).replace('Wersja', 'wersję') + '…';
+    if (SW_REG){ try { await SW_REG.update(); } catch {} await new Promise(res => { navigator.serviceWorker.addEventListener('controllerchange', res, {once:true}); setTimeout(res, 8000); }); }
+    location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+  } catch { toast('Nie udało się sprawdzić – brak internetu?', 3000); btn.disabled = false; btn.innerHTML = was; }
 }
 async function checkUpdate(){
   if (R) return;
