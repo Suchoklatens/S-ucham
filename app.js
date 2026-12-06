@@ -1142,10 +1142,14 @@ const showTr = t => String(t || '').split(IMP_OPEN).join('[ważne]').split(IMP_C
 
 let VIEW = {name:'home', arg:null};
 const FILTER = {q:'', course:''};
+// how deep a screen is: going deeper slides the new one in from the right, going back from the left
+const viewDepth = (name, arg) => name === 'home' ? 0 : name === 'quiz' ? (arg && arg.kind === 'lecture' ? 3 : 2) : name === 'lecture' || name === 'evform' || name === 'evimport' ? 2 : name === 'edit' ? 3 : 1;
+let NAV_ANIM = 'fade';     // set by go(): the next render plays the page entrance; plain re-renders do not
 function go(name, arg){
   hideBack();
   if (RELOAD_PENDING && !R && !WORKING && !OCR_RUN && name === 'home'){ location.reload(); return; }
   if (name === 'lecture' && typeof arg === 'string') delete LTOOL[arg];   // a lecture opens with its tool panels closed
+  NAV_ANIM = viewDepth(name, arg) >= viewDepth(VIEW.name, VIEW.arg) ? 'fwd' : 'back';
   VIEW = {name, arg}; render(); window.scrollTo(0, 0);
 }
 function render(){
@@ -1161,7 +1165,7 @@ function render(){
   else if (VIEW.name === 'evimport') html = vImport();
   else if (VIEW.name === 'settings') html = vSettings();
   else html = vHome();
-  a.innerHTML = '<div class="view' + (RENDER_STILL ? ' still' : '') + '">' + html + '</div>'; RENDER_STILL = false;
+  a.innerHTML = '<div class="view' + (RENDER_STILL ? ' still' : NAV_ANIM ? ' enter nav-' + NAV_ANIM : '') + '">' + html + '</div>'; RENDER_STILL = false; NAV_ANIM = '';
   if (VIEW.name === 'rec' && R){ uiNotes(); uiTranscript(); uiStatus(); uiRecState(); WAVE_COL = null; drawWave(); }
   if (VIEW.name === 'lecture') loadPhotos(VIEW.arg);
   if (VIEW.name === 'settings') fillStorage();
@@ -1812,7 +1816,7 @@ function flashCard(meta, it, qi, cap, round){
     '<div class="fc-grade' + (up ? ' on' : '') + '" data-q="' + qi + '"' + (round ? ' data-round="1"' : '') + '>' + gradeButtons(it, qi, cap, round) + '</div></div>';
 }
 async function flipCard(el){
-  const up = !el.classList.contains('flipped');
+  const up = !el.classList.contains('flipped'); haptic();
   el.classList.toggle('flipped', up); el.setAttribute('aria-pressed', up);
   el.querySelector('.fc-front').setAttribute('aria-hidden', up); el.querySelector('.fc-back').setAttribute('aria-hidden', !up);
   if (!up) return;
@@ -1832,6 +1836,7 @@ async function flipCard(el){
 let CARD_LEAVING = false, RENDER_STILL = false;     // still: next card only, the rest of the screen does not fade in again
 async function cardExit(btn, g){
   if (CARD_LEAVING) return false;
+  haptic();
   const card = $('.fc'), grade = btn.closest('.fc-grade');
   if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
   CARD_LEAVING = true; if (grade) grade.style.pointerEvents = 'none';
@@ -3620,25 +3625,53 @@ async function finishLecture(L, redo){
 // pressed is doing something longer, so it gets a small spinner until it is enabled again
 document.addEventListener('touchstart', () => {}, {passive:true});
 let PRESSED = null;
-document.addEventListener('click', ev => { PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
+document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
+// A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
+// because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
+const PRESS_SEL = '.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let PRESS = null;
+document.addEventListener('pointerdown', ev => {
+  if (ev.button > 0 || calm()) return;
+  const el = ev.target.closest && ev.target.closest(PRESS_SEL); if (!el || el.disabled) return;
+  const sc = el.matches('.entry,.qp-row,details>summary') ? .975 : el.matches('.back,.icon-btn,.src-chip,.cal-d') ? .9 : .94;
+  try { PRESS = {el, sc, a:el.animate([{transform:'scale(1)'}, {transform:'scale(' + sc + ')'}], {duration:110, easing:'cubic-bezier(.2,.8,.3,1)', fill:'forwards'})}; } catch {}
+}, {passive:true});
+function pressRelease(){
+  if (!PRESS) return; const {el, sc, a} = PRESS; PRESS = null;
+  try { a.cancel(); if (el.isConnected) el.animate([{transform:'scale(' + sc + ')'}, {transform:'scale(' + (1 + (1 - sc) * .42).toFixed(3) + ')', offset:.4}, {transform:'scale(.997)', offset:.72}, {transform:'scale(1)'}], {duration:460, easing:'cubic-bezier(.25,.8,.35,1)'}); } catch {}
+}
+document.addEventListener('pointerup', pressRelease, {passive:true});
+document.addEventListener('pointercancel', pressRelease, {passive:true});
+// A light tap felt in the hand for the bigger actions. Safari on iOS 18+ gives one when a switch is toggled;
+// elsewhere this does nothing.
+const HAPTIC_OK = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function haptic(){
+  if (!HAPTIC_OK) return;
+  try {
+    const l = document.createElement('label'), i = document.createElement('input');
+    l.dataset.haptic = '1'; l.setAttribute('aria-hidden', 'true'); l.style.display = 'none';
+    i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; l.appendChild(i); document.body.appendChild(l); l.click(); l.remove();
+  } catch {}
+}
 new MutationObserver(ms => { for (const m of ms){ const t = m.target; if (!(t instanceof HTMLButtonElement)) continue; if (t.disabled && t === PRESSED) t.classList.add('busy'); else if (!t.disabled) t.classList.remove('busy'); } })
   .observe(document.getElementById('app'), {subtree:true, attributes:true, attributeFilter:['disabled']});
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, L = b.dataset.id && LECT.find(l => l.id === b.dataset.id);
   if (b.classList.contains('menu-item') && L && LTOOL[L.id] === 'more') toggleTool(L, 'more');   // a choice from the menu closes it
-  if (act === 'theme'){ if (window.THEME) THEME.set(b.dataset.t); }
-  else if (act === 'themetoggle'){ if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
+  if (act === 'theme'){ haptic(); if (window.THEME) THEME.set(b.dataset.t); }
+  else if (act === 'themetoggle'){ haptic(); if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
   else if (act === 'settings') go('settings');
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
-  else if (act === 'start'){ stopPlayer(); b.disabled = true; await startRecording($('#course').value, ($('#hints') || {}).value, b.dataset.kind); b.disabled = false; }
+  else if (act === 'start'){ haptic(); stopPlayer(); b.disabled = true; await startRecording($('#course').value, ($('#hints') || {}).value, b.dataset.kind); b.disabled = false; }
   else if (act === 'mode'){ START_MODE = b.dataset.m; render(); }
   else if (act === 'diarize' && L) diarizeTalk(L);
   else if (act === 'spsave' && L) saveSpeakers(L);
-  else if (act === 'stop') stopRecording();
+  else if (act === 'stop'){ haptic(); stopRecording(); }
   else if (act === 'pause') pauseRecording();
   else if (act === 'resume') resumeRecording();
-  else if (act === 'mark') markImportant();
+  else if (act === 'mark'){ haptic(); markImportant(); }
   else if (act === 'edit' && L) go('edit', L.id);
   else if (act === 'saveedit' && L){ await saveEdit(L); go('lecture', L.id); toast('Zapisane'); }
   else if (act === 'etab' && L){ EDIT_TAB[L.id] = b.dataset.t; const a = $('#edit-study'), n = $('#edit-notes'); if (a) a.hidden = b.dataset.t !== 'study'; if (n) n.hidden = b.dataset.t !== 'notes'; document.querySelectorAll('[data-act=etab]').forEach(x => x.classList.toggle('on', x.dataset.t === b.dataset.t)); }
@@ -3733,8 +3766,8 @@ document.addEventListener('click', async ev => {
   else if (act === 'impdrop'){ IMP.text = ($('#imptext') || {}).value || ''; IMP.images.splice(parseInt(b.dataset.i, 10), 1); render(); }
   else if (act === 'impread') readImport();
   else if (act === 'impadd') addImported();
-  else if (act === 'studyon'){ try { await loadFsrs(); } catch {} STUDY.on = true; STUDY.show = false; STUDY.again = []; render(); window.scrollTo(0, 0); }
-  else if (act === 'studyoff'){ STUDY.on = false; STUDY.again = []; render(); }
+  else if (act === 'studyon'){ try { await loadFsrs(); } catch {} NAV_ANIM = 'fwd'; STUDY.on = true; STUDY.show = false; STUDY.again = []; render(); window.scrollTo(0, 0); }
+  else if (act === 'studyoff'){ NAV_ANIM = 'back'; STUDY.on = false; STUDY.again = []; render(); }
   else if (act === 'flip') flipCard(b);
   else if (act === 'grade' && b.dataset.round){ const g = parseInt(b.dataset.g, 10); if (await cardExit(b, g)) againAnswer(g); }
   else if (act === 'grade'){ if (!await cardExit(b, +b.dataset.g)) return;
@@ -3774,6 +3807,7 @@ document.addEventListener('change', async ev => {
 });
 document.addEventListener('change', ev => {
   const k = ev.target.dataset && ev.target.dataset.qp; if (!k || VIEW.name !== 'quiz') return;
+  haptic();
   const {sel} = quizPick(VIEW.arg); ev.target.checked ? sel.add(k) : sel.delete(k);
   const go = $('#qpgo'), c = $('#qpcount'); if (go) go.disabled = !sel.size; if (c) c.textContent = qpCount(sel);
   document.querySelectorAll('#qpick [data-act=qpall]').forEach(bt => { const g = bt.dataset.g, rows = quizOptions(VIEW.arg).filter(o => o.g === g); bt.textContent = (rows.every(o => sel.has(o.id)) ? 'odznacz' : 'zaznacz') + ' wszystkie'; });
@@ -4049,7 +4083,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.42';
+const APP_VERSION = '2026-12-06.43';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
