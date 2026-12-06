@@ -90,14 +90,15 @@ async def main():
           L.quiz = {at:1, from:'study', items:[{q:'Stare, już powtarzane?', a:'Tak.', due:Date.now() + 5 * 86400000, f:{due:Date.now() + 5 * 86400000, s:8, d:2, sd:8, r:3, l:0, ls:0, st:2}}, {q:'Stare, nigdy nieodpowiedziane?', a:'Tak.'}]};
           await DB.put(L); go('quiz', {kind:'lecture', id:'Lst'}); })()""")
         G['reply'] = json.dumps({'items': [{'q': 'Stare, już powtarzane?', 'a': 'Duplikat.'}, {'q': 'Nowe pierwsze?', 'a': 'Tak {@0}.', 'src': ['@0']}, {'q': 'Nowe drugie?', 'a': 'Tak.'}]})
-        await page.click('[data-act=quizgen]'); await page.wait_for_function("LECT.find(l => l.id === 'Lst').quiz.items.some(i => i.q === 'Nowe drugie?')")
+        await page.click('[data-act=qpopen]'); await page.click('#qpgo'); await page.wait_for_function("LECT.find(l => l.id === 'Lst').quiz.items.some(i => i.q === 'Nowe drugie?')")
         q = await page.evaluate("LECT.find(l => l.id === 'Lst').quiz.items")
         ok('"Nowe pytania": practised one stays with its FSRS state', q[0]['q'] == 'Stare, już powtarzane?' and q[0]['f']['s'] == 8 and q[0]['a'] == 'Tak.', q[0])
-        ok('...unanswered old one replaced, duplicate not added', [i['q'] for i in q] == ['Stare, już powtarzane?', 'Nowe pierwsze?', 'Nowe drugie?'], [i['q'] for i in q])
+        ok('...(v.38) old unanswered one stays too, new ones add up, duplicate not added', [i['q'] for i in q] == ['Stare, już powtarzane?', 'Stare, nigdy nieodpowiedziane?', 'Nowe pierwsze?', 'Nowe drugie?'], [i['q'] for i in q])
         ok('...and the model is told which questions exist', 'Te pytania już są' in G['chat'][-1]['messages'][1]['content'] and 'Stare, już powtarzane?' in G['chat'][-1]['messages'][1]['content'])
-        ok('...with a message about it', 'zostało z postępem' in await page.inner_text('#toast'), await page.inner_text('#toast'))
+        ok('...with a message about it', 'Dodano 2 pytania. Razem: 4' in await page.inner_text('#toast'), await page.inner_text('#toast'))
 
         # ================= B2. review of the day =================
+        await page.evaluate("(async () => { const L = LECT.find(l => l.id === 'Lst'); L.quiz.items = L.quiz.items.filter(i => i.q !== 'Stare, nigdy nieodpowiedziane?'); await DB.put(L); })()")
         await page.evaluate("CFG.courses['Prawo adm'] = {quiz:{at:1, from:'notes', items:[{q:'Z przedmiotu?', a:'Tak.', due:Date.now() - 1000, box:1}]}}; saveCfg(); go('home')")
         await page.wait_for_timeout(200)
         btn = await page.inner_text('.review-btn')

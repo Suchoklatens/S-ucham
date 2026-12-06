@@ -163,7 +163,7 @@ async def main():
             {'q': 'Kiedy zachodzi stan po użyciu alkoholu?', 'a': 'Od 0,2‰ do 0,5‰ alkoholu we krwi.', 'src': ['@1', '@9', '{@0}']},
             {'q': 'Pytanie <b>z HTML</b>\tTab', 'a': 'Odpowiedź\nw dwóch liniach', 'src': []}]})
         await page.evaluate("go('quiz', {kind:'lecture', id:'Lst'})"); await page.wait_for_timeout(200)
-        ok('screen says the questions come from the study notes', 'opracowania do nauki' in await page.inner_text('.view'))
+        ok('picker shows the lecture as study notes', 'opracowanie do nauki' in await page.inner_text('#qpick'))
         await page.click('[data-act=quizgen]'); await page.wait_for_function("(LECT.find(l => l.id === 'Lst').quiz || {}).items", timeout=20000); await page.wait_for_timeout(200)
         req = groq['chat'][-1]['messages']
         ok('study prompt with markers sent, not the class notes', 'notatki do nauki' in req[0]['content'] and '{@0}' in req[1]['content'] and '{@1}' in req[1]['content'] and 'dobra policyjne\n- poziomy' not in req[1]['content'], req[1]['content'][:200])
