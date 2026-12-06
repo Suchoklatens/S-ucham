@@ -76,6 +76,18 @@ async def main():
         txt = await page.inner_text('.ach-list')
         ok('progress shown: "Słuchacz" 4 / 5, "Pamięć słonia" Brąz', '4 / 5' in txt and 'Pamięć słonia' in txt and 'Brąz' in txt, txt[:400])
         ok('locked hidden tiles say ???', (await page.locator('.ach-tile.locked b').all_inner_texts()).count('???') == 5)
+        ok('three levels: 3 marks per badge, 27 in total', await page.locator('.ach-row').first.locator('.pips i').count() == 3 and '27' in await page.inner_text('.sec-head .count'))
+        ok('frames follow the level: bronze rows t1, locked rows plain', await page.locator('.ach-row.t1').count() == 2 and await page.locator('.ach-row.locked').count() == 5)
+        row = page.locator('.ach-row[data-id=pamiec]')
+        ok('description hidden at first', not await row.locator('.ar-more').is_visible())
+        await row.click(); await page.wait_for_timeout(150)
+        more = await row.locator('.ar-more').inner_text()
+        ok('tap: description and all three levels with what is missing', await row.locator('.ar-more').is_visible() and '3 tygodnie' in more and 'Brąz' in more and 'Złoto' in more and 'brakuje 74' in more and await row.get_attribute('aria-expanded') == 'true', more)
+        await row.click(); await page.wait_for_timeout(150)
+        ok('tap again: closed', not await row.locator('.ar-more').is_visible())
+        tile = page.locator('.ach-tile.locked').first
+        await tile.click(); await page.wait_for_timeout(150)
+        ok('locked hidden badge: a hint on tap, name still hidden', 'Podpowiedź' in await tile.inner_text() and '???' in await tile.inner_text())
         if SHOTS:
             await page.wait_for_timeout(900); await page.screenshot(path='/tmp/t49_ach.png', full_page=True)
             await page.emulate_media(color_scheme='dark'); await page.evaluate("THEME.set('dark')"); await page.wait_for_timeout(200)
@@ -89,6 +101,17 @@ async def main():
         ok('banner: "Nowe osiągnięcie · Brąz" Słuchacz', 'Brąz' in t and 'Słuchacz' in t and '5 nagranych wykładów' in t, t)
         if SHOTS: await page.screenshot(path='/tmp/t49_pop.png')
         await page.wait_for_timeout(4200)
+        # gold, then counting over the limit
+        await page.wait_for_timeout(4200)
+        await page.evaluate("(async () => { const L = {id:'A8', course:'Prawo pracy', startedAt:Date.now() - 864e5 * 9, durationSec:600, status:'done', notes:'x', transcript:[{t:0, text:'x'}], study:{state:'done', topics:Array.from({length:200}, (_, j) => ({title:'T' + j, slides:[], ck:[], done:true, md:'x'})), refs:[]}}; LECT.push(L); await DB.put(L); render(); })()")
+        await page.wait_for_timeout(1200)
+        r = page.locator('.ach-row[data-id=opracowane]')
+        ok('gold: gold frame, "Złoto · +12" and over the limit in the text', 't3' in (await r.get_attribute('class')).split() and 'Złoto · +12' in await r.inner_text() and 'Ponad limit: +12' in await r.inner_text(), await r.inner_text())
+        if SHOTS:
+            await page.wait_for_timeout(6500); await r.click(); await page.wait_for_timeout(200)
+            await page.locator('.ach-list').screenshot(path='/tmp/t49_rows.png')
+            await page.locator('.ach-tiles').screenshot(path='/tmp/t49_tiles.png')
+        ok('a fourth level from v.49 is cut to three', await page.evaluate("(() => { CFG.ach.got.kodeks = [1, 2, 3, 4]; achCheck(); return CFG.ach.got.kodeks.length; })()") == 3)
         ok('level kept after deleting the lecture', await page.evaluate("(async () => { LECT = LECT.filter(l => l.id !== 'A9'); await DB.del('A9'); achCheck(); return CFG.ach.got.sluchacz.length; })()") == 1)
 
         # ---- answers: type mode, "Miałem rację" counted, day logged, modes counted

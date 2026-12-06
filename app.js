@@ -2193,24 +2193,32 @@ function vReview(){
 // answers per day, answers per kind of flashcard and a few one-off moments. The dates of unlocking are kept, so a
 // level once reached stays even after a lecture is deleted.
 const ACH_DAY = {answers:10, recSec:600};      // a day counts: 10 answers, or every due question done, or a recorded lecture of 10+ min
-const ACH_TIERS = ['Brąz', 'Srebro', 'Złoto', 'Diament'];
+const ACH_TIERS = ['Brąz', 'Srebro', 'Złoto'];          // three levels; past gold the screen counts how far over the limit
 const ACH = [
-  {id:'seria', name:'Systematyczny', ic:'flame', t:[3, 7, 30, 100], v:s => s.best, goal:n => n + ' ' + plural(n, 'dzień', 'dni', 'dni') + ' nauki z rzędu'},
-  {id:'sluchacz', name:'Słuchacz', ic:'mic', t:[5, 25, 75, 150], v:s => s.lectures, goal:n => n + ' ' + plural(n, 'nagrany wykład', 'nagrane wykłady', 'nagranych wykładów')},
-  {id:'godziny', name:'Godziny w ławce', ic:'clock', t:[10, 50, 150, 300], v:s => s.hours, goal:n => n + ' ' + plural(n, 'godzina', 'godziny', 'godzin') + ' nagrań'},
-  {id:'opracowane', name:'Opracowane', ic:'book', t:[10, 50, 200, 500], v:s => s.topics, goal:n => n + ' ' + plural(n, 'temat', 'tematy', 'tematów') + ' „Do nauki”'},
-  {id:'pamiec', name:'Pamięć słonia', ic:'brain', t:[25, 100, 400, 1000], v:s => s.known, goal:n => n + ' ' + plural(n, 'fiszka opanowana', 'fiszki opanowane', 'fiszek opanowanych') + ' na 3+ tygodnie'},
-  {id:'kodeks', name:'Kodeks w kieszeni', ic:'scale', t:[1, 3, 6, 10], v:s => s.isap, goal:n => n + ' ' + plural(n, 'ustawa', 'ustawy', 'ustaw') + ' z ISAP'},
-  {id:'wszech', name:'Wszechstronny', ic:'layers', t:[5, 25, 100, 300], v:s => s.modes, goal:n => 'każdy z 5 rodzajów fiszek po ' + n + ' ' + plural(n, 'raz', 'razy', 'razy')}
+  {id:'seria', name:'Systematyczny', ic:'flame', t:[3, 7, 30], v:s => s.best, goal:n => n + ' ' + plural(n, 'dzień', 'dni', 'dni') + ' nauki z rzędu',
+    desc:'Ucz się dzień po dniu. Dzień liczy się po 10 fiszkach, po zrobieniu wszystkich fiszek na dziś albo po nagraniu wykładu (10+ min). Liczy się najdłuższa seria, jaką udało Ci się zrobić.'},
+  {id:'sluchacz', name:'Słuchacz', ic:'mic', t:[5, 25, 75], v:s => s.lectures, goal:n => n + ' ' + plural(n, 'nagrany wykład', 'nagrane wykłady', 'nagranych wykładów'),
+    desc:'Nagrywaj wykłady w aplikacji. Liczą się nagrania dłuższe niż 5 minut, bez trybu „Rozmowa”.'},
+  {id:'godziny', name:'Godziny w ławce', ic:'clock', t:[10, 50, 150], v:s => s.hours, goal:n => n + ' ' + plural(n, 'godzina', 'godziny', 'godzin') + ' nagrań',
+    desc:'Łączny czas nagranych wykładów, w pełnych godzinach.'},
+  {id:'opracowane', name:'Opracowane', ic:'book', t:[10, 50, 200], v:s => s.topics, goal:n => n + ' ' + plural(n, 'temat', 'tematy', 'tematów') + ' „Do nauki”',
+    desc:'Tematy gotowe w „Opracuj do nauki”, czyli notatki z wykładu połączone z podręcznikiem, ustawą i prezentacją.'},
+  {id:'pamiec', name:'Pamięć słonia', ic:'brain', t:[25, 100, 400], v:s => s.known, goal:n => n + ' ' + plural(n, 'fiszka opanowana', 'fiszki opanowane', 'fiszek opanowanych') + ' na 3+ tygodnie',
+    desc:'Fiszki, które umiesz tak dobrze, że kolejna powtórka wypada za 3 tygodnie albo później. Szybkie klikanie nic tu nie da – liczy się to, co naprawdę zapamiętane.'},
+  {id:'kodeks', name:'Kodeks w kieszeni', ic:'scale', t:[1, 3, 6], v:s => s.isap, goal:n => n + ' ' + plural(n, 'ustawa', 'ustawy', 'ustaw') + ' z ISAP',
+    desc:'Różne ustawy dodane przez „Ustawa z ISAP” w materiałach przedmiotu.'},
+  {id:'wszech', name:'Wszechstronny', ic:'layers', t:[5, 25, 100], v:s => s.modes, goal:n => 'każdy z 5 rodzajów fiszek po ' + n + ' ' + plural(n, 'raz', 'razy', 'razy'),
+    desc:'Ucz się wszystkimi rodzajami fiszek: Fiszka, Prawda?, Wybór, Wpisz i Pary. Liczy się ten rodzaj, którego używasz najrzadziej.'}
 ];
 const ACH_HIDDEN = [
-  {id:'maraton', name:'Maraton', ic:'clock', desc:'Wykład dłuższy niż 3 godziny', v:s => s.marathon},
-  {id:'piec', name:'Pięć na pięć', ic:'link', desc:'Pary: 5 z 5 bez pomyłki', v:s => s.ev.pp5 > 0},
-  {id:'nocny', name:'Nocny marek', ic:'moon', desc:'Powtórka między północą a 4:00', v:s => s.ev.night > 0},
-  {id:'prosta', name:'Ostatnia prosta', ic:'flag', desc:'Dzień przed kolokwium albo egzaminem wszystkie fiszki z przedmiotu zrobione', v:s => s.ev.eve > 0},
-  {id:'racja', name:'Miałem rację', ic:'check', desc:'10 razy „Miałem rację – zalicz”', v:s => s.ev.over >= 10},
-  {id:'archiwista', name:'Archiwista', ic:'download', desc:'Pobrana kopia archiwum', v:s => s.backup}
+  {id:'maraton', name:'Maraton', ic:'clock', desc:'Wykład dłuższy niż 3 godziny', hint:'Wytrwałość na bardzo długich zajęciach.', v:s => s.marathon},
+  {id:'piec', name:'Pięć na pięć', ic:'link', desc:'Pary: 5 z 5 bez pomyłki', hint:'Bezbłędnie w jednym z rodzajów fiszek.', v:s => s.ev.pp5 > 0},
+  {id:'nocny', name:'Nocny marek', ic:'moon', desc:'Powtórka między północą a 4:00', hint:'Nauka o nietypowej porze.', v:s => s.ev.night > 0},
+  {id:'prosta', name:'Ostatnia prosta', ic:'flag', desc:'Dzień przed kolokwium albo egzaminem wszystkie fiszki z przedmiotu zrobione', hint:'Zdąż ze wszystkim przed ważnym terminem z kalendarza.', v:s => s.ev.eve > 0},
+  {id:'racja', name:'Miałem rację', ic:'check', desc:'10 razy „Miałem rację – zalicz”', hint:'Czasem to Ty wiesz lepiej niż aplikacja.', v:s => s.ev.over >= 10},
+  {id:'archiwista', name:'Archiwista', ic:'download', desc:'Pobrana kopia archiwum', hint:'Zadbaj o to, żeby notatki nie zginęły.', v:s => s.backup}
 ];
+const ACH_OPEN = new Set();       // badges whose description is open on the screen
 const ACH_IDS = new Set([...ACH, ...ACH_HIDDEN].map(a => a.id));
 const ACH_TOTAL = ACH.length * ACH_TIERS.length + ACH_HIDDEN.length;
 const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -2289,7 +2297,8 @@ const achLevel = (a, st) => a.t.filter(x => a.v(st) >= x).length;
 function achCheck(){
   const A = achData(), st = achStats(), fresh = [], now = Date.now();
   for (const a of ACH){
-    const lvl = achLevel(a, st), g = Array.isArray(A.got[a.id]) ? A.got[a.id] : [];
+    const lvl = achLevel(a, st), g = Array.isArray(A.got[a.id]) ? A.got[a.id].slice(0, ACH_TIERS.length) : [];
+    if (Array.isArray(A.got[a.id]) && A.got[a.id].length > g.length){ A.got[a.id] = g; saveCfg(); }    // up to v.49 there was a fourth level
     if (lvl > g.length){ while (g.length < lvl) g.push(now); A.got[a.id] = g; fresh.push({a, lvl}); }
   }
   for (const h of ACH_HIDDEN) if (h.v(st) && !(A.got[h.id] || []).length){ A.got[h.id] = [now]; fresh.push({a:h, hidden:true}); }
@@ -2377,22 +2386,28 @@ function vAch(){
     '<div class="hm-leg"><span><i class="h1"></i>trochę</span><span><i class="h2"></i>dzień zaliczony</span><span><i class="h0 hz"></i>wolne</span></div>' +
     '<p class="help">Wolne: raz w tygodniu jeden opuszczony dzień nie przerywa serii. ' + (s.freeUsed ? 'W tym tygodniu już wykorzystane.' : 'W tym tygodniu jeszcze dostępne.') + '</p></section>';
   let have = 0;
+  const top = ACH_TIERS.length;
   const rows = ACH.map(a => {
-    const lvl = Math.max(achLevel(a, st), (A.got[a.id] || []).length), v = a.v(st); have += lvl;
-    const next = lvl < 4 ? a.t[lvl] : 0, prev = lvl ? a.t[lvl - 1] : 0;
-    const pct = lvl >= 4 ? 100 : Math.max(0, Math.min(100, Math.round((v - prev) / (next - prev) * 100)));
-    const when = lvl && A.got[a.id] && A.got[a.id][lvl - 1];
-    return '<div class="ach-row' + (lvl ? '' : ' locked') + '">' + medal(a.ic, lvl) + '<div class="ar-b"><div class="ar-h"><b>' + esc(a.name) + '</b>' + (lvl ? '<span class="ar-tier t' + lvl + '">' + ACH_TIERS[lvl - 1] + '</span>' : '') + '</div>' +
-      (lvl >= 4 ? '<div class="ar-d">' + esc(cap1(a.goal(a.t[3]))) + '. Najwyższy poziom' + (when ? ', ' + fmtDay(when) : '') + '</div>'
-        : '<div class="ar-d">' + (lvl ? 'Następny: ' + ACH_TIERS[lvl] + ' – ' + esc(a.goal(next)) : esc(cap1(a.goal(next)))) + '</div>' +
-          '<div class="ar-p"><span class="bar"><i class="t' + (lvl + 1) + '" style="width:' + pct + '%"></i></span><span class="count">' + Math.min(v, next) + ' / ' + next + '</span></div>') +
-      pips(lvl) + '</div></div>';
+    const lvl = Math.min(top, Math.max(achLevel(a, st), (A.got[a.id] || []).length)), v = a.v(st); have += lvl;
+    const next = lvl < top ? a.t[lvl] : a.t[top - 1], prev = lvl ? a.t[lvl - 1] : 0, over = lvl >= top ? Math.max(0, v - a.t[top - 1]) : 0;
+    const pct = lvl >= top ? 100 : Math.max(0, Math.min(100, Math.round((v - prev) / (next - prev) * 100)));
+    const open = ACH_OPEN.has(a.id), got = A.got[a.id] || [];
+    const levels = '<ol class="ar-lv">' + ACH_TIERS.map((n, i) => '<li class="' + (i < lvl ? 'got' : '') + '"><span class="lv-dot t' + (i + 1) + '"></span><b>' + n + '</b><span>' + esc(cap1(a.goal(a.t[i]))) + '</span><small>' +
+      (i < lvl ? (got[i] ? fmtDay(got[i]) : 'zdobyte') : 'brakuje ' + Math.max(0, a.t[i] - v)) + '</small></li>').join('') + '</ol>';
+    return '<div class="ach-row' + (lvl ? ' t' + lvl : ' locked') + (open ? ' open' : '') + '" data-act="achrow" data-id="' + a.id + '" role="button" tabindex="0" aria-expanded="' + open + '">' + medal(a.ic, lvl) +
+      '<div class="ar-b"><div class="ar-h"><b>' + esc(a.name) + '</b>' + (lvl ? '<span class="ar-tier t' + lvl + '">' + ACH_TIERS[lvl - 1] + (over ? ' · +' + over : '') + '</span>' : '') + '</div>' +
+      (lvl >= top ? '<div class="ar-d">' + esc(cap1(a.goal(a.t[top - 1]))) + ' – najwyższy poziom.' + (over ? ' Ponad limit: +' + over + '.' : '') + '</div>'
+        : '<div class="ar-d">' + (lvl ? 'Następny: ' + ACH_TIERS[lvl] + ' – ' + esc(a.goal(next)) : esc(cap1(a.goal(next)))) + '</div>') +
+      '<div class="ar-p"><span class="bar"><i class="t' + Math.min(top, lvl + 1) + '" style="width:' + pct + '%"></i></span><span class="count">' + (lvl >= top ? v + ' / ' + next : Math.min(v, next) + ' / ' + next) + '</span></div>' +
+      '<div class="ar-more"><p>' + esc(a.desc) + '</p>' + levels + '</div>' +
+      '<div class="ar-foot">' + pips(lvl) + '<span class="ar-tog">' + (open ? 'Zwiń' : 'Opis i poziomy') + icon('next') + '</span></div></div></div>';
   }).join('');
   let hid = 0;
   const tiles = ACH_HIDDEN.map(h => {
     const at = (A.got[h.id] || [])[0];
-    if (!at) return '<div class="ach-tile locked">' + medal('lock', 0) + '<b>???</b><span>Ukryte osiągnięcie</span></div>';
-    hid++; return '<div class="ach-tile">' + medal(h.ic, 'h') + '<b>' + esc(h.name) + '</b><span>' + esc(h.desc) + '</span><small>' + fmtDay(at) + '</small></div>';
+    if (!at){ const open = ACH_OPEN.has(h.id);
+      return '<div class="ach-tile locked' + (open ? ' open' : '') + '" data-act="achtile" data-id="' + h.id + '" role="button" tabindex="0" aria-expanded="' + open + '">' + medal('lock', 0) + '<b>???</b><span class="at-hid">Ukryte osiągnięcie</span><span class="at-hint">Podpowiedź: ' + esc(h.hint) + '</span><small class="at-tog">' + (open ? 'Schowaj podpowiedź' : 'Pokaż podpowiedź') + '</small></div>'; }
+    hid++; return '<div class="ach-tile t-h">' + medal(h.ic, 'h') + '<b>' + esc(h.name) + '</b><span>' + esc(h.desc) + '</span><small>' + fmtDay(at) + '</small></div>';
   }).join('');
   return head + '<h1 class="page-title">Osiągnięcia</h1>' + streak +
     '<div class="sec-head"><h2>Odznaki</h2><span class="count">' + (have + hid) + ' z ' + ACH_TOTAL + '</span></div><div class="list ach-list">' + rows + '</div>' +
@@ -2408,7 +2423,7 @@ function cleanAch(a){
     for (const k of ['pp5', 'night', 'eve', 'over']) putV(o.ev, k, cInt(a.ev[k], 0, 1e8));
     if (isObj(a.ev.modes)) for (const [m] of MODES) putV(o.ev.modes, m, cInt(a.ev.modes[m], 0, 1e8));
   }
-  if (isObj(a.got)) for (const id of ACH_IDS){ const x = cArr(a.got[id], 4, t => cNum(t, 1)); if (x && x.length) o.got[id] = x; }
+  if (isObj(a.got)) for (const id of ACH_IDS){ const x = cArr(a.got[id], ACH_HIDDEN.some(h => h.id === id) ? 1 : ACH_TIERS.length, t => cNum(t, 1)); if (x && x.length) o.got[id] = x; }
   putV(o, 'best', cInt(a.best, 0, 1e5));
   if (a.init === true) o.init = true;
   return o;
@@ -4175,6 +4190,11 @@ document.addEventListener('click', async ev => {
   else if (act === 'themetoggle'){ haptic(); if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
   else if (act === 'settings') go('settings');
   else if (act === 'ach') go('ach');
+  else if (act === 'achrow' || act === 'achtile'){
+    const id = b.dataset.id, open = !ACH_OPEN.has(id); open ? ACH_OPEN.add(id) : ACH_OPEN.delete(id); haptic();
+    b.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open));
+    const t = b.querySelector(act === 'achrow' ? '.ar-tog' : '.at-tog'); if (t) t.firstChild.textContent = act === 'achrow' ? (open ? 'Zwiń' : 'Opis i poziomy') : (open ? 'Schowaj podpowiedź' : 'Pokaż podpowiedź');
+  }
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
   else if (act === 'start'){ haptic(); stopPlayer(); b.disabled = true; await startRecording($('#course').value, ($('#hints') || {}).value, b.dataset.kind); b.disabled = false; }
@@ -4337,6 +4357,7 @@ document.addEventListener('change', ev => {
   document.querySelectorAll('#qpick [data-act=qpall]').forEach(bt => { const g = bt.dataset.g, rows = quizOptions(VIEW.arg).filter(o => o.g === g); bt.textContent = (rows.every(o => sel.has(o.id)) ? 'odznacz' : 'zaznacz') + ' wszystkie'; });
 });
 document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('fc')){ ev.preventDefault(); flipCard(ev.target); } });
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && /^ach(row|tile)$/.test(ev.target.dataset.act || '')){ ev.preventDefault(); ev.target.click(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'isapq'){ ev.preventDefault(); isapSearch(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'askq'){ ev.preventDefault(); const b = document.querySelector('[data-act="ask"]'); if (b && !b.disabled) b.click(); } });
 $('#srcpanel').addEventListener('click', ev => { if (ev.target.id === 'srcpanel') $('#srcpanel').hidden = true; });
@@ -4611,7 +4632,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.49';
+const APP_VERSION = '2026-12-06.50';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
