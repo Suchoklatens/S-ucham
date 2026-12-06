@@ -1750,7 +1750,9 @@ function dueItems(items, cap, now){
 }
 function nextDueText(items, cap){
   const next = items.map(it => it.due ? capDue(it.due, cap) : 0).filter(Boolean).sort((a, b) => a - b)[0];
-  return next ? 'Następna powtórka: ' + fmtIvl(next - Date.now()) + ' od teraz.' : '';
+  if (!next) return '';
+  const w = whenBack(next, Date.now(), 0).replace(/^wróci /, '').replace(/^zaraz jeszcze raz$/, 'za chwilę');
+  return 'Następna powtórka: ' + w + '.';
 }
 // exams and tests from the calendar: no question waits until after the next one
 const quizCourse = arg => arg.kind === 'course' ? arg.course : ((LECT.find(l => l.id === arg.id) || {}).course || '');
@@ -1766,21 +1768,32 @@ function quizCap(arg){
 }
 const capDue = (due, cap) => cap && due > cap ? cap : due;
 const daysTo = ymdS => { const n = Math.round((evDate(ymdS) - evDate(todayYmd())) / 86400000); return n === 1 ? 'jutro' : 'za ' + n + ' dni'; };
-function fmtIvl(ms){
-  const m = Math.max(1, Math.round(ms / 60000));
-  if (m < 60) return m + ' min';
-  const h = Math.round(m / 60); if (h < 24) return h + ' godz.';
-  const d = Math.round(h / 24); if (d < 31) return d + ' ' + plural(d, 'dzień', 'dni', 'dni');
-  const mo = Math.round(d / 30); return mo + ' mies.';
+// What happens to the question after each answer, said the way a person would say it.
+function whenBack(due, now, cap){
+  const n = +now, ms = due - n, min = Math.round(ms / 60000);
+  if (cap && due >= cap) return 'wróci przed ' + (cap - n < 86400000 * 1.5 ? 'jutrzejszym ' : '') + 'zaliczeniem';
+  if (min <= 2) return 'zaraz jeszcze raz';
+  if (min < 60) return 'wróci za ' + min + ' min';
+  const day = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return +x; };
+  const days = Math.round((day(due) - day(n)) / 86400000);
+  if (days <= 0) return 'wróci jeszcze dziś';
+  if (days === 1) return 'wróci jutro';
+  if (days === 2) return 'wróci pojutrze';
+  if (days < 7) return 'wróci za ' + days + ' dni';
+  if (days < 11) return 'wróci za tydzień';
+  if (days < 25) return 'wróci za ' + Math.round(days / 7) + ' tygodnie';
+  if (days < 45) return 'wróci za miesiąc';
+  const mo = Math.round(days / 30); return 'wróci za ' + mo + ' ' + plural(mo, 'miesiąc', 'miesiące', 'miesięcy');
 }
-const GRADES = [[1, 'Nie pamiętam', 'sec'], [2, 'Trudne', 'sec'], [3, 'Dobrze', 'pri'], [4, 'Łatwe', 'sec']];
+const GRADES = [[1, 'Nie umiem', 'sec g1'], [2, 'Z trudem', 'sec g2'], [3, 'Umiem', 'pri g3'], [4, 'Bez problemu', 'sec g4']];
 function gradeButtons(it, qi, cap){
-  if (!FSRS_LIB) return '<div class="study-btns"><button class="btn sec" data-act="grade" data-g="1" data-q="' + qi + '">Jeszcze nie</button><button class="btn pri" data-act="grade" data-g="3" data-q="' + qi + '">Umiem</button></div>';
+  const head = '<p class="grade-q">Jak Ci poszło?</p>';
+  if (!FSRS_LIB) return head + '<div class="study-btns"><button class="btn sec" data-act="grade" data-g="1" data-q="' + qi + '">Nie umiem<small>zaraz jeszcze raz</small></button><button class="btn pri" data-act="grade" data-g="3" data-q="' + qi + '">Umiem<small>wróci za kilka dni</small></button></div>';
   const now = new Date(), card = toCard(it, now);
-  return '<div class="study-btns four">' + GRADES.map(([g, lab, cls]) => {
-    let ivl = '';
-    try { ivl = fmtIvl(capDue(+new Date(FSRS_LIB.s.next(card, now, g).card.due), cap) - now); } catch {}
-    return '<button class="btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '">' + lab + (ivl ? '<small>' + esc(ivl) + '</small>' : '') + '</button>';
+  return head + '<div class="study-btns four">' + GRADES.map(([g, lab, cls]) => {
+    let when = '';
+    try { when = whenBack(capDue(+new Date(FSRS_LIB.s.next(card, now, g).card.due), cap), now, cap); } catch {}
+    return '<button class="btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '">' + lab + (when ? '<small>' + esc(when) + '</small>' : '') + '</button>';
   }).join('') + '</div>';
 }
 function gradeCard(arg, qi, g){
@@ -3782,7 +3795,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.33';
+const APP_VERSION = '2026-12-06.34';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

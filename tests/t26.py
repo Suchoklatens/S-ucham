@@ -195,7 +195,13 @@ async def main():
         ok('FSRS loaded from vendor/ts-fsrs under the CSP', await page.evaluate("!!FSRS_LIB && typeof FSRS_LIB.s.next === 'function'") and not csp, csp)
         await page.click('[data-act=reveal]'); await page.wait_for_selector('.study-btns')
         btn = await page.locator('.study-btns.four .btn').all_inner_texts()
-        ok('four grades with the next interval', [x.split('\n')[0] for x in btn] == ['Nie pamiętam', 'Trudne', 'Dobrze', 'Łatwe'] and all('\n' in x for x in btn), btn)
+        ok('four grades saying in plain words when the question comes back', [x.split('\n')[0] for x in btn] == ['Nie umiem', 'Z trudem', 'Umiem', 'Bez problemu'] and all(re.search(r'zaraz|wróci', x.split('\n')[-1]) for x in btn), btn)
+        ok('"Jak Ci poszło?" above the grades', await page.locator('.grade-q').inner_text() == 'Jak Ci poszło?')
+        wb = await page.evaluate("""(() => { const n = new Date(2026, 11, 6, 10, 0).getTime(), D = 86400000;
+          return [whenBack(n + 60000, n), whenBack(n + 10 * 60000, n), whenBack(n + 5 * 3600000, n), whenBack(n + D, n), whenBack(n + 2 * D, n), whenBack(n + 4 * D, n),
+                  whenBack(n + 8 * D, n), whenBack(n + 15 * D, n), whenBack(n + 35 * D, n), whenBack(n + 100 * D, n), whenBack(n + 9 * D, n, n + 3 * D)]; })()""")
+        ok('times in everyday words', wb == ['zaraz jeszcze raz', 'wróci za 10 min', 'wróci jeszcze dziś', 'wróci jutro', 'wróci pojutrze', 'wróci za 4 dni',
+            'wróci za tydzień', 'wróci za 2 tygodnie', 'wróci za miesiąc', 'wróci za 3 miesiące', 'wróci przed zaliczeniem'], wb)
         ok('answer shows its source while learning', await page.locator('.study-a .src-chip').count() >= 1)
         first_q = await page.inner_text('.study-q')
         await page.click('.study-btns [data-g="3"]'); await page.wait_for_timeout(200)
