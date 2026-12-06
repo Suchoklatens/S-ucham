@@ -2250,17 +2250,19 @@ function quizPickerHtml(arg, first){
       rows.map(o => '<label class="qp-row"><input type="checkbox" data-qp="' + esc(o.id) + '"' + (sel.has(o.id) ? ' checked' : '') + '><span class="qp-main"><span class="qp-name">' + esc(o.name) + '</span><span class="qp-meta">' + esc(o.meta) + '</span></span></label>').join('') + '</div>';
   }).join('');
   return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Z czego zrobić fiszki?</h2><p class="help">Zaznacz źródła. Pytania powstaną tylko z nich, a przy każdej odpowiedzi będzie źródło. Z dużej książki biorę za każdym razem kolejne fragmenty, a gdy zaznaczysz też notatki – fragmenty pasujące do wykładu.</p>' + groups +
-    '<div class="qp-count"><label for="qpn">Liczba pytań</label><div class="stepper">' +
-      '<button class="icon-btn" data-act="qpn" data-d="-1" aria-label="Mniej pytań"' + (n <= 1 ? ' disabled' : '') + '>−</button>' +
-      '<input id="qpn" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="' + n + '" data-max="' + max + '" aria-describedby="qpmax">' +
-      '<button class="icon-btn" data-act="qpn" data-d="1" aria-label="Więcej pytań"' + (n >= max ? ' disabled' : '') + '>+</button></div></div>' +
-    '<p class="help" id="qpmax">' + qpMaxText(n, max, room) + '</p>' +
-    '<div class="row-btns" style="margin-top:10px"><button class="btn pri" data-act="quizgen" id="qpgo"' + (sel.size && room > 0 ? '' : ' disabled') + '>' + icon('cap') + 'Ułóż ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + '</button>' + (first ? '' : '<button class="btn ghost" data-act="qpclose">Anuluj</button>') + '</div>' +
-    '<p class="help" id="qpcount">' + qpCount(sel) + '</p></section>';
+    '<div class="qp-foot">' +
+      '<div class="qp-count"><div class="qp-count-l"><label for="qpn">Liczba pytań</label><span class="qp-hint" id="qpmax">' + qpMaxText(n, max, room) + '</span></div>' +
+        '<div class="stepper"><button class="icon-btn" data-act="qpn" data-d="-1" aria-label="Mniej pytań"' + (n <= 1 ? ' disabled' : '') + '>−</button>' +
+        '<input id="qpn" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="' + n + '" data-max="' + max + '" aria-describedby="qpmax">' +
+        '<button class="icon-btn" data-act="qpn" data-d="1" aria-label="Więcej pytań"' + (n >= max ? ' disabled' : '') + '>+</button></div></div>' +
+      '<div class="qp-go">' + (first ? '' : '<button class="btn sec" data-act="qpclose">Anuluj</button>') + '<button class="btn pri" data-act="quizgen" id="qpgo"' + (sel.size && room > 0 ? '' : ' disabled') + '>' + icon('cap') + 'Ułóż ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + '</button></div>' +
+      '<p class="qp-note" id="qpcount">' + qpCount(sel) + '</p>' +
+    '</div></section>';
 }
 function qpMaxText(n, max, room, over){
-  if (room <= 0) return 'Masz już ' + QUIZ_MAX + ' pytań z postępem nauki – więcej się nie zmieści.';
-  return (over ? '<b>Maksymalnie ' + max + '.</b> ' : '') + 'Od 1 do ' + max + (max < QUIZ_MAX ? ' (tyle jeszcze się zmieści)' : '') + '.' + (n > QUIZ_BATCH ? ' Powyżej ' + QUIZ_BATCH + ' układam partiami po ' + QUIZ_BATCH + ', więc potrwa to dłużej – przy ' + n + ' około ' + Math.ceil(n / QUIZ_BATCH) + ' min.' : '');
+  if (room <= 0) return 'Masz już ' + QUIZ_MAX + ' pytań z postępem – więcej się nie zmieści';
+  return (over ? '<b>Maksymalnie ' + max + '</b>' : 'Od 1 do ' + max) + (max < QUIZ_MAX ? ' – tyle jeszcze się zmieści' : '') +
+    (n > QUIZ_BATCH ? '<br>partiami, ok.&nbsp;' + Math.ceil(n / QUIZ_BATCH) + '&nbsp;min' : '');
 }
 // the typed number: digits only, clamped to 1…max, the rest of the panel follows it
 function qpSetN(v, typing){
@@ -2278,7 +2280,7 @@ function qpSetN(v, typing){
 }
 function qpCount(sel){
   const n = sel.size; if (!n) return 'Zaznacz co najmniej jedno źródło.';
-  return 'Zaznaczone: ' + n + ' ' + plural(n, 'źródło', 'źródła', 'źródeł') + '. Zużywa to trochę dziennego limitu notatek.';
+  return 'Zaznaczone: ' + n + ' ' + plural(n, 'źródło', 'źródła', 'źródeł');
 }
 const kindHead = {slides:'Prezentacja', book:'Podręcznik', law:'Ustawa'};
 // the text sent to the model: each chosen source gets an even share of the budget
@@ -4346,7 +4348,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.45';
+const APP_VERSION = '2026-12-06.46';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

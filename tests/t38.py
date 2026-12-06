@@ -154,7 +154,7 @@ async def main():
         await page.fill('#qpn', '0'); await page.locator('#qpn').blur(); ok('zero becomes 1', await page.input_value('#qpn') == '1')
         await page.fill('#qpn', '38'); await page.click('[data-act=qpn][data-d="1"]'); await page.click('[data-act=qpn][data-d="1"]'); await page.click('[data-act=qpn][data-d="-1"]')
         ok('steppers move by one', await page.input_value('#qpn') == '39')
-        ok('a hint says big numbers take longer', 'partiami po 15' in await page.inner_text('#qpmax'))
+        ok('a hint says big numbers take longer', 'partiami' in await page.inner_text('#qpmax'))
         a0 = len(G.get('asks', [])); await page.click('#qpgo')
         await page.wait_for_function("quizCount(LECT.find(l => l.id === 'K2').quiz) >= 39", timeout=30000)
         asks = G['asks'][a0:]
