@@ -306,7 +306,7 @@ class Rec {
     const sorted = [...this.hist].sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.1)] || 0, top = sorted[Math.floor(sorted.length * 0.9)] || 0;
     const quiet = rms < floor + 0.25 * (top - floor) + 1e-5;
     this.quietMs = quiet ? this.quietMs + 100 : 0;
-    this.onLevel && this.onLevel(Math.min(1, Math.sqrt(rms) * 2.2));
+    this.onLevel && this.onLevel(rms);
     const el = Date.now() - this.segT0;
     if (el >= this.maxSeg || (el >= this.minSeg && this.quietMs >= 300)) this.rotate(false);
   }
@@ -1318,23 +1318,47 @@ function uiFinish(msg, allowSkip){
 }
 
 /* live level trace */
-const WAVE = []; let WAVE_COL = null;
-function pushLevel(lv){ WAVE.push(lv); if (WAVE.length > 600) WAVE.shift(); drawWave(); }
+// The level as the iPhone voice recorder shows it: tall bars across the whole card, newest on the right, sliding smoothly.
+// The raw RMS goes through decibels with a slowly falling peak, so a lecturer far away still fills the height.
+const WAVE = []; let WAVE_COL = null, WAVE_PEAK = -40, WAVE_NOISE = -60, WAVE_T = 0, WAVE_RAF = 0;
+const WAVE_STEP = 100;          // ms between two levels (Rec.tick)
+function pushLevel(rms){
+  rms = +rms || 0;
+  const db = 20 * Math.log10(Math.max(rms, 1e-6));
+  if (rms > 0){
+    WAVE_PEAK = Math.max(db, WAVE_PEAK - 0.15);                  // the peak falls about 1.5 dB a second
+    WAVE_NOISE = Math.min(db, WAVE_NOISE + 0.05);                 // the room's noise: drops at once, rises 0.5 dB a second
+  }
+  const top = Math.max(WAVE_PEAK, -34), floor = Math.min(top - 10, Math.max(WAVE_NOISE + 4, top - 30));    // silence and hum stay dots
+  WAVE.push(rms > 0 ? Math.pow(Math.min(1, Math.max(0, (db - floor) / (top - floor))), 1.3) : 0);
+  if (WAVE.length > 600) WAVE.shift();
+  WAVE_T = performance.now();
+  if (!WAVE_RAF) WAVE_RAF = requestAnimationFrame(waveFrame);
+}
+function waveFrame(){
+  WAVE_RAF = 0; drawWave();
+  if ($('#wave') && R && !R.paused && !calm() && performance.now() - WAVE_T < WAVE_STEP * 4) WAVE_RAF = requestAnimationFrame(waveFrame);
+}
 function drawWave(){
   const c = $('#wave'); if (!c) return;
   const w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
   const dpr = window.devicePixelRatio || 1;
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)){ c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-  if (!WAVE_COL){ const cs = getComputedStyle(c); WAVE_COL = {base:cs.getPropertyValue('--wave').trim() || '#999', hot:cs.getPropertyValue('--rec').trim() || '#b42318'}; }
+  if (!WAVE_COL){ const cs = getComputedStyle(c); WAVE_COL = {base:cs.getPropertyValue('--wave').trim() || '#999', hot:cs.getPropertyValue('--rec-ink').trim() || cs.getPropertyValue('--rec').trim() || '#b42318'}; }
   const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-  const bw = 3, gap = 2, n = Math.floor((w + gap) / (bw + gap)), per = 2, mid = h / 2;
-  for (let i = 0; i < n; i++){
-    const end = WAVE.length - (n - 1 - i) * per; if (end <= 0) continue;
-    let v = 0; for (let k = Math.max(0, end - per); k < end; k++) v = Math.max(v, WAVE[k]);
-    const bh = Math.max(2, Math.round(v * (h - 4)));
-    x.fillStyle = i === n - 1 && !(R && R.paused) ? WAVE_COL.hot : WAVE_COL.base;
-    const px = i * (bw + gap), py = Math.round(mid - bh / 2);
-    if (x.roundRect){ x.beginPath(); x.roundRect(px, py, bw, bh, 1.5); x.fill(); } else x.fillRect(px, py, bw, bh);
+  const bw = 2.5, pitch = 5.5, mid = h / 2, live = R && !R.paused;
+  const frac = live && !calm() ? Math.min(1, (performance.now() - WAVE_T) / WAVE_STEP) : 0;     // the newest bar slides in from the right edge
+  x.fillStyle = live ? WAVE_COL.hot : WAVE_COL.base;
+  const n = Math.ceil(w / pitch) + 1;
+  for (let j = 0; j < n; j++){
+    const i = WAVE.length - 1 - j, px = w - bw - (j + frac) * pitch;
+    if (px < -bw) break;
+    if (i < 0){ x.globalAlpha = .35; x.beginPath(); x.arc(px + bw / 2, mid, 1, 0, 7); x.fill(); x.globalAlpha = 1; continue; }     // dots where nothing is recorded yet
+    const v = WAVE[i];
+    if (v < 0.06){ x.beginPath(); x.arc(px + bw / 2, mid, 1.2, 0, 7); x.fill(); continue; }                                          // silence: a dot, like the iPhone recorder
+    const bh = Math.max(4, Math.round(v * (h - 4)));
+    const py = Math.round(mid - bh / 2);
+    if (x.roundRect){ x.beginPath(); x.roundRect(px, py, bw, bh, bw / 2); x.fill(); } else x.fillRect(px, py, bw, bh);
   }
 }
 window.addEventListener('resize', () => { WAVE_COL = null; drawWave(); });
@@ -4647,7 +4671,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.53';
+const APP_VERSION = '2026-12-06.54';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
