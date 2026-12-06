@@ -120,7 +120,7 @@ async def main():
         ok('learn button shows due count', '3 do powtórki' in await page.inner_text('[data-act=studyon]'))
         await page.click('[data-act=studyon]'); await page.click('[data-act=flip]')
         ok('answer revealed in study', await page.locator('.fc-back').count() == 1)
-        # v.26: FSRS instead of the fixed boxes (v.35: two buttons, "Do powtórki" = 1, "Umiem" = 3; 4 graded directly)
+        # v.26: FSRS instead of the fixed boxes (v.35: two buttons, "Do powtórki" = 1, "Potrafię" = 3; 4 graded directly)
         await page.evaluate("(() => { if (VIEW.name === 'review') gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, 4); else gradeCard(VIEW.arg, +document.querySelector('.fc-grade').dataset.q, 4); })()"); await page.click('[data-act=flip]'); await page.click('[data-act=grade][data-g="1"]')
         items = await page.evaluate("CFG.courses['Prawo karne'].quiz.items.map(i=>[i.f ? i.f.st : -1, Math.round(((i.due||0)-Date.now())/360000)/10])")
         ok('grades stored (FSRS state, hours till due)', items[0][0] == 2 and items[0][1] >= 22 and items[1][0] == 1 and items[1][1] <= 0.1, items)

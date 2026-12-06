@@ -1784,7 +1784,7 @@ function whenBack(due, now, cap){
   const mo = Math.round(days / 30); return 'wróci za ' + mo + ' ' + plural(mo, 'miesiąc', 'miesiące', 'miesięcy');
 }
 // Two answers: back to the pile soon, or known (FSRS "Again" and "Good"). Under each, when the question comes back.
-const GRADES = [[1, 'Do powtórki', 'sec fc-again'], [3, 'Umiem', 'pri fc-know']];
+const GRADES = [[1, 'Do powtórki', 'sec fc-again'], [3, 'Potrafię', 'pri fc-know']];
 function gradeButtons(it, qi, cap){
   const now = new Date(), card = FSRS_LIB ? toCard(it, now) : null;
   return GRADES.map(([g, lab, cls]) => {
@@ -3842,7 +3842,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.35';
+const APP_VERSION = '2026-12-06.36';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
