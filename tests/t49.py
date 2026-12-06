@@ -16,6 +16,7 @@ SEED = """async () => {
   for (let i = 0; i < 30; i++){
     const it = {q:'Pytanie ' + i + '?', a:'Odpowiedź ' + i + '.', x:{k:'klucz ' + i, w:['zły a', 'zły b', 'zły c'], t:'Prawda ' + i + '.', f:'Fałsz ' + i + '.'}};
     if (i < 26){ const lr = now - (1 + (i % 13)) * D; it.f = {due:now + 30 * D, s:40, d:5, sd:30, r:4, l:0, ls:0, st:2, lr}; it.due = now + 30 * D; }
+    if (i < 3) it.s = [{kind:'law', name:'Kodeks pracy', label:'art. ' + (10 + i)}];
     items.push(it);
   }
   CFG.courses['Prawo pracy'] = {quiz:{at:now, items}}; saveCfg();
@@ -52,6 +53,9 @@ async def main():
            len(got.get('sluchacz', [])) == 0 and len(got.get('godziny', [])) == 0 and len(got.get('opracowane', [])) == 1 and len(got.get('pamiec', [])) == 1 and len(got.get('maraton', [])) == 1, got)
         st = await page.evaluate("(() => { const s = achStats(); return {cur:s.streak.cur, best:s.best, lect:s.lectures, hours:s.hours, topics:s.topics, known:s.known}; })()")
         ok('stats: 4 lectures, 8 h, 12 topics, 26 known', st['lect'] == 4 and st['hours'] == 8 and st['topics'] == 12 and st['known'] == 26, st)
+        law = await page.evaluate("""(() => { const L = LECT.find(l => l.id === 'A1'); L.study.refs = [{kind:'book'}, {kind:'law'}];
+          const it = CFG.courses['Prawo pracy'].quiz.items; it[5].r = [['A1', 1]]; it[6].r = [['A1', 0]]; it[7].r = [['nope', 1]]; return achStats().lawKnown; })()""")
+        ok('"Kodeks w głowie": known questions sourced from a statute (own source or study reference)', law == 4, law)
         # reviews spread on days 1..13 back: 2 a day -> not 10; days with a lecture count (0, 2, 4, 6); one gap a week forgiven
         ok('streak from recorded lectures: today plus at least one forgiven gap', 2 <= st['cur'] <= 7 and st['best'] >= st['cur'], st)
         await page.wait_for_timeout(4800)
@@ -74,18 +78,15 @@ async def main():
         dim = await page.evaluate("new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate()")
         ok('calendar: this month, every day, today outlined, Monday first', await page.locator('.ac-d:not(.pad)').count() == dim and await page.locator('.ac-d.hn').count() == 1 and (await page.locator('.ac-grid .cal-w').all_inner_texts())[0] == 'Pn', dim)
         ok('next month locked at the current one', await page.locator('[data-act=achcal][data-d="1"]').is_disabled())
-        info = await page.inner_text('#acinfo')
-        ok('today described under the calendar', 'dzień zaliczony' in info or 'odpowied' in info or 'nagranie' in info, info)
+        leg = await page.locator('.ac-leg span').all_inner_texts()
+        ok('under the calendar only the two-dot legend', leg == ['dzień zaliczony', 'dzień wolny'] and await page.locator('#acinfo').count() == 0 and 'trochę' not in await page.inner_text('.ach-streak') and 'Wolne: raz' not in await page.inner_text('.ach-streak'), leg)
+        ok('counted days coloured, the forgiven day ringed', await page.locator('.ac-d.ok').count() >= 1 and await page.locator('.ac-d.h1').count() == 0)
         m0 = await page.inner_text('.ach-cal .cal-month')
         await page.click('[data-act=achcal][data-d="-1"]'); await page.wait_for_timeout(150)
         m1 = await page.inner_text('.ach-cal .cal-month')
         ok('arrow back: the previous month (data from the seed reaches it)', m1 != m0 and not await page.locator('[data-act=achcal][data-d="1"]').is_disabled(), [m0, m1])
         await page.click('[data-act=achcal][data-d="1"]'); await page.wait_for_timeout(150)
         ok('arrow forward: back to this month', await page.inner_text('.ach-cal .cal-month') == m0)
-        day = page.locator('.ac-d.h1').first
-        if await day.count():
-            await day.click(); await page.wait_for_timeout(100)
-            ok('tap on a day: what was done that day', 'odpowied' in await page.inner_text('#acinfo') and 'sel' in (await day.get_attribute('class')).split(), await page.inner_text('#acinfo'))
         ok('7 badges with levels, 6 hidden tiles (1 unlocked)', await page.locator('.ach-row').count() == 7 and await page.locator('.ach-tile').count() == 6 and await page.locator('.ach-tile:not(.locked)').count() == 1)
         txt = await page.inner_text('.ach-list')
         ok('progress shown: "Słuchacz" 4 / 5, "Pamięć słonia" Brąz', '4 / 5' in txt and 'Pamięć słonia' in txt and 'Brąz' in txt, txt[:400])
@@ -100,9 +101,7 @@ async def main():
         ok('no "Opis i poziomy" label, only the arrow', 'Opis i poziomy' not in await page.inner_text('.ach-list') and await row.locator('.ar-tog svg').count() == 1)
         await row.click(); await page.wait_for_timeout(150)
         ok('tap again: closed, arrow still there', not await row.locator('.ar-more').is_visible() and await row.locator('.ar-tog svg').count() == 1)
-        tile = page.locator('.ach-tile.locked').first
-        await tile.click(); await page.wait_for_timeout(150)
-        ok('locked hidden badge: a hint on tap, name still hidden', 'Podpowiedź' in await tile.inner_text() and '???' in await tile.inner_text())
+        ok('locked hidden badges: no hint at all, not tappable', 'Podpowied' not in await page.inner_text('.ach-tiles') and await page.locator('.ach-tile[data-act]').count() == 0)
         if SHOTS:
             await page.wait_for_timeout(900); await page.screenshot(path='/tmp/t49_ach.png', full_page=True)
             await page.emulate_media(color_scheme='dark'); await page.evaluate("THEME.set('dark')"); await page.wait_for_timeout(200)
@@ -126,7 +125,7 @@ async def main():
             await page.wait_for_timeout(6500); await r.click(); await page.wait_for_timeout(200)
             await page.locator('.ach-list').screenshot(path='/tmp/t49_rows.png')
             await page.locator('.ach-tiles').screenshot(path='/tmp/t49_tiles.png')
-        ok('a fourth level from v.49 is cut to three', await page.evaluate("(() => { CFG.ach.got.kodeks = [1, 2, 3, 4]; achCheck(); return CFG.ach.got.kodeks.length; })()") == 3)
+        ok('a fourth level from v.49 is cut to three', await page.evaluate("(() => { CFG.ach.got.przepisy = [1, 2, 3, 4]; achCheck(); return CFG.ach.got.przepisy.length; })()") == 3)
         ok('level kept after deleting the lecture', await page.evaluate("(async () => { LECT = LECT.filter(l => l.id !== 'A9'); await DB.del('A9'); achCheck(); return CFG.ach.got.sluchacz.length; })()") == 1)
 
         # ---- answers: type mode, "Miałem rację" counted, day logged, modes counted

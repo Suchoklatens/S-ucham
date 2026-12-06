@@ -2196,7 +2196,7 @@ const ACH_DAY = {answers:10, recSec:600};      // a day counts: 10 answers, or e
 const ACH_TIERS = ['Brąz', 'Srebro', 'Złoto'];          // three levels; past gold the screen counts how far over the limit
 const ACH = [
   {id:'seria', name:'Systematyczny', ic:'flame', t:[3, 7, 30], v:s => s.best, goal:n => n + ' ' + plural(n, 'dzień', 'dni', 'dni') + ' nauki z rzędu',
-    desc:'Ucz się dzień po dniu. Dzień liczy się po 10 fiszkach, po zrobieniu wszystkich fiszek na dziś albo po nagraniu wykładu (10+ min). Liczy się najdłuższa seria, jaką udało Ci się zrobić.'},
+    desc:'Ucz się dzień po dniu. Dzień liczy się po 10 fiszkach, po zrobieniu wszystkich fiszek na dziś albo po nagraniu wykładu (10+ min). Raz w tygodniu jeden opuszczony dzień nie przerywa serii. Liczy się najdłuższa seria, jaką udało Ci się zrobić.'},
   {id:'sluchacz', name:'Słuchacz', ic:'mic', t:[5, 25, 75], v:s => s.lectures, goal:n => n + ' ' + plural(n, 'nagrany wykład', 'nagrane wykłady', 'nagranych wykładów'),
     desc:'Nagrywaj wykłady w aplikacji. Liczą się nagrania dłuższe niż 5 minut, bez trybu „Rozmowa”.'},
   {id:'godziny', name:'Godziny w ławce', ic:'clock', t:[10, 50, 150], v:s => s.hours, goal:n => n + ' ' + plural(n, 'godzina', 'godziny', 'godzin') + ' nagrań',
@@ -2205,18 +2205,18 @@ const ACH = [
     desc:'Tematy gotowe w „Opracuj do nauki”, czyli notatki z wykładu połączone z podręcznikiem, ustawą i prezentacją.'},
   {id:'pamiec', name:'Pamięć słonia', ic:'brain', t:[25, 100, 400], v:s => s.known, goal:n => n + ' ' + plural(n, 'fiszka opanowana', 'fiszki opanowane', 'fiszek opanowanych') + ' na 3+ tygodnie',
     desc:'Fiszki, które umiesz tak dobrze, że kolejna powtórka wypada za 3 tygodnie albo później. Szybkie klikanie nic tu nie da – liczy się to, co naprawdę zapamiętane.'},
-  {id:'kodeks', name:'Kodeks w kieszeni', ic:'scale', t:[1, 3, 6], v:s => s.isap, goal:n => n + ' ' + plural(n, 'ustawa', 'ustawy', 'ustaw') + ' z ISAP',
-    desc:'Różne ustawy dodane przez „Ustawa z ISAP” w materiałach przedmiotu.'},
+  {id:'przepisy', name:'Kodeks w głowie', ic:'scale', t:[10, 50, 150], v:s => s.lawKnown, goal:n => n + ' ' + plural(n, 'fiszka z przepisów opanowana', 'fiszki z przepisów opanowane', 'fiszek z przepisów opanowanych'),
+    desc:'Fiszki oparte na przepisach – ze źródłem w ustawie – które umiesz tak dobrze, że kolejna powtórka wypada za 3 tygodnie albo później.'},
   {id:'wszech', name:'Wszechstronny', ic:'layers', t:[5, 25, 100], v:s => s.modes, goal:n => 'każdy z 5 rodzajów fiszek po ' + n + ' ' + plural(n, 'raz', 'razy', 'razy'),
     desc:'Ucz się wszystkimi rodzajami fiszek: Fiszka, Prawda?, Wybór, Wpisz i Pary. Liczy się ten rodzaj, którego używasz najrzadziej.'}
 ];
 const ACH_HIDDEN = [
-  {id:'maraton', name:'Maraton', ic:'clock', desc:'Wykład dłuższy niż 3 godziny', hint:'Wytrwałość na bardzo długich zajęciach.', v:s => s.marathon},
-  {id:'piec', name:'Pięć na pięć', ic:'link', desc:'Pary: 5 z 5 bez pomyłki', hint:'Bezbłędnie w jednym z rodzajów fiszek.', v:s => s.ev.pp5 > 0},
-  {id:'nocny', name:'Nocny marek', ic:'moon', desc:'Powtórka między północą a 4:00', hint:'Nauka o nietypowej porze.', v:s => s.ev.night > 0},
-  {id:'prosta', name:'Ostatnia prosta', ic:'flag', desc:'Dzień przed kolokwium albo egzaminem wszystkie fiszki z przedmiotu zrobione', hint:'Zdąż ze wszystkim przed ważnym terminem z kalendarza.', v:s => s.ev.eve > 0},
-  {id:'racja', name:'Miałem rację', ic:'check', desc:'10 razy „Miałem rację – zalicz”', hint:'Czasem to Ty wiesz lepiej niż aplikacja.', v:s => s.ev.over >= 10},
-  {id:'archiwista', name:'Archiwista', ic:'download', desc:'Pobrana kopia archiwum', hint:'Zadbaj o to, żeby notatki nie zginęły.', v:s => s.backup}
+  {id:'maraton', name:'Maraton', ic:'clock', desc:'Wykład dłuższy niż 3 godziny', v:s => s.marathon},
+  {id:'piec', name:'Pięć na pięć', ic:'link', desc:'Pary: 5 z 5 bez pomyłki', v:s => s.ev.pp5 > 0},
+  {id:'nocny', name:'Nocny marek', ic:'moon', desc:'Powtórka między północą a 4:00', v:s => s.ev.night > 0},
+  {id:'prosta', name:'Ostatnia prosta', ic:'flag', desc:'Dzień przed kolokwium albo egzaminem wszystkie fiszki z przedmiotu zrobione', v:s => s.ev.eve > 0},
+  {id:'racja', name:'Miałem rację', ic:'check', desc:'10 razy „Miałem rację – zalicz”', v:s => s.ev.over >= 10},
+  {id:'archiwista', name:'Archiwista', ic:'download', desc:'Pobrana kopia archiwum', v:s => s.backup}
 ];
 const ACH_OPEN = new Set();       // badges whose description is open on the screen
 const ACH_IDS = new Set([...ACH, ...ACH_HIDDEN].map(a => a.id));
@@ -2278,14 +2278,19 @@ function achStreak(days){
 }
 function achStats(){
   const A = achData(), days = achDays(), streak = achStreak(days), lects = LECT.filter(l => !isTalk(l));
-  let known = 0; for (const q of allQuizzes()) for (const it of q.items) if (it.f && it.f.sd >= 21) known++;
+  // a question is about the law when its source is a statute: its own (mixed sources) or a reference into a lecture's study notes
+  const byId = new Map(LECT.map(l => [l.id, l]));
+  const fromLaw = it => (Array.isArray(it.s) && it.s.some(x => x && x.kind === 'law')) ||
+    (Array.isArray(it.r) && it.r.some(r => { const L = Array.isArray(r) && byId.get(r[0]), ref = L && L.study && Array.isArray(L.study.refs) && L.study.refs[r[1]]; return !!(ref && ref.kind === 'law'); }));
+  let known = 0, lawKnown = 0;
+  for (const q of allQuizzes()) for (const it of q.items) if (it.f && it.f.sd >= 21){ known++; if (fromLaw(it)) lawKnown++; }
   const modes = MODES.map(m => A.ev.modes[m[0]] || 0);
   return {
     days, streak, best:Math.max(streak.best, A.best || 0),
     lectures:lects.filter(l => (l.durationSec || 0) >= 300).length,
     hours:Math.floor(lects.reduce((s, l) => s + (l.durationSec || 0), 0) / 3600),
     topics:lects.reduce((s, l) => s + (l.study && Array.isArray(l.study.topics) ? l.study.topics.filter(t => t.done && t.md).length : 0), 0),
-    known, isap:new Set(MATS.filter(m => m.isap && m.isap.eli).map(m => m.isap.eli)).size,
+    known, lawKnown,
     modes:Math.min(...modes),
     marathon:lects.some(l => (l.durationSec || 0) >= 10800),
     backup:!!CFG.lastBackupAt,
@@ -2296,6 +2301,7 @@ const achLevel = (a, st) => a.t.filter(x => a.v(st) >= x).length;
 // After the first start the badges already earned unlock quietly, with one note; later each new level shows a banner.
 function achCheck(){
   const A = achData(), st = achStats(), fresh = [], now = Date.now();
+  for (const id of Object.keys(A.got)) if (!ACH_IDS.has(id)){ delete A.got[id]; saveCfg(); }     // badges dropped in later versions ("Kodeks w kieszeni" until v.52)
   for (const a of ACH){
     const lvl = achLevel(a, st), g = Array.isArray(A.got[a.id]) ? A.got[a.id].slice(0, ACH_TIERS.length) : [];
     if (Array.isArray(A.got[a.id]) && A.got[a.id].length > g.length){ A.got[a.id] = g; saveCfg(); }    // up to v.49 there was a fourth level
@@ -2364,37 +2370,24 @@ function achStrip(){
   const sub = s.todayOk ? 'dzisiaj zaliczone' : s.cur ? 'dziś jeszcze ' + left + ' ' + plural(left, 'fiszka', 'fiszki', 'fiszek') + ' albo wykład' : 'zacznij nową serię';
   return '<button class="streak-row' + (s.todayOk ? ' ok' : '') + '" data-act="ach"><span class="sr-fl">' + icon('flame') + '</span><span class="sr-t"><b>' + s.cur + ' ' + plural(s.cur, 'dzień', 'dni', 'dni') + ' z rzędu</b><span>' + sub + '</span></span><span class="sr-go">Osiągnięcia' + icon('next') + '</span></button>';
 }
-// the streak calendar: a real month, Monday first, with arrows to earlier months; a tap on a day says what was done that day
-const ACH_CAL = {y:0, m:0, sel:''};
-const dayLevel = x => dayOk(x) ? ((x.n >= 40 || (x.rec >= ACH_DAY.recSec && x.n >= ACH_DAY.answers)) ? 3 : 2) : x && (x.n || x.rec) ? 1 : 0;
+// the streak calendar: a real month, Monday first, with arrows to earlier months; counted days in colour, forgiven days ringed
+const ACH_CAL = {y:0, m:0};
 function achCalHtml(st){
   const now = new Date(), today = todayYmd();
-  if (!ACH_CAL.sel){ ACH_CAL.y = now.getFullYear(); ACH_CAL.m = now.getMonth(); ACH_CAL.sel = today; }
+  if (!ACH_CAL.y){ ACH_CAL.y = now.getFullYear(); ACH_CAL.m = now.getMonth(); }
   const y = ACH_CAL.y, m = ACH_CAL.m, first = new Date(y, m, 1), dim = new Date(y, m + 1, 0).getDate(), pad = (first.getDay() + 6) % 7;
   const firstData = Object.keys(st.days).filter(k => YMD_RE.test(k)).sort()[0] || today;
   const atNow = y === now.getFullYear() && m === now.getMonth(), atFirst = y * 12 + m <= +firstData.slice(0, 4) * 12 + (+firstData.slice(5, 7) - 1);
-  const cells = []; let okDays = 0;
+  const cells = [];
   for (let i = 0; i < pad; i++) cells.push('<span class="ac-d pad"></span>');
   for (let d = 1; d <= dim; d++){
-    const k = y + '-' + pad2(m + 1) + '-' + pad2(d), x = st.days[k], fut = k > today, lv = fut ? 0 : dayLevel(x), fz = st.streak.frozen.has(k);
-    if (lv >= 2) okDays++;
-    cells.push('<button class="ac-d h' + lv + (fz ? ' hz' : '') + (k === today ? ' hn' : '') + (fut ? ' fut' : '') + (k === ACH_CAL.sel ? ' sel' : '') + '" data-act="achday" data-d="' + k + '"' + (fut ? ' disabled' : '') +
-      ' aria-label="' + esc(evDate(k).toLocaleDateString('pl-PL', {day:'numeric', month:'long'})) + (lv >= 2 ? ', dzień zaliczony' : lv ? ', trochę nauki' : '') + (fz ? ', wolne' : '') + '">' + d + '</button>');
+    const k = y + '-' + pad2(m + 1) + '-' + pad2(d), fut = k > today, ok = !fut && dayOk(st.days[k]), fz = st.streak.frozen.has(k);
+    cells.push('<span class="ac-d' + (ok ? ' ok' : '') + (fz ? ' hz' : '') + (k === today ? ' hn' : '') + (fut ? ' fut' : '') + '" aria-label="' + esc(evDate(k).toLocaleDateString('pl-PL', {day:'numeric', month:'long'})) + (ok ? ', dzień zaliczony' : '') + (fz ? ', dzień wolny' : '') + '">' + d + '</span>');
   }
   return '<div class="ach-cal" id="achcal"><div class="cal-nav"><button class="icon-btn" data-act="achcal" data-d="-1" aria-label="Poprzedni miesiąc"' + (atFirst ? ' disabled' : '') + '>' + icon('back') + '</button>' +
     '<div class="cal-month">' + MONTHS[m] + ' ' + y + '</div><button class="icon-btn flip" data-act="achcal" data-d="1" aria-label="Następny miesiąc"' + (atNow ? ' disabled' : '') + '>' + icon('back') + '</button></div>' +
     '<div class="ac-grid">' + WDAYS.map(w => '<span class="cal-w">' + w + '</span>').join('') + cells.join('') + '</div>' +
-    '<p class="ac-info" id="acinfo">' + achDayInfo(st, ACH_CAL.sel) + '</p>' +
-    '<div class="ac-leg"><span><i class="h1"></i>trochę</span><span><i class="h2"></i>dzień zaliczony</span><span><i class="hz"></i>wolne</span><span class="ac-sum">' + (okDays ? 'Zaliczone w tym miesiącu: ' + okDays : '') + '</span></div></div>';
-}
-function achDayInfo(st, k){
-  if (!k) return '';
-  const x = st.days[k] || {n:0, rec:0}, parts = [];
-  if (x.n) parts.push(x.n + ' ' + plural(x.n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi'));
-  if (x.rec) parts.push('nagranie ' + Math.round(x.rec / 60) + ' min');
-  const day = cap1(evDate(k).toLocaleDateString('pl-PL', {weekday:'long', day:'numeric', month:'long'}));
-  const what = st.streak.frozen.has(k) ? 'wolne – seria trwa dalej' : dayOk(x) ? 'dzień zaliczony' : parts.length ? 'za mało, żeby zaliczyć dzień' : k === todayYmd() ? 'jeszcze nic' : 'bez nauki';
-  return '<b>' + esc(day) + ':</b> ' + (parts.length ? parts.join(', ') + ' – ' : '') + what;
+    '<div class="ac-leg"><span><i class="ok"></i>dzień zaliczony</span><span><i class="hz"></i>dzień wolny</span></div></div>';
 }
 function vAch(){
   const A = achData(), st = achStats(), s = st.streak, today = todayYmd();
@@ -2407,7 +2400,7 @@ function vAch(){
     '<div class="as-top"><span class="as-fl' + (s.cur ? ' on' : '') + '">' + icon('flame') + '</span><div><div class="as-n">' + s.cur + '</div><div class="as-l">' + plural(s.cur, 'dzień', 'dni', 'dni') + ' z rzędu</div></div><div class="as-best"><small>Najdłuższa</small><b>' + st.best + ' ' + plural(st.best, 'dzień', 'dni', 'dni') + '</b></div></div>' +
     '<p class="as-today' + (s.todayOk ? ' ok' : '') + '">' + todayTxt + '</p>' +
     achCalHtml(st) +
-    '<p class="help">Wolne: raz w tygodniu jeden opuszczony dzień nie przerywa serii. ' + (s.freeUsed ? 'W tym tygodniu już wykorzystane.' : 'W tym tygodniu jeszcze dostępne.') + '</p></section>';
+    '</section>';
   let have = 0;
   const top = ACH_TIERS.length;
   const rows = ACH.map(a => {
@@ -2428,8 +2421,7 @@ function vAch(){
   let hid = 0;
   const tiles = ACH_HIDDEN.map(h => {
     const at = (A.got[h.id] || [])[0];
-    if (!at){ const open = ACH_OPEN.has(h.id);
-      return '<div class="ach-tile locked' + (open ? ' open' : '') + '" data-act="achtile" data-id="' + h.id + '" role="button" tabindex="0" aria-expanded="' + open + '">' + medal('lock', 0) + '<b>???</b><span class="at-hid">Ukryte osiągnięcie</span><span class="at-hint">Podpowiedź: ' + esc(h.hint) + '</span><small class="at-tog">' + (open ? 'Schowaj podpowiedź' : 'Pokaż podpowiedź') + '</small></div>'; }
+    if (!at) return '<div class="ach-tile locked">' + medal('lock', 0) + '<b>???</b><span>Ukryte osiągnięcie</span></div>';
     hid++; return '<div class="ach-tile t-h">' + medal(h.ic, 'h') + '<b>' + esc(h.name) + '</b><span>' + esc(h.desc) + '</span><small>' + fmtDay(at) + '</small></div>';
   }).join('');
   return head + '<h1 class="page-title">Osiągnięcia</h1>' + streak +
@@ -4212,13 +4204,11 @@ document.addEventListener('click', async ev => {
   if (act === 'theme'){ haptic(); if (window.THEME) THEME.set(b.dataset.t); }
   else if (act === 'themetoggle'){ haptic(); if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
   else if (act === 'settings') go('settings');
-  else if (act === 'ach'){ ACH_CAL.sel = ''; go('ach'); }
-  else if (act === 'achcal'){ const d = new Date(ACH_CAL.y, ACH_CAL.m + (+b.dataset.d), 1); ACH_CAL.y = d.getFullYear(); ACH_CAL.m = d.getMonth(); const now = new Date(), cur = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); ACH_CAL.sel = cur ? todayYmd() : ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)); haptic(); const el = $('#achcal'); if (el) el.outerHTML = achCalHtml(achStats()); }
-  else if (act === 'achday'){ ACH_CAL.sel = b.dataset.d; document.querySelectorAll('.ac-d.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); const i = $('#acinfo'); if (i) i.innerHTML = achDayInfo(achStats(), ACH_CAL.sel); }
-  else if (act === 'achrow' || act === 'achtile'){
+  else if (act === 'ach'){ ACH_CAL.y = 0; go('ach'); }
+  else if (act === 'achcal'){ const d = new Date(ACH_CAL.y, ACH_CAL.m + (+b.dataset.d), 1); ACH_CAL.y = d.getFullYear(); ACH_CAL.m = d.getMonth(); haptic(); const el = $('#achcal'); if (el) el.outerHTML = achCalHtml(achStats()); }
+  else if (act === 'achrow'){
     const id = b.dataset.id, open = !ACH_OPEN.has(id); open ? ACH_OPEN.add(id) : ACH_OPEN.delete(id); haptic();
     b.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open));
-    const t = act === 'achtile' && b.querySelector('.at-tog'); if (t) t.textContent = open ? 'Schowaj podpowiedź' : 'Pokaż podpowiedź';
   }
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
@@ -4382,7 +4372,7 @@ document.addEventListener('change', ev => {
   document.querySelectorAll('#qpick [data-act=qpall]').forEach(bt => { const g = bt.dataset.g, rows = quizOptions(VIEW.arg).filter(o => o.g === g); bt.textContent = (rows.every(o => sel.has(o.id)) ? 'odznacz' : 'zaznacz') + ' wszystkie'; });
 });
 document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('fc')){ ev.preventDefault(); flipCard(ev.target); } });
-document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && /^ach(row|tile)$/.test(ev.target.dataset.act || '')){ ev.preventDefault(); ev.target.click(); } });
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && ev.target.dataset.act === 'achrow'){ ev.preventDefault(); ev.target.click(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'isapq'){ ev.preventDefault(); isapSearch(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'askq'){ ev.preventDefault(); const b = document.querySelector('[data-act="ask"]'); if (b && !b.disabled) b.click(); } });
 $('#srcpanel').addEventListener('click', ev => { if (ev.target.id === 'srcpanel') $('#srcpanel').hidden = true; });
@@ -4657,7 +4647,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.52';
+const APP_VERSION = '2026-12-06.53';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
