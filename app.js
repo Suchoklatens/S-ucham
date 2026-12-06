@@ -1852,6 +1852,7 @@ async function cardExit(btn, g){
     }
     if (grade) grade.animate([{opacity:1}, {opacity:0}], {duration:260, fill:'forwards'});
     await a.finished;
+    await new Promise(r => setTimeout(r, 250));     // a short pause before the next question
   } catch {}
   CARD_LEAVING = false; RENDER_STILL = true;
   return true;
@@ -4041,7 +4042,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.40';
+const APP_VERSION = '2026-12-06.41';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
