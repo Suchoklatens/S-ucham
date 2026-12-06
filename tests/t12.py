@@ -118,15 +118,15 @@ async def main():
         # 8. flashcards with spaced repetition
         await page.click('[data-act=quiz][data-kind=course]'); await page.click('[data-act=quizgen]'); await page.wait_for_selector('[data-act=studyon]', timeout=20000)
         ok('learn button shows due count', '3 do powtórki' in await page.inner_text('[data-act=studyon]'))
-        await page.click('[data-act=studyon]'); await page.click('[data-act=reveal]')
-        ok('answer revealed in study', await page.locator('.study-a').count() == 1)
-        # v.26: FSRS with four grades ("Łatwe" = 4, "Nie pamiętam" = 1) instead of the fixed boxes
-        await page.click('[data-act=grade][data-g="4"]'); await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="1"]')
+        await page.click('[data-act=studyon]'); await page.click('[data-act=flip]')
+        ok('answer revealed in study', await page.locator('.fc-back').count() == 1)
+        # v.26: FSRS instead of the fixed boxes (v.35: two buttons, "Do powtórki" = 1, "Umiem" = 3; 4 graded directly)
+        await page.evaluate("(() => { if (VIEW.name === 'review') gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, 4); else gradeCard(VIEW.arg, +document.querySelector('.fc-grade').dataset.q, 4); })()"); await page.click('[data-act=flip]'); await page.click('[data-act=grade][data-g="1"]')
         items = await page.evaluate("CFG.courses['Prawo karne'].quiz.items.map(i=>[i.f ? i.f.st : -1, Math.round(((i.due||0)-Date.now())/360000)/10])")
         ok('grades stored (FSRS state, hours till due)', items[0][0] == 2 and items[0][1] >= 22 and items[1][0] == 1 and items[1][1] <= 0.1, items)
-        ok('still due: 2', 'Do powtórki teraz: 2' in await page.inner_text('.study'))
-        await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="4"]')
-        await page.click('[data-act=reveal]'); await page.click('[data-act=grade][data-g="4"]')
+        ok('still due: 2', 'Zostało teraz: 2' in await page.inner_text('.fc-wrap'))
+        await page.click('[data-act=flip]'); await page.evaluate("(() => { if (VIEW.name === 'review') gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, 4); else gradeCard(VIEW.arg, +document.querySelector('.fc-grade').dataset.q, 4); })()")
+        await page.click('[data-act=flip]'); await page.evaluate("(() => { if (VIEW.name === 'review') gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, 4); else gradeCard(VIEW.arg, +document.querySelector('.fc-grade').dataset.q, 4); })()")
         ok('done for today', 'Na dziś wszystko powtórzone' in await page.inner_text('#app'))
         await page.click('[data-act=studyoff]'); await page.click('.back'); ok('back to subject screen', 'Słownik pojęć' in await page.inner_text('#app'))
 

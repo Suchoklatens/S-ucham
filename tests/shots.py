@@ -117,9 +117,13 @@ async def screens(b, theme):
     # the study notes, and a source opened from them
     await page.evaluate("document.querySelector('.study-tabs').scrollIntoView({block:'start'}); window.scrollBy(0,-12)"); await shot('study')
     await page.click('.src-chip.k-law'); await shot('source'); await page.click('[data-act=srcclose]')
-    # review of the day: an answered question with its source and the four grades
-    await page.evaluate("go('home')"); await page.click('.review-btn'); await page.wait_for_selector('.study-q')
-    await page.click('[data-act=reveal]'); await page.wait_for_selector('.study-btns.four'); await shot('review')
+    # review of the day: the flashcard turned over, with its source and the two answers
+    await page.evaluate("go('home')"); await page.click('.review-btn'); await page.wait_for_selector('.fc-front .fc-text')
+    await page.wait_for_timeout(450); await shot('review-front')
+    await page.click('[data-act=flip]'); await page.wait_for_timeout(300); await shot('review-turning')
+    await page.wait_for_selector('.fc-grade.on'); await page.wait_for_timeout(700); await shot('review')
+    await page.evaluate("confetti(document.querySelector('[data-g=\"3\"]'))"); await page.wait_for_timeout(450); await shot('review-confetti')
+    await page.wait_for_timeout(2300)
     # calendar
     await page.evaluate("go('cal')"); await shot('calendar')
     # live recording (last: it adds a lecture)

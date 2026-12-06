@@ -1698,9 +1698,7 @@ function vQuiz(arg){
   if (q && q.items.length && STUDY.on){
     const it = due[0];
     return '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + exam +
-      (it ? '<div class="study"><div class="mini-h">Do powtórki teraz: ' + due.length + ' · opanowane: ' + known + ' z ' + q.items.length + '</div><div class="study-q">' + esc(it.q) + '</div>' +
-        (STUDY.show ? '<div class="study-a">' + esc(it.a) + quizSrcHtml(it) + '</div>' + gradeButtons(it, q.items.indexOf(it), cap)
-          : '<button class="btn pri wide" data-act="reveal">Pokaż odpowiedź</button>') + '</div>'
+      (it ? flashCard('Zostało teraz: ' + due.length + ' · opanowane: ' + known + ' z ' + q.items.length, it, q.items.indexOf(it), cap)
         : '<section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Opanowane: ' + known + ' z ' + q.items.length + '. ' + nextDueText(q.items, cap) + '</p><div class="row-btns"><button class="btn sec" data-act="studyoff">Wszystkie pytania</button></div></section>');
   }
   const study = willStudyQuiz(arg);
@@ -1785,16 +1783,65 @@ function whenBack(due, now, cap){
   if (days < 45) return 'wróci za miesiąc';
   const mo = Math.round(days / 30); return 'wróci za ' + mo + ' ' + plural(mo, 'miesiąc', 'miesiące', 'miesięcy');
 }
-const GRADES = [[1, 'Nie umiem', 'sec g1'], [2, 'Z trudem', 'sec g2'], [3, 'Umiem', 'pri g3'], [4, 'Bez problemu', 'sec g4']];
+// Two answers: back to the pile soon, or known (FSRS "Again" and "Good"). Under each, when the question comes back.
+const GRADES = [[1, 'Do powtórki', 'sec fc-again'], [3, 'Umiem', 'pri fc-know']];
 function gradeButtons(it, qi, cap){
-  const head = '<p class="grade-q">Jak Ci poszło?</p>';
-  if (!FSRS_LIB) return head + '<div class="study-btns"><button class="btn sec" data-act="grade" data-g="1" data-q="' + qi + '">Nie umiem<small>zaraz jeszcze raz</small></button><button class="btn pri" data-act="grade" data-g="3" data-q="' + qi + '">Umiem<small>wróci za kilka dni</small></button></div>';
-  const now = new Date(), card = toCard(it, now);
-  return head + '<div class="study-btns four">' + GRADES.map(([g, lab, cls]) => {
+  const now = new Date(), card = FSRS_LIB ? toCard(it, now) : null;
+  return GRADES.map(([g, lab, cls]) => {
     let when = '';
-    try { when = whenBack(capDue(+new Date(FSRS_LIB.s.next(card, now, g).card.due), cap), now, cap); } catch {}
-    return '<button class="btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '">' + lab + (when ? '<small>' + esc(when) + '</small>' : '') + '</button>';
-  }).join('') + '</div>';
+    if (card) try { when = whenBack(capDue(+new Date(FSRS_LIB.s.next(card, now, g).card.due), cap), now, cap); } catch {}
+    else when = g === 1 ? 'zaraz jeszcze raz' : 'wróci za kilka dni';
+    return '<button class="btn fc-btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '">' + lab + (when ? '<small>' + esc(when) + '</small>' : '') + '</button>';
+  }).join('');
+}
+// A flashcard: the question on the front, tap to turn it over, the answer with its sources on the back.
+function flashCard(meta, it, qi, cap){
+  const up = STUDY.show;
+  return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div>' +
+    '<div class="fc' + (up ? ' flipped' : '') + '" data-act="flip" role="button" tabindex="0" aria-pressed="' + up + '" aria-label="Karta – stuknij, żeby odwrócić">' +
+      '<div class="fc-in">' +
+        '<div class="fc-face fc-front" aria-hidden="' + up + '"><span class="fc-tag">Pytanie</span><div class="fc-text">' + esc(it.q) + '</div><span class="fc-hint">' + icon('redo') + 'Stuknij, żeby odwrócić</span></div>' +
+        '<div class="fc-face fc-back" aria-hidden="' + !up + '"><span class="fc-tag">Odpowiedź</span><div class="fc-text">' + esc(it.a) + '</div>' + quizSrcHtml(it) + '</div>' +
+      '</div></div>' +
+    '<div class="fc-grade' + (up ? ' on' : '') + '" data-q="' + qi + '">' + gradeButtons(it, qi, cap) + '</div></div>';
+}
+async function flipCard(el){
+  const up = !el.classList.contains('flipped');
+  el.classList.toggle('flipped', up); el.setAttribute('aria-pressed', up);
+  el.querySelector('.fc-front').setAttribute('aria-hidden', up); el.querySelector('.fc-back').setAttribute('aria-hidden', !up);
+  if (!up) return;
+  STUDY.show = true;
+  const g = el.parentNode.querySelector('.fc-grade');
+  if (!FSRS_LIB){
+    try { await loadFsrs(); } catch {}
+    const c = VIEW.name === 'review' ? reviewPool(20)[0] : null, T = c ? null : quizTarget(VIEW.arg);
+    const it = c ? c.it : T && T.store.quiz.items[+g.dataset.q], cap = c ? c.cap : quizCap(VIEW.arg);
+    if (it && FSRS_LIB) g.innerHTML = gradeButtons(it, +g.dataset.q, cap);
+  }
+  g.classList.add('on');
+}
+// A burst of confetti shot upwards from a button.
+function confetti(from){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = from.getBoundingClientRect(), x0 = r.left + r.width / 2, y0 = r.top + r.height / 3;
+  const box = document.createElement('div'); box.className = 'confetti'; document.body.appendChild(box);
+  const colors = ['#f2c14e', '#e76f51', '#2a9d8f', '#4d7cfe', '#c86bfa', '#f28ab2', '#7cc36a'];
+  for (let i = 0; i < 110; i++){
+    const p = document.createElement('i'), w = 7 + Math.random() * 6;
+    p.style.cssText = 'left:' + x0 + 'px;top:' + y0 + 'px;width:' + w + 'px;height:' + (w * (Math.random() < .5 ? 1.7 : 1)) + 'px;background:' + colors[i % colors.length] + (Math.random() < .3 ? ';border-radius:50%' : '');
+    box.appendChild(p);
+    // up fast and slowing down, a short float at the top, then drifting down while fading
+    const ang = (-90 + (Math.random() - .5) * 100) * Math.PI / 180, v = Math.min(y0 - 40, 360 + Math.random() * 420) * (0.75 + Math.random() * .25);
+    const dx = Math.cos(ang) * v * 1.3, dy = Math.sin(ang) * v, rot = (Math.random() - .5) * 1600, t = 1700 + Math.random() * 900;
+    const fall = 260 + Math.random() * 300, sway = (Math.random() - .5) * 120;
+    const at = (x, y, r) => 'translate(calc(-50% + ' + x + 'px), calc(-50% + ' + y + 'px)) rotate(' + r + 'deg)';
+    p.animate([
+      {transform:at(0, 0, 0), opacity:1, easing:'cubic-bezier(.1,.75,.3,1)'},
+      {transform:at(dx, dy, rot * .4), opacity:1, offset:.38, easing:'cubic-bezier(.45,0,.75,.6)'},
+      {transform:at(dx + sway, dy + fall, rot), opacity:0}
+    ], {duration:t, fill:'forwards'});
+  }
+  setTimeout(() => box.remove(), 2800);
 }
 function gradeCard(arg, qi, g){
   const T = quizTarget(arg), it = T.store.quiz.items[qi]; if (!it || !(g >= 1 && g <= 4)) return;
@@ -1830,8 +1877,7 @@ function vReview(){
   REVIEW.cur = {arg:c.arg, qi:c.qi};
   const ex = nextExam(quizCourse(c.arg));
   return head + '<div class="eyebrow">' + esc(c.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(c.title) + '</h1>' +
-    '<div class="study"><div class="mini-h">Zostało na dziś: ' + pool.length + (ex ? ' · ' + esc(ex.text) + ' ' + daysTo(ex.date) : '') + '</div><div class="study-q">' + esc(c.it.q) + '</div>' +
-    (STUDY.show ? '<div class="study-a">' + esc(c.it.a) + quizSrcHtml(c.it) + '</div>' + gradeButtons(c.it, c.qi, c.cap) : '<button class="btn pri wide" data-act="reveal">Pokaż odpowiedź</button>') + '</div>';
+    flashCard('Zostało na dziś: ' + pool.length + (ex ? ' · ' + esc(ex.text) + ' ' + daysTo(ex.date) : ''), c.it, c.qi, c.cap);
 }
 
 /* ---------- Anki: a text file Anki imports as notes (File → Import), with the deck, tags and a stable id ---------- */
@@ -3498,8 +3544,8 @@ document.addEventListener('click', async ev => {
   else if (act === 'impadd') addImported();
   else if (act === 'studyon'){ try { await loadFsrs(); } catch {} STUDY.on = true; STUDY.show = false; render(); window.scrollTo(0, 0); }
   else if (act === 'studyoff'){ STUDY.on = false; render(); }
-  else if (act === 'reveal'){ try { await loadFsrs(); } catch {} STUDY.show = true; render(); }
-  else if (act === 'grade'){ if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); }
+  else if (act === 'flip') flipCard(b);
+  else if (act === 'grade'){ if (+b.dataset.g >= 3) confetti(b); if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); }
   else if (act === 'review'){ try { await loadFsrs(); } catch {} STUDY.show = false; go('review'); }
   else if (act === 'finish' && L) finishLecture(L, false);
   else if (act === 'redo' && L){ if (confirm('Napisać notatki od nowa z zapisanej transkrypcji?')) finishLecture(L, true); }
@@ -3533,6 +3579,7 @@ document.addEventListener('change', async ev => {
   }
   if (ev.target.id === 'course'){ const h = $('#hints'); if (h) h.value = (CFG.courses[ev.target.value.trim()] || {}).hints || ''; fillAutoTerms(); }
 });
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('fc')){ ev.preventDefault(); flipCard(ev.target); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'isapq'){ ev.preventDefault(); isapSearch(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'askq'){ ev.preventDefault(); const b = document.querySelector('[data-act="ask"]'); if (b && !b.disabled) b.click(); } });
 $('#srcpanel').addEventListener('click', ev => { if (ev.target.id === 'srcpanel') $('#srcpanel').hidden = true; });
@@ -3795,7 +3842,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.34';
+const APP_VERSION = '2026-12-06.35';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
