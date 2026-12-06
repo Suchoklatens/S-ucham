@@ -334,6 +334,19 @@ body.has-player #app{padding-bottom:96px}
 .fc-wrap{animation:fc-enter .35s ease both}
 .view.still>*:not(.fc-wrap){animation:none}
 /* kinds of flashcards */
+.modes{margin-top:14px}
+.mode-tiles{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.mode-tile{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .18s var(--ease),border-color .18s var(--ease)}
+.mode-tile .mt-ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--raised);color:var(--ink2);transition:background-color .18s var(--ease),color .18s var(--ease)}
+.mode-tile .mt-ic .ic{width:18px;height:18px}
+.mt-txt{display:flex;flex-direction:column;min-width:0;flex:1}
+.mt-txt b{font-size:15px;line-height:20px;font-weight:600}
+.mt-txt small{font-size:12.5px;line-height:16px;color:var(--ink3)}
+.mode-tile::after{content:"";flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--ink3);box-sizing:border-box;transition:border .18s var(--ease)}
+.mode-tile.on{border-color:var(--ink2);background:var(--raised)}
+.mode-tile.on .mt-ic{background:var(--pri-bg);color:var(--pri-ink)}
+.mode-tile.on::after{border:5.5px solid var(--pri-bg)}
+.mode-tile:focus-visible{outline:2px solid var(--ink2);outline-offset:2px}
 .mode-seg{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;margin:14px 0 4px;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
 .mode-seg::-webkit-scrollbar{display:none}
 .mode-seg button{flex:1 0 auto;font:inherit;font-size:13.5px;line-height:18px;padding:8px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer;white-space:nowrap}
@@ -653,6 +666,6 @@ button:disabled{cursor:default}
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
-<script src="app.js?v=2026-12-06.46"></script>
+<script src="app.js?v=2026-12-06.47"></script>
 </body>
 </html>

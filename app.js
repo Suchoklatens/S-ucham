@@ -1118,6 +1118,7 @@ const ICONS = {
   bulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
   alert:'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
   check:'<path d="M20 6 9 17l-5-5"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   scale:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
   slides:'<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
@@ -1710,11 +1711,11 @@ function vQuiz(arg){
   }
   const study = willStudyQuiz(arg);
   const body = q && q.items.length
-    ? exam + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button><div class="qlist">' + q.items.map((it, i) => '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span>' + esc(it.q) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + '</div></details>').join('') + '</div>' +
+    ? exam + modePanel() + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button><div class="qlist">' + q.items.map((it, i) => '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span>' + esc(it.q) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + '</div></details>').join('') + '</div>' +
       '<p class="help">' + (q.from === 'mix' ? 'Pytania powstały z wybranych źródeł. Stuknij źródło przy odpowiedzi, żeby zobaczyć cały fragment.' : q.from === 'study' ? 'Pytania powstały z opracowania do nauki. Stuknij źródło przy odpowiedzi, żeby zobaczyć fragment podręcznika, ustawy albo slajdu.' : 'Stuknij pytanie, żeby zobaczyć odpowiedź. Pytania powstały tylko z notatek z zajęć, więc mają te same ograniczenia co notatki.' + (study ? ' Jest już opracowanie do nauki: „Nowe pytania” ułożą pytania z niego, ze źródłami.' : '')) + ' Kolejne powtórki układa algorytm FSRS: im lepiej pamiętasz, tym później pytanie wraca.</p>' +
       '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki</button><button class="btn ghost sm" data-act="' + (quizOptions(arg).length ? 'qpopen' : 'quizgen') + '">' + icon('redo') + 'Nowe pytania</button></div>' +
       (QPICK_OPEN[qKey(arg)] ? quizPickerHtml(arg, false) : '')
-    : quizOptions(arg).length ? quizPickerHtml(arg, true) : '<section class="panel notice"><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>';
+    : quizOptions(arg).length ? quizPickerHtml(arg, true) + modePanel() : '<section class="panel notice"><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>';
   return '<header class="top">' + backBtn + '</header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + body + '<div id="msg" class="mute" style="margin-top:12px"></div>';
 }
 const SYS_QUIZ = `Na podstawie notatek z wykładu ułóż pytania do powtórki przed egzaminem. Korzystaj wyłącznie z notatek: nie dodawaj faktów spoza nich. Pytania mają sprawdzać zrozumienie najważniejszych tez, definicji, podziałów i przykładów; punkty oznaczone „Ważne:” uwzględnij w pierwszej kolejności. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z notatek. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź"}]}, bez żadnego innego tekstu.`;
@@ -1946,6 +1947,15 @@ function viewFor(r){
     STUDY.view = {key, tf:Math.random() < .5, order:o}; STUDY.ans = null;
   }
   return STUDY.view;
+}
+const MODE_DESC = {flip:'Odwróć kartę i oceń się sam', tf:'Zdanie prawdziwe albo z jedną pułapką', mc:'Jedna z czterech krótkich odpowiedzi', type:'Pojęcie albo nazwa, literówki wybaczone', match:'Do pięciu pytań naraz'};
+const MODE_IC = {flip:'redo', tf:'check', mc:'list', type:'edit', match:'link'};
+// the same choice before learning, on the flashcards screen: tiles with a line of description
+function modePanel(){
+  const m = studyMode();
+  return '<section class="panel modes" aria-label="Rodzaj fiszek"><h2 class="panel-title">Rodzaj fiszek</h2><div class="mode-tiles" role="radiogroup">' +
+    MODES.map(([k, lab, full]) => '<button class="mode-tile' + (k === m ? ' on' : '') + '" role="radio" aria-checked="' + (k === m) + '" data-act="smode" data-m="' + k + '">' +
+      '<span class="mt-ic">' + icon(ICONS[MODE_IC[k]] ? MODE_IC[k] : 'cap') + '</span><span class="mt-txt"><b>' + esc(full) + '</b><small>' + esc(MODE_DESC[k]) + '</small></span></button>').join('') + '</div></section>';
 }
 function modeBar(){
   const m = studyMode();
@@ -3879,7 +3889,7 @@ let PRESSED = null;
 document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
 // A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
 // because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
-const PRESS_SEL = '.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
+const PRESS_SEL = '.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let PRESS = null;
 document.addEventListener('pointerdown', ev => {
@@ -3936,7 +3946,7 @@ document.addEventListener('click', async ev => {
     rows.forEach(o => all ? sel.delete(o.id) : sel.add(o.id)); render();
   }
   else if (act === 'qsrc') openOwnSource(QSRC[+b.dataset.i]);
-  else if (act === 'smode'){ haptic(); CFG.studyMode = b.dataset.m; saveCfg(); STUDY.view = STUDY.ans = STUDY.set = null; STUDY.show = false; EXTRA.fail = ''; RENDER_STILL = true; render(); }
+  else if (act === 'smode'){ haptic(); CFG.studyMode = b.dataset.m; saveCfg(); STUDY.view = STUDY.ans = STUDY.set = null; STUDY.show = false; EXTRA.fail = ''; const y = window.scrollY; RENDER_STILL = true; render(); window.scrollTo(0, y); }
   else if (act === 'sretry'){ EXTRA.fail = ''; RENDER_STILL = true; render(); }
   else if (act === 'sans') studyAnswer(b.dataset.v);
   else if (act === 'sover'){ if (STUDY.ans){ STUDY.ans.ok = !STUDY.ans.ok; RENDER_STILL = true; render(); } }
@@ -4348,7 +4358,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.46';
+const APP_VERSION = '2026-12-06.47';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
