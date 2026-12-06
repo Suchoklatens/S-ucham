@@ -111,6 +111,14 @@ async def main():
         await page.evaluate("(() => { if (VIEW.name === 'review') gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, 4); else gradeCard(VIEW.arg, +document.querySelector('.fc-grade').dataset.q, 4); })()"); await page.click('[data-act=flip]'); await page.evaluate("(() => { if (VIEW.name === 'review') gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, 4); else gradeCard(VIEW.arg, +document.querySelector('.fc-grade').dataset.q, 4); })()"); await page.wait_for_timeout(200)
         ok('all done for today', 'Na dziś wszystko powtórzone' in await page.inner_text('.view') and await page.evaluate("reviewPool(0).length") == 0)
         await page.click('.view .btn.pri'); ok('home: button gone when nothing is due', await page.locator('.review-btn').count() == 0)
+        # round at the end of the review of the day: a missed question from a subject comes back once more, then tomorrow
+        await page.evaluate("CFG.courses['Prawo adm'].quiz.items[0].due = Date.now() - 1000; saveCfg(); go('home')"); await page.wait_for_timeout(150)
+        await page.click('.review-btn'); await page.click('[data-act=flip]'); await page.click('.fc-grade.on [data-g="1"]'); await page.wait_for_timeout(150)
+        v = await page.inner_text('.view')
+        ok('review of the day: missed question asked again in a round at the end', 'Runda na koniec: jeszcze 1 pytanie' in v and 'Prawo adm' in v and await page.inner_text('.fc-front .fc-text') == 'Z przedmiotu?', v[:200])
+        await page.click('[data-act=flip]'); await page.click('.fc-grade.on [data-g="3"]'); await page.wait_for_timeout(150)
+        ok('...known now: done, the question waits until tomorrow', 'Na dziś wszystko powtórzone' in await page.inner_text('.view') and await page.evaluate("CFG.courses['Prawo adm'].quiz.items[0].due === dayStart(Date.now() + 86400000)"))
+        await page.click('.view .btn.pri')
 
         # ================= B3. editing =================
         await page.evaluate("go('lecture','Lst')"); await page.click('.icon-btn[data-act=edit]'); await page.wait_for_selector('#edit-study')

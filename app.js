@@ -1696,7 +1696,9 @@ function vQuiz(arg){
   const known = q ? q.items.filter(isKnown).length : 0;
   const exam = ex ? '<p class="exam-note">' + icon('calendar') + '<span>' + esc(ex.text) + ' – ' + esc(dayOnly(evDate(ex.date))) + ' (' + daysTo(ex.date) + '). Powtórki są ułożone tak, żeby każde pytanie wróciło najpóźniej dzień wcześniej.</span></p>' : '';
   if (q && q.items.length && STUDY.on){
-    const it = due[0];
+    const it = due[0], ag = it ? null : againNext(arg);
+    if (ag) return '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' +
+      flashCard('Runda na koniec: jeszcze ' + STUDY.again.filter(x => sameArg(x.arg, arg)).length + ' ' + plural(STUDY.again.filter(x => sameArg(x.arg, arg)).length, 'pytanie', 'pytania', 'pytań') + ' do utrwalenia', ag.it, ag.qi, ag.cap, true);
     return '<header class="top"><button class="back" data-act="studyoff">' + icon('back') + 'Wszystkie pytania</button></header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + exam +
       (it ? flashCard('Zostało teraz: ' + due.length + ' · opanowane: ' + known + ' z ' + q.items.length, it, q.items.indexOf(it), cap)
         : '<section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Opanowane: ' + known + ' z ' + q.items.length + '. ' + nextDueText(q.items, cap) + '</p><div class="row-btns"><button class="btn sec" data-act="studyoff">Wszystkie pytania</button></div></section>');
@@ -1710,7 +1712,8 @@ function vQuiz(arg){
   return '<header class="top">' + backBtn + '</header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + body + '<div id="msg" class="mute" style="margin-top:12px"></div>';
 }
 const SYS_QUIZ = `Na podstawie notatek z wykładu ułóż pytania do powtórki przed egzaminem. Korzystaj wyłącznie z notatek: nie dodawaj faktów spoza nich. Pytania mają sprawdzać zrozumienie najważniejszych tez, definicji, podziałów i przykładów; punkty oznaczone „Ważne:” uwzględnij w pierwszej kolejności. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z notatek. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź"}]}, bez żadnego innego tekstu.`;
-const STUDY = {on:false, show:false};
+// FSRS without minute steps: a question comes back after days, like in Fiszkoteka
+const STUDY = {on:false, show:false, again:[]};   // again: questions answered „Do powtórki” in this sitting, asked once more at the end
 const BOX_DAYS = [0, 1, 3, 7, 14, 30];     // the old fixed intervals: only when the FSRS file cannot be loaded (first use without internet)
 
 /* ---------- spaced repetition: FSRS from ts-fsrs (Open Spaced Repetition, MIT), file in vendor/ts-fsrs ---------- */
@@ -1720,7 +1723,7 @@ function loadFsrs(){
   if (!FSRS_LOADING) FSRS_LOADING = new Promise((res, rej) => {
     const sc = document.createElement('script');
     sc.src = new URL('vendor/ts-fsrs/index.umd.js', location.href).href;
-    sc.onload = () => { const F = globalThis.FSRS; if (F && typeof F.fsrs === 'function' && typeof F.createEmptyCard === 'function'){ FSRS_LIB = {F, s:F.fsrs({enable_fuzz:false, request_retention:0.9})}; res(FSRS_LIB); } else rej(new Error('fsrs')); };
+    sc.onload = () => { const F = globalThis.FSRS; if (F && typeof F.fsrs === 'function' && typeof F.createEmptyCard === 'function'){ FSRS_LIB = {F, s:F.fsrs({enable_fuzz:false, request_retention:0.9, learning_steps:[], relearning_steps:[]})}; res(FSRS_LIB); } else rej(new Error('fsrs')); };
     sc.onerror = () => rej(new Error('fsrs'));
     document.head.appendChild(sc);
   }).catch(e => { FSRS_LOADING = null; throw e; });
@@ -1785,17 +1788,19 @@ function whenBack(due, now, cap){
 }
 // Two answers: back to the pile soon, or known (FSRS "Again" and "Good"). Under each, when the question comes back.
 const GRADES = [[1, 'Do powtórki', 'sec fc-again'], [3, 'Potrafię', 'pri fc-know']];
-function gradeButtons(it, qi, cap){
+function gradeButtons(it, qi, cap, round){
   const now = new Date(), card = FSRS_LIB ? toCard(it, now) : null;
   return GRADES.map(([g, lab, cls]) => {
     let when = '';
-    if (card) try { when = whenBack(capDue(+new Date(FSRS_LIB.s.next(card, now, g).card.due), cap), now, cap); } catch {}
-    else when = g === 1 ? 'zaraz jeszcze raz' : 'wróci za kilka dni';
-    return '<button class="btn fc-btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '">' + lab + (when ? '<small>' + esc(when) + '</small>' : '') + '</button>';
+    if (round) when = g === 1 ? 'jeszcze raz na końcu' : 'na dziś wystarczy';
+    else if (g === 1) when = 'na końcu nauki i jutro';
+    else if (card) try { when = whenBack(capDue(dueAfter(+new Date(FSRS_LIB.s.next(card, now, g).card.due), g, now), cap), now, cap); } catch {}
+    else when = 'wróci za kilka dni';
+    return '<button class="btn fc-btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '"' + (round ? ' data-round="1"' : '') + '>' + lab + (when ? '<small>' + esc(when) + '</small>' : '') + '</button>';
   }).join('');
 }
 // A flashcard: the question on the front, tap to turn it over, the answer with its sources on the back.
-function flashCard(meta, it, qi, cap){
+function flashCard(meta, it, qi, cap, round){
   const up = STUDY.show;
   return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div>' +
     '<div class="fc' + (up ? ' flipped' : '') + '" data-act="flip" role="button" tabindex="0" aria-pressed="' + up + '" aria-label="Karta – stuknij, żeby odwrócić">' +
@@ -1803,7 +1808,7 @@ function flashCard(meta, it, qi, cap){
         '<div class="fc-face fc-front" aria-hidden="' + up + '"><span class="fc-tag">Pytanie</span><div class="fc-text">' + esc(it.q) + '</div><span class="fc-hint">' + icon('redo') + 'Stuknij, żeby odwrócić</span></div>' +
         '<div class="fc-face fc-back" aria-hidden="' + !up + '"><span class="fc-tag">Odpowiedź</span><div class="fc-text">' + esc(it.a) + '</div>' + quizSrcHtml(it) + '</div>' +
       '</div></div>' +
-    '<div class="fc-grade' + (up ? ' on' : '') + '" data-q="' + qi + '">' + gradeButtons(it, qi, cap) + '</div></div>';
+    '<div class="fc-grade' + (up ? ' on' : '') + '" data-q="' + qi + '"' + (round ? ' data-round="1"' : '') + '>' + gradeButtons(it, qi, cap, round) + '</div></div>';
 }
 async function flipCard(el){
   const up = !el.classList.contains('flipped');
@@ -1814,9 +1819,10 @@ async function flipCard(el){
   const g = el.parentNode.querySelector('.fc-grade');
   if (!FSRS_LIB){
     try { await loadFsrs(); } catch {}
-    const c = VIEW.name === 'review' ? reviewPool(20)[0] : null, T = c ? null : quizTarget(VIEW.arg);
-    const it = c ? c.it : T && T.store.quiz.items[+g.dataset.q], cap = c ? c.cap : quizCap(VIEW.arg);
-    if (it && FSRS_LIB) g.innerHTML = gradeButtons(it, +g.dataset.q, cap);
+    const round = !!g.dataset.round, a = round ? againNext(VIEW.name === 'review' ? null : VIEW.arg) : null;
+    const c = !round && VIEW.name === 'review' ? reviewPool(0)[0] : null, T = c || a ? null : quizTarget(VIEW.arg);
+    const it = a ? a.it : c ? c.it : T && T.store.quiz.items[+g.dataset.q], cap = a ? a.cap : c ? c.cap : quizCap(VIEW.arg);
+    if (it && FSRS_LIB) g.innerHTML = gradeButtons(it, +g.dataset.q, cap, round);
   }
   g.classList.add('on');
 }
@@ -1843,18 +1849,39 @@ function confetti(from){
   }
   setTimeout(() => box.remove(), 2800);
 }
+// Questions come back on a day, from the early morning, not at the hour they were answered.
+// Not known: tomorrow (it is also asked once more at the end of this sitting). Known: the day FSRS picks.
+const dayStart = t => { const d = new Date(t); d.setHours(4, 0, 0, 0); return +d; };
+function dueAfter(due, g, now){
+  const tomorrow = dayStart(+now + 86400000);
+  return g === 1 ? tomorrow : Math.max(dayStart(due), tomorrow);
+}
 function gradeCard(arg, qi, g){
   const T = quizTarget(arg), it = T.store.quiz.items[qi]; if (!it || !(g >= 1 && g <= 4)) return;
   const now = new Date();
   if (FSRS_LIB){
     it.f = fromCard(FSRS_LIB.s.next(toCard(it, now), now, g).card);
-    it.due = capDue(it.f.due, quizCap(arg)); delete it.box;
+    it.due = capDue(dueAfter(it.f.due, g, now), quizCap(arg)); delete it.box;
   } else {
     const ok = g >= 3;
     it.box = ok ? Math.min(5, (it.box || 0) + 1) : 0;
-    it.due = ok ? capDue(now.getTime() + BOX_DAYS[it.box] * 86400000 - 3600000, quizCap(arg)) : now.getTime();
+    it.due = capDue(dueAfter(+now + BOX_DAYS[Math.max(1, it.box)] * 86400000, ok ? 3 : 1, now), quizCap(arg));
   }
   T.save(); STUDY.show = false; render();
+}
+const sameArg = (a, b) => a && b && a.kind === b.kind && (a.id || '') === (b.id || '') && (a.course || '') === (b.course || '');
+// the reinforcement round: questions marked „Do powtórki” in this sitting, once the due ones are done
+function againNext(arg){
+  const i = STUDY.again.findIndex(x => !arg || sameArg(x.arg, arg));
+  if (i < 0) return null;
+  const x = STUDY.again[i], T = quizTarget(x.arg), it = T && T.store.quiz && T.store.quiz.items[x.qi];
+  if (!it){ STUDY.again.splice(i, 1); return againNext(arg); }
+  return {...x, it, cap:quizCap(x.arg), T};
+}
+function againAnswer(g){
+  const x = STUDY.again.shift(); if (!x) return;
+  if (g === 1) STUDY.again.push(x);           // still not: once more at the end
+  STUDY.show = false; render();
 }
 
 /* ---------- one review session for everything: questions due today from every lecture and subject ---------- */
@@ -1873,6 +1900,9 @@ function reviewPool(ahead){
 function vReview(){
   const pool = reviewPool(20), c = pool[0];
   const head = '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Zakończ</button></header>';
+  const ag = c ? null : againNext(null);
+  if (ag){ REVIEW.cur = null; const n = STUDY.again.length;
+    return head + '<div class="eyebrow">' + esc(ag.T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(ag.T.title) + '</h1>' + flashCard('Runda na koniec: jeszcze ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + ' do utrwalenia', ag.it, ag.qi, ag.cap, true); }
   if (!c){ REVIEW.cur = null; return head + '<h1 class="page-title">Powtórka</h1><section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Kolejne pytania wrócą, gdy przyjdzie ich termin. Liczbę pytań na dany dzień zobaczysz na ekranie głównym.</p><div class="row-btns"><button class="btn pri" data-act="home">Wróć</button></div></section>'; }
   REVIEW.cur = {arg:c.arg, qi:c.qi};
   const ex = nextExam(quizCourse(c.arg));
@@ -3542,11 +3572,13 @@ document.addEventListener('click', async ev => {
   else if (act === 'impdrop'){ IMP.text = ($('#imptext') || {}).value || ''; IMP.images.splice(parseInt(b.dataset.i, 10), 1); render(); }
   else if (act === 'impread') readImport();
   else if (act === 'impadd') addImported();
-  else if (act === 'studyon'){ try { await loadFsrs(); } catch {} STUDY.on = true; STUDY.show = false; render(); window.scrollTo(0, 0); }
-  else if (act === 'studyoff'){ STUDY.on = false; render(); }
+  else if (act === 'studyon'){ try { await loadFsrs(); } catch {} STUDY.on = true; STUDY.show = false; STUDY.again = []; render(); window.scrollTo(0, 0); }
+  else if (act === 'studyoff'){ STUDY.on = false; STUDY.again = []; render(); }
   else if (act === 'flip') flipCard(b);
-  else if (act === 'grade'){ if (+b.dataset.g >= 3) confetti(b); if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); }
-  else if (act === 'review'){ try { await loadFsrs(); } catch {} STUDY.show = false; go('review'); }
+  else if (act === 'grade' && b.dataset.round){ const g = parseInt(b.dataset.g, 10); if (g >= 3) confetti(b); againAnswer(g); }
+  else if (act === 'grade'){ if (+b.dataset.g >= 3) confetti(b);
+    if (+b.dataset.g === 1){ const x = VIEW.name === 'review' ? REVIEW.cur && {arg:REVIEW.cur.arg, qi:REVIEW.cur.qi} : {arg:VIEW.arg, qi:parseInt(b.dataset.q, 10)}; if (x && !STUDY.again.some(y => sameArg(y.arg, x.arg) && y.qi === x.qi)) STUDY.again.push(x); } if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); }
+  else if (act === 'review'){ try { await loadFsrs(); } catch {} STUDY.show = false; STUDY.again = []; go('review'); }
   else if (act === 'finish' && L) finishLecture(L, false);
   else if (act === 'redo' && L){ if (confirm('Napisać notatki od nowa z zapisanej transkrypcji?')) finishLecture(L, true); }
   else if (act === 'test') testConn();
@@ -3842,7 +3874,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.36';
+const APP_VERSION = '2026-12-06.37';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
