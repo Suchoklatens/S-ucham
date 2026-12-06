@@ -13,6 +13,7 @@ JS = r"""(() => {
   for (const L of LECT) cmp('lecture ' + L.id, cleanLecture(raw(L)), raw(L));
   for (const [k, v] of Object.entries(CFG.courses)) cmp('course ' + k, cleanCourse(raw(v)), raw(v));
   for (const e of CFG.events || []) cmp('event ' + e.id, cleanEvent(raw(e)), raw(e));
+  for (const m of (typeof MATS !== 'undefined' ? MATS : [])) if (!m.ocr) cmp('material ' + m.id, cleanMaterial(raw(m)), raw(m));
   return out;
 })()"""
 

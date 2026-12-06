@@ -439,17 +439,19 @@ function notesUser(L, take){
 // Whisper spells unusual words better when they are in the prompt, so the terms from the slides go there before the lecture starts.
 const STT_TERMS = Object.create(null);
 const TERM_STOP = new Set(('ktorych ktorym ktorego ktorej poniewaz miedzy przypadku przypadkach rowniez zgodnie natomiast dlatego wszystkie wszystkich wszystko innych innego inne swoje swoich zawsze sposob sposobu podstawie wzgledu zakresie dotyczy dotyczace dotyczacych wykladu wyklad wyklady slajd slajdy prezentacja literatura pytania pytanie dziekuje dziekujemy uwage uwagi przyklad przyklady przykladowo zobacz strona strony takze bardziej mniej wiecej pomiedzy jednak jezeli jesli kiedy ktory ktora ktore ktorzy ktora takich takiej takiego tego temu tymi tych oraz albo lub czyli ponadto zatem wobec sobie siebie jakie jaki jaka jakich mozna moze musi musza powinien powinna bedzie beda byly bylo zostac zostal zostala zostaly ustawa ustawy ustawie rozdzial rozdzialu zasada zasady zasadzie ochrona ochrony ochronie powyzej ponizej uzyciu poziom poziomy poziomu sprawie sprawy organu organow organy prawie prawem prawny prawna prawne prawnych wynosi wynika wyniku dotyczacej podmiot podmioty podmiotu podmiotow przepis przepisy przepisow przepisu przepisie przypadek przykladu rodzaje rodzaj rodzajow definicja definicje pojecie pojecia elementy element warunki warunek skutki skutek charakter funkcje funkcja').split(' '));
+// The lecture's own deck; before it is known, all the subject's unattached decks (newest six), so the right one is among them.
 function termSources(course, L){
-  const sl = (L && slidesFor(L)) || freeSlides(course).sort((a, b) => b.added - a.added)[0] || null;
+  const own = L && slidesFor(L);
+  const sl = own ? [own] : freeSlides(course).sort((a, b) => b.added - a.added).slice(0, 6);
   return {sl, bk:MATS.filter(m => m.course === course && m.kind === 'book')};
 }
 async function sttTerms(course, L){
   const {sl, bk} = termSources(course, L);
-  if (!sl && !bk.length) return [];
-  const key = course + '|' + (sl ? sl.id : '') + '|' + bk.map(m => m.id).join(',');
+  if (!sl.length && !bk.length) return [];
+  const key = course + '|' + sl.map(m => m.id).join(',') + '|' + bk.map(m => m.id).join(',');
   if (Object.hasOwn(STT_TERMS, key)) return STT_TERMS[key];
   let out = [];
-  try { out = buildTerms(sl ? await matChunks([sl.id]) : [], bk.length ? await matChunks(bk.map(m => m.id)) : []); } catch {}
+  try { out = buildTerms(sl.length ? await matChunks(sl.map(m => m.id)) : [], bk.length ? await matChunks(bk.map(m => m.id)) : []); } catch {}
   return (STT_TERMS[key] = out);
 }
 const termKey = w => fold(w).slice(0, 7);
@@ -526,6 +528,7 @@ async function transcribeSeg(seg, L, ctx){
   const hints = ((CFG.courses[L.course] || {}).hints || '').trim();
   // Groq accepts at most 224 prompt tokens: keywords first (they matter most), then a short tail of the transcript.
   // Keywords: the ones typed for the subject, then terms from the slides and the textbook.
+  if (R && R.lecture === L && !R.virtual) autoDecksLive(L);
   const head = termPrompt(L, hints, isTalk(L) ? [] : await sttTerms(L.course, L));
   const tail = transcriptText(L).slice(-Math.max(0, 380 - head.length)).replace(/^\S*\s/, '');
   const prompt = [head, tail].filter(Boolean).join(' ').trim();
@@ -716,7 +719,9 @@ async function stopRecording(){
   await summarize(L);
   const left = transcriptText(L).slice(L.notedChars || 0).trim().length, waiting = R.left || 0;
   L.status = left >= 40 || waiting ? 'interrupted' : 'done'; await DB.put(L);
+  let made = []; try { made = await autoDecks(L.course, null, true); } catch {}
   const id = L.id; R = null; go('lecture', id);
+  if (made.length) setTimeout(() => toast(deckMsg(made), 5000), 4200);
   toast(waiting ? 'Zapisane. ' + waiting + ' ' + plural(waiting, 'fragment czeka', 'fragmenty czekają', 'fragmentów czeka') + ' na urządzeniu i wyślę je przy następnym otwarciu' : left >= 40 ? 'Zapisane, ale notatki są niepełne' : 'Notatki zapisane w archiwum', 4500);
 }
 const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
@@ -2337,6 +2342,94 @@ const MAT_KIND = {book:{lab:'Podręcznik', ic:'book'}, law:{lab:'Ustawa', ic:'sc
 const matsFor = c => MATS.filter(m => m.course === c && m.kind !== 'slides');
 const slidesFor = L => L ? MATS.find(m => m.kind === 'slides' && m.lid === L.id && matReady(m)) : null;
 const freeSlides = c => MATS.filter(m => m.kind === 'slides' && m.course === c && !m.lid && matReady(m));
+
+/* ---------- which presentation belongs to which lecture, by what was said ---------- */
+// Several decks added at once to a subject, lectures recorded later: each lecture gets the deck whose words it covers best.
+// Words are weighed by how rare they are among the subject's slides, so the subject's everyday vocabulary decides nothing.
+const DECK_KEYS = Object.create(null), LECT_KEYS = Object.create(null);
+const DECK_MIN = {chars:2500, abs:0.35, alone:0.5, ratio:3, margin:1.25, other:1.15};
+async function deckKeys(m){
+  if (DECK_KEYS[m.id]) return DECK_KEYS[m.id];
+  const all = new Set(), per = [];
+  for (const c of await matChunks([m.id])){
+    if (SKIP_SLIDE.test(fold(c.title || ''))) continue;
+    const ks = new Set(String(c.k || '').split(' ').filter(Boolean)); per.push(ks); ks.forEach(k => all.add(k));
+    wordKeys(c.title || '').forEach(k => all.add(k));
+  }
+  return (DECK_KEYS[m.id] = {all, per});
+}
+function lectureKeys(L){
+  const txt = transcriptText(L), e = LECT_KEYS[L.id];
+  if (e && e.len === txt.length) return e.keys;
+  const keys = wordKeys(txt); LECT_KEYS[L.id] = {len:txt.length, keys}; return keys;
+}
+const deckChars = () => +dbg().deckChars || DECK_MIN.chars;     // about 5 minutes of a lecture
+const deckCandidate = L => L && !isTalk(L) && !slidesFor(L) && transcriptText(L).length >= deckChars();
+// Share of a deck's words (rare ones weigh more) that were said in the lecture, for every deck of the subject.
+// A long lecture touches many words of every deck, so a score counts only against the lecture's scores for the other decks.
+async function deckScores(course, lects){
+  const decks = MATS.filter(m => m.kind === 'slides' && m.course === course && matReady(m));
+  if (!decks.some(m => !m.lid) || !lects.length) return null;
+  const dk = []; for (const m of decks) dk.push(await deckKeys(m));
+  const idf = makeIdf(dk.flatMap(d => d.per));
+  const rows = lects.map(L => {
+    const T = lectureKeys(L);
+    return decks.map((m, i) => {
+      let have = 0, all = 0; dk[i].all.forEach(k => { const w = idf(k); all += w; if (T.has(k)) have += w; });
+      return all ? have / all : 0;
+    });
+  });
+  return {decks, rows};
+}
+function deckFits(row, di, decks, offs){
+  const v = row[di], rest = row.filter((x, i) => i !== di);
+  if (offs.has(decks[di].id)) return false;
+  if (rest.length < 2) return v >= DECK_MIN.alone;                    // nothing to compare with: only a very clear match
+  const mean = rest.reduce((a, b) => a + b, 0) / rest.length;
+  const bestFree = Math.max(0, ...row.filter((x, i) => i !== di && !decks[i].lid));
+  return v >= DECK_MIN.abs && v >= mean * DECK_MIN.ratio && (!bestFree || v >= bestFree * DECK_MIN.margin);
+}
+// Pairs a deck with a lecture only when the choice is clear both ways: the deck fits this lecture far better than the
+// subject's other decks do, and no other lecture without slides fits this deck about as well.
+async function autoDecks(course, live, quiet){
+  if (!course) return [];
+  const lects = LECT.filter(L => L.course === course && deckCandidate(L) && (L.status === 'done' || L.status === 'interrupted' || (live && L.id === live.id)));
+  const S = await deckScores(course, lects); if (!S) return [];
+  const {decks, rows} = S, usedL = new Set(), made = [];
+  const pairs = [];
+  rows.forEach((r, li) => r.forEach((v, di) => { if (!decks[di].lid) pairs.push({li, di, v}); }));
+  pairs.sort((a, b) => b.v - a.v);
+  for (const p of pairs){
+    const m = decks[p.di];
+    if (usedL.has(p.li) || m.lid) continue;
+    const L = lects[p.li];
+    if (!deckFits(rows[p.li], p.di, decks, new Set(L.deckOff || []))) continue;
+    const otherL = Math.max(0, ...rows.map((rr, li) => li !== p.li && !usedL.has(li) ? rr[p.di] : 0));
+    if (otherL && p.v < otherL * DECK_MIN.other) continue;
+    usedL.add(p.li);
+    m.lid = L.id; m.auto = true; await DB.putIn('materials', m); made.push({m, L, score:p.v});
+  }
+  if (made.length){
+    for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k];
+    if (!quiet) toast(deckMsg(made), 5000);
+  }
+  return made;
+}
+function deckMsg(made){
+  if (!made.length) return '';
+  const one = made[0], lname = L => L.topic ? '„' + L.topic + '”' : 'z ' + new Date(L.startedAt).toLocaleDateString('pl-PL', {day:'numeric', month:'long'});
+  return made.length === 1 ? 'Prezentacja „' + one.m.name + '” pasuje do wykładu ' + lname(one.L) + '. Dołączyłem ją, w „Slajdach” można odłączyć.'
+    : 'Dopasowałem ' + made.length + ' ' + plural(made.length, 'prezentację', 'prezentacje', 'prezentacji') + ' do wykładów po treści. W „Slajdach” można odłączyć.';
+}
+let DECK_LIVE = {id:'', len:0};
+function autoDecksLive(L){
+  if (!L || isTalk(L) || slidesFor(L) || !freeSlides(L.course).length) return;
+  const len = transcriptText(L).length;
+  if (DECK_LIVE.id !== L.id) DECK_LIVE = {id:L.id, len:0};
+  if (len < deckChars() * 1.6 || len - DECK_LIVE.len < deckChars() * 1.2) return;
+  DECK_LIVE.len = len;
+  autoDecks(L.course, L).then(() => { if (VIEW.name === 'lecture' && VIEW.arg === L.id) render(); }).catch(() => {});
+}
 let PDFJS = null;
 async function loadPdfjs(){
   if (PDFJS) return PDFJS;
@@ -2528,6 +2621,7 @@ async function saveMaterial(pages, kind, name, course, lid, extra){
   if (kind === 'law') rec.arts = recs.filter(c => c.art).length;
   if (extra) Object.assign(rec, extra);
   await DB.putIn('materials', rec); MATS.push(rec);
+  if (kind === 'slides' && !rec.lid) setTimeout(() => autoDecks(course).then(x => { if (x.length) rerenderMats(); }).catch(() => {}), 0);
   return rec;
 }
 async function importMaterial(file, kind, name, course, lid, onProg, extra){
@@ -2536,6 +2630,7 @@ async function importMaterial(file, kind, name, course, lid, onProg, extra){
   return saveMaterial(r.pages, kind, name, course, lid, extra);
 }
 async function deleteMaterial(id){
+  delete DECK_KEYS[id];
   await DB.delByIndex('mchunks', 'mid', id); await DB.delIn('materials', id); await DB.delIn('mfiles', id);
   MATS = MATS.filter(m => m.id !== id);
 }
@@ -2586,9 +2681,10 @@ function slidesPanel(L){
   if (MAT_PENDING && MAT_PENDING.lid === L.id) return '<section class="panel mats" id="matpanel"><h2 class="panel-title">' + icon('slides') + 'Prezentacja do tego wykładu</h2>' + matForm() + '</section>';
   return '<section class="panel mats" id="matpanel"><h2 class="panel-title">' + icon('slides') + 'Prezentacja do tego wykładu</h2>' +
     MATS.filter(m => m.ocr && m.ocr.lid === L.id).map(m => '<div class="mat-list">' + matRow(m) + '</div>').join('') +
-    (s ? matRow(s, '<button class="btn ghost sm" data-act="slideoff" data-mid="' + esc(s.id) + '">Odłącz</button>')
+    (s ? matRow(s, '<button class="btn ghost sm" data-act="slideoff" data-mid="' + esc(s.id) + '">Odłącz</button>') +
+        (s.auto ? '<p class="help ocr-note" id="deckauto">Dobrana sama: na wykładzie padło najwięcej słów z tej prezentacji. Jeśli to nie ta, odłącz ją i wybierz właściwą – tej już sama nie dołączę.</p>' : '')
       : '<p class="help" style="margin-top:0">Ze slajdów powstaje układ notatek „Do nauki”. Bez prezentacji tematy wezmę z notatek z zajęć.</p>' +
-        (free.length ? '<div class="mat-list">' + free.map(m => matRow(m, '<button class="btn sec sm" data-act="slideon" data-mid="' + esc(m.id) + '">Wybierz</button>')).join('') + '</div>' : '') +
+        (free.length ? '<div class="mat-list">' + free.map(m => matRow(m, '<button class="btn sec sm" data-act="slideon" data-id="' + esc(L.id) + '" data-mid="' + esc(m.id) + '">Wybierz</button>')).join('') + '</div>' : '') +
         '<button class="btn sec" data-act="matadd" data-c="' + esc(L.course) + '" data-lid="' + esc(L.id) + '">' + icon('plus') + 'Dodaj prezentację (PDF)</button>') + '</section>';
 }
 async function runImport(){
@@ -2704,6 +2800,7 @@ async function runOcr(mid){
     await DB.putIn('materials', m); await DB.delIn('mfiles', mid);
     for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k];
     toast(ch.length ? 'Odczytano tekst prezentacji „' + m.name + '”' : 'W prezentacji „' + m.name + '” nie znalazłem tekstu', 4000);
+    if (ch.length && !m.lid) setTimeout(() => autoDecks(m.course).then(x => { if (x.length) rerenderMats(); }).catch(() => {}), 4300);
   } catch (e){
     const mm = MATS.find(x => x.id === mid);
     if (mm && mm.ocr){
@@ -2964,6 +3061,7 @@ function alignTopics(L, topics){
   return topics;
 }
 async function planStudy(L){
+  if (!slidesFor(L)) try { await autoDecks(L.course); } catch {}
   const sm = slidesFor(L), mats = matsFor(L.course);
   let topics;
   if (sm){
@@ -3280,6 +3378,7 @@ async function finishLecture(L, redo){
     msg.textContent = 'Robię podsumowanie…'; L.summaryErr = ''; await summarize(L);
     if (!L.endedAt){ L.endedAt = L.startedAt + ((L.transcript.slice(-1)[0] || {}).t || 0) * 1000; L.durationSec = Math.round((L.endedAt - L.startedAt) / 1000); }
     L.status = 'done'; await DB.put(L); R = null; render(); toast('Gotowe');
+    try { if (await autoDecks(L.course).then(x => x.length)) render(); } catch {}
   } catch (e){ R = null; render(); const m2 = $('#msg'); if (m2){ m2.className = 'err'; m2.textContent = 'Nie udało się: ' + e.message; } }
 }
 document.addEventListener('click', async ev => {
@@ -3314,7 +3413,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'share' && L) shareLecture(L);
   else if (act === 'docx' && L) saveFile(lectureDocx(L), fileBase(L) + '.docx');
   else if (act === 'copy' && L){ try { await navigator.clipboard.writeText(mdPlain(lectureMd(L))); toast('Skopiowane'); } catch { toast('Nie udało się skopiować'); } }
-  else if (act === 'del' && L){ if (confirm('Usunąć ten wykład z archiwum razem z nagraniem i zdjęciami?')){ if (PLAYER.lid === L.id) stopPlayer(); LECT = LECT.filter(l => l.id !== L.id); await DB.del(L.id); await DB.delByLid('audio', L.id); await DB.delByLid('photos', L.id); for (const m of MATS.filter(x => x.lid === L.id)){ m.lid = ''; await DB.putIn('materials', m); } go('home'); } }
+  else if (act === 'del' && L){ if (confirm('Usunąć ten wykład z archiwum razem z nagraniem i zdjęciami?')){ if (PLAYER.lid === L.id) stopPlayer(); LECT = LECT.filter(l => l.id !== L.id); await DB.del(L.id); await DB.delByLid('audio', L.id); await DB.delByLid('photos', L.id); for (const m of MATS.filter(x => x.lid === L.id)){ m.lid = ''; delete m.auto; await DB.putIn('materials', m); } go('home'); } }
   else if (act === 'delaudio' && L){ if (confirm('Usunąć nagranie tego wykładu z urządzenia? Notatki i transkrypcja zostają.')){ if (PLAYER.lid === L.id) stopPlayer(); await DB.delByLid('audio', L.id); L.audioDeleted = true; await DB.put(L); render(); toast('Nagranie usunięte'); } }
   else if (act === 'delold'){ const n = await deleteOldAudio(30); STORE.failAt = 0; STORE.kind = ''; toast(n ? 'Usunięto nagrania z ' + n + ' ' + plural(n, 'wykładu', 'wykładów', 'wykładów') : 'Nie ma nagrań starszych niż 30 dni'); fillStorage(); }
   else if (act === 'play') playEntry(b.dataset.id, parseInt(b.dataset.i, 10), false);
@@ -3369,8 +3468,15 @@ document.addEventListener('click', async ev => {
   else if (act === 'ocrstop'){ if (OCR_RUN === b.dataset.mid) OCR_STOP = true; }
   else if (act === 'ocrresume'){ if (OCR_RUN){ toast('Trwa odczyt innej prezentacji', 3000); return; } runOcr(b.dataset.mid); }
   else if (act === 'matdel'){ const m = MATS.find(x => x.id === b.dataset.mid); if (m && confirm('Usunąć „' + m.name + '” z materiałów? Notatki „Do nauki”, które już powstały, zostaną.')){ if (OCR_RUN === m.id){ OCR_STOP = true; while (OCR_RUN === m.id) await sleep(200); } await deleteMaterial(m.id); render(); } }
-  else if (act === 'slideon' && L){ const m = MATS.find(x => x.id === b.dataset.mid); if (m){ m.lid = L.id; await DB.putIn('materials', m); render(); } }
-  else if (act === 'slideoff'){ const m = MATS.find(x => x.id === b.dataset.mid); if (m){ m.lid = ''; await DB.putIn('materials', m); render(); } }
+  else if (act === 'slideon' && L){ const m = MATS.find(x => x.id === b.dataset.mid); if (m){ m.lid = L.id; delete m.auto; await DB.putIn('materials', m); if (L.deckOff){ L.deckOff = L.deckOff.filter(x => x !== m.id); await DB.put(L); } for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k]; render(); } }
+  else if (act === 'slideoff'){
+    const m = MATS.find(x => x.id === b.dataset.mid);
+    if (m){
+      const was = LECT.find(l => l.id === m.lid);   // detached by hand: never paired with this lecture again on its own
+      if (was && !(was.deckOff || []).includes(m.id)){ was.deckOff = [...(was.deckOff || []), m.id].slice(-50); await DB.put(was); }
+      m.lid = ''; delete m.auto; await DB.putIn('materials', m); for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k]; render();
+    }
+  }
   else if (act === 'jump'){ showBack(b); jumpTo(b.dataset.id, parseInt(b.dataset.i, 10), b.dataset.k); }
   else if (act === 'backnotes') goBack();
   else if (act === 'impimg'){ IMP.text = ($('#imptext') || {}).value || ''; const f = $('#impimgf'); f.value = ''; f.click(); }
@@ -3527,6 +3633,7 @@ function cleanLecture(x){
   // parts keep their positions (part numbers point into this array)
   putV(L, 'parts', cArr(x.parts, 50, p => isObj(p) ? Object.assign({t0:cNum(p.t0) || 0}, typeof p.mime === 'string' && /^[\w\/;=.+ -]{1,60}$/.test(p.mime) ? {mime:p.mime} : {}) : null));
   putV(L, 'study', cleanStudyRec(x.study));
+  putV(L, 'deckOff', cArr(x.deckOff, 50, d => cId(d)));
   return L;
 }
 function cleanCourse(v){
@@ -3615,7 +3722,7 @@ function cleanMaterial(m){
   const o = {id:m.id, kind:m.kind, course:(cStr(m.course, 120) || '').trim(), lid:cId(m.lid) || '', name:(cStr(m.name, 120) || '').trim() || 'Materiał',
     pages:cInt(m.pages, 0, 1e5) || 0, chars:cInt(m.chars, 0, 1e9) || 0, chunks:cInt(m.chunks, 0, 1e6) || 0, added:cNum(m.added) || Date.now()};
   if (!o.course) return undefined;
-  putV(o, 'arts', cInt(m.arts, 0, 1e5)); putV(o, 'fromImages', cInt(m.fromImages, 1, 1e5));
+  putV(o, 'arts', cInt(m.arts, 0, 1e5)); putV(o, 'fromImages', cInt(m.fromImages, 1, 1e5)); if (m.auto === true && o.lid) o.auto = true;
   if (isObj(m.isap) && ELI_RE.test(String(m.isap.eli || ''))) o.isap = {eli:String(m.isap.eli), what:cStr(m.isap.what, 60) || '', at:cNum(m.isap.at) || 0, change:cStr(m.isap.change, 30) || ''};
   return o;
 }
@@ -3645,7 +3752,7 @@ async function importFullBackup(file){
       for (const x of Array.isArray(j.materials) ? j.materials.slice(0, 500) : []){
         const m = cleanMaterial(x); if (!m){ r.skipped++; continue; }
         if (MATS.some(y => y.id === m.id)) continue;
-        if (m.lid && (!LECT.some(l => l.id === m.lid) || MATS.some(y => y.kind === 'slides' && y.lid === m.lid))) m.lid = '';
+        if (m.lid && (!LECT.some(l => l.id === m.lid) || MATS.some(y => y.kind === 'slides' && y.lid === m.lid))){ m.lid = ''; delete m.auto; }
         add.push(m);
       }
       const mids = new Set(add.map(m => m.id)), chunks = [];
@@ -3675,7 +3782,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.32';
+const APP_VERSION = '2026-12-06.33';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
