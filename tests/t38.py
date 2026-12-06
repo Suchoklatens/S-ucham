@@ -44,7 +44,9 @@ async def main():
             G['reqs'].append({'sys': sysm, 'u': u})
             marks = re.findall(r'\{(@[\d.]+)\}', u)
             n = len(G['reqs'])
-            items = [{'q': 'Pytanie %d.%d o %s?' % (n, i, (marks[i] if i < len(marks) else 'notatki')), 'a': 'Odpowiedź %d.%d.' % (n, i), 'src': [marks[i]] if i < len(marks) else []} for i in range(4)]
+            ask = int(re.search(r'Liczba pytań: (\d+)', u).group(1)); G['asks'] = G.get('asks', []) + [ask]
+            cnt = ask
+            items = [{'q': 'Pytanie %d.%d o %s?' % (n, i, (marks[i % len(marks)] if marks else 'notatki')), 'a': 'Odpowiedź %d.%d.' % (n, i), 'src': [marks[i % len(marks)]] if marks else []} for i in range(cnt)]
             await route.fulfill(json={'choices': [{'message': {'content': json.dumps({'items': items})}}], 'usage': {'total_tokens': 900}})
         await ctx.route('https://api.groq.com/**', g)
         await page.goto(URL)
@@ -72,7 +74,8 @@ async def main():
         await page.click('#qpick .qp-row:has-text("W1 Teorie kary")')
         ok('ticking a row turns the button back on', not await page.is_disabled('#qpgo') and 'Zaznaczone: 1 źródło' in await page.inner_text('#qpcount'))
 
-        # ---- presentation 1 only
+        # ---- presentation 1 only (4 questions at a time in this test)
+        await page.fill('#qpn', '4'); await page.locator('#qpn').blur()
         await page.click('#qpgo'); await page.wait_for_function("quizCount(CFG.courses['Prawo karne'].quiz) > 0", timeout=20000)
         r1 = G['reqs'][-1]
         ok('made from the mixed-sources prompt', r1['sys'].startswith('Na podstawie podanych materiałów'), r1['sys'][:80])
@@ -93,8 +96,8 @@ async def main():
         await page.click('#qpick .qp-row:has-text("W1 Teorie kary")'); await page.click('#qpick .qp-row:has-text("Podręcznik prawa karnego")')
         n0 = len(G['reqs']); await page.click('#qpgo'); await page.wait_for_function("document.querySelector('#qpick') === null", timeout=20000)
         u1 = G['reqs'][n0]['u']; z1 = sorted(set(re.findall(r'Znacznik(\d\d)', u1)))
-        await page.click('[data-act=qpopen]'); await page.click('#qpgo'); await page.wait_for_function("document.querySelector('#qpick') === null", timeout=20000)
-        u2 = G['reqs'][n0 + 1]['u']; z2 = sorted(set(re.findall(r'Znacznik(\d\d)', u2)))
+        n0b = len(G['reqs']); await page.click('[data-act=qpopen]'); await page.click('#qpgo'); await page.wait_for_function("document.querySelector('#qpick') === null", timeout=20000)
+        u2 = G['reqs'][n0b]['u']; z2 = sorted(set(re.findall(r'Znacznik(\d\d)', u2)))
         ok('book only: no slides or notes sent', 'Teoria absolutna' not in u1 and 'Znacznik' in u1, u1[:300])
         ok('the next time: further chapters of the book', z1 and z2 and not set(z1) & set(z2), [z1, z2])
         ok('book questions point at pages', await page.evaluate("CFG.courses['Prawo karne'].quiz.items.some(it => it.s && it.s[0].kind === 'book' && /^s\\. /.test(it.s[0].label))"))
@@ -140,6 +143,31 @@ async def main():
         await page.click('[data-act=srcclose]')
         ok('picker no longer lists the deleted presentation', 'W1 Teorie kary' not in (await page.evaluate("quizOptions({kind:'course', course:'Prawo karne'}).map(o => o.name).join('|')")))
 
+        # ---- how many questions: typed, 1–60, made in batches of 15
+        await page.evaluate("go('quiz', {kind:'lecture', id:'K2'})"); await page.wait_for_selector('#qpn')
+        ok('count field instead of a fixed number (lecture: 10)', await page.input_value('#qpn') == '10' and 'Ułóż 10 pytań' in await page.inner_text('#qpgo'))
+        await page.fill('#qpn', '1000000'); await page.wait_for_timeout(100)
+        ok('a million becomes 60, with a note', await page.input_value('#qpn') == '60' and 'Maksymalnie 60' in await page.inner_text('#qpmax') and 'Ułóż 60 pytań' in await page.inner_text('#qpgo'), [await page.input_value('#qpn'), await page.inner_text('#qpmax')])
+        ok('"+" switched off at the top', await page.is_disabled('[data-act=qpn][data-d="1"]'))
+        await page.fill('#qpn', 'abc'); await page.locator('#qpn').blur(); await page.wait_for_timeout(100)
+        ok('letters and empty: back to 1 when leaving the field', await page.input_value('#qpn') == '1' and await page.is_disabled('[data-act=qpn][data-d="-1"]'), await page.input_value('#qpn'))
+        await page.fill('#qpn', '0'); await page.locator('#qpn').blur(); ok('zero becomes 1', await page.input_value('#qpn') == '1')
+        await page.fill('#qpn', '38'); await page.click('[data-act=qpn][data-d="1"]'); await page.click('[data-act=qpn][data-d="1"]'); await page.click('[data-act=qpn][data-d="-1"]')
+        ok('steppers move by one', await page.input_value('#qpn') == '39')
+        ok('a hint says big numbers take longer', 'partiami po 15' in await page.inner_text('#qpmax'))
+        a0 = len(G.get('asks', [])); await page.click('#qpgo')
+        await page.wait_for_function("quizCount(LECT.find(l => l.id === 'K2').quiz) >= 39", timeout=30000)
+        asks = G['asks'][a0:]
+        ok('39 questions asked as 15 + 15 + 9', asks == [15, 15, 9], asks)
+        ok('later batches are told what not to repeat', 'Te pytania już są' in G['reqs'][-1]['u'] and 'Te pytania już są' not in G['reqs'][-3]['u'], [r['u'][:60] for r in G['reqs'][-3:]])
+        q39 = await page.evaluate("LECT.find(l => l.id === 'K2').quiz")
+        ok('all 39 saved, the number remembered', len(q39['items']) == 39 and q39.get('n') == 39, [len(q39['items']), q39.get('n')])
+        await page.click('[data-act=qpopen]'); await page.wait_for_selector('#qpn')
+        ok('next time: same number, limit = what still fits', await page.input_value('#qpn') == '39' and await page.get_attribute('#qpn', 'data-max') == '60', [await page.input_value('#qpn'), await page.get_attribute('#qpn', 'data-max')])
+        await page.evaluate("(async () => { const L = LECT.find(l => l.id === 'K2'); L.quiz.items.forEach((it, i) => { if (i < 50) it.due = Date.now() + 864e5; }); await DB.put(L); render(); })()")
+        await page.evaluate("render()"); await page.wait_for_timeout(200)
+        ok('with 39 answered questions: at most 21 more', await page.get_attribute('#qpn', 'data-max') == '21' and await page.input_value('#qpn') == '21' and 'tyle jeszcze się zmieści' in await page.inner_text('#qpmax'), [await page.get_attribute('#qpn', 'data-max'), await page.input_value('#qpn')])
+        await page.click('[data-act=qpclose]')
         rt = await roundtrip(page); ok('archive import keeps sources, choice and reading position', rt == [], rt)
         bad = await page.evaluate("cleanQuiz({from:'mix', pick:['M:ok1', 'X:bad', 'L:__proto__x', 5], seen:{'__proto__':3, ok1:2, bad:-1}, items:[{q:'a', a:'b', s:[{kind:'evil', name:'x'}, {kind:'book', name:'B', label:'s. 3', mid:'ok1', key:'k', x:'t'}]}]})")
         ok('cleanQuiz keeps only valid sources and choices', bad == {'from': 'mix', 'items': [{'q': 'a', 'a': 'b', 's': [{'kind': 'book', 'name': 'B', 'label': 's. 3', 'mid': 'ok1', 'key': 'k', 'x': 't'}]}], 'pick': ['M:ok1', 'L:__proto__x'], 'seen': {'ok1': 2}}, bad)

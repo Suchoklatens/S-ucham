@@ -95,7 +95,7 @@ async def main():
         ok('"Nowe pytania": practised one stays with its FSRS state', q[0]['q'] == 'Stare, już powtarzane?' and q[0]['f']['s'] == 8 and q[0]['a'] == 'Tak.', q[0])
         ok('...(v.38) old unanswered one stays too, new ones add up, duplicate not added', [i['q'] for i in q] == ['Stare, już powtarzane?', 'Stare, nigdy nieodpowiedziane?', 'Nowe pierwsze?', 'Nowe drugie?'], [i['q'] for i in q])
         ok('...and the model is told which questions exist', 'Te pytania już są' in G['chat'][-1]['messages'][1]['content'] and 'Stare, już powtarzane?' in G['chat'][-1]['messages'][1]['content'])
-        ok('...with a message about it', 'Dodano 2 pytania. Razem: 4' in await page.inner_text('#toast'), await page.inner_text('#toast'))
+        ok('...with a message about it', 'Dodano 2 z 10 pytań. Razem: 4' in await page.inner_text('#toast'), await page.inner_text('#toast'))
 
         # ================= B2. review of the day =================
         await page.evaluate("(async () => { const L = LECT.find(l => l.id === 'Lst'); L.quiz.items = L.quiz.items.filter(i => i.q !== 'Stare, nigdy nieodpowiedziane?'); await DB.put(L); })()")

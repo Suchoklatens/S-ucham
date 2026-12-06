@@ -350,6 +350,14 @@ body.has-player #app{padding-bottom:96px}
 .qp-main{display:flex;flex-direction:column;min-width:0}
 .qp-name{font-size:15px;line-height:20px;color:var(--ink);overflow-wrap:anywhere}
 .qp-meta{font-size:12px;line-height:16px;color:var(--ink3);margin-top:1px}
+.qp-count{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.qp-count label{font-size:15px;font-weight:600;color:var(--ink)}
+.stepper{display:flex;align-items:center;gap:6px;background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:4px}
+.stepper .icon-btn{margin:0;width:40px;height:40px;min-height:0;border-radius:10px;font-size:22px;line-height:1;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:0}
+.stepper .icon-btn:disabled{opacity:.35}
+.stepper input{width:56px;height:40px;min-height:0;padding:0;margin:0;text-align:center;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);background:transparent;border:0;box-shadow:none;outline:none;border-radius:8px}
+.stepper input:focus-visible{outline:2px solid var(--ink2);outline-offset:0}
+#qpmax b{color:var(--ink);font-weight:600}
 .confetti i{position:absolute;display:block;border-radius:2px}
 .back-note{position:fixed;z-index:9999;pointer-events:none;display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px;line-height:18px;color:var(--ink2);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 13px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 .back-note .ic{width:15px;height:15px}
@@ -587,6 +595,6 @@ button:disabled{cursor:default}
 <div id="viewer" hidden><img alt=""><button class="icon-btn" data-act="closeviewer" aria-label="Zamknij"></button></div>
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
-<script src="app.js?v=2026-12-06.43"></script>
+<script src="app.js?v=2026-12-06.44"></script>
 </body>
 </html>

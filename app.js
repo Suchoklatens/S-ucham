@@ -2008,7 +2008,15 @@ function quizItems(out, map){
 }
 /* ---------- what the flashcards are made from: any mix of class notes, presentations, books and statutes ---------- */
 const SYS_QUIZ_MIX = `Na podstawie podanych materiałów ułóż pytania do powtórki przed egzaminem. Materiały wybrał student: notatki z zajęć, opracowania do nauki, slajdy prezentacji, fragmenty podręcznika i przepisy ustaw. Przy fragmentach stoją znaczniki źródeł w nawiasach klamrowych, np. {@0.3} albo {@2.7}; znacznik przy nagłówku fragmentu dotyczy całego fragmentu. Korzystaj wyłącznie z materiałów: nie dodawaj faktów spoza nich. Rozłóż pytania mniej więcej po równo na wszystkie podane źródła. Pytania mają sprawdzać zrozumienie definicji, przesłanek, podziałów, różnic i brzmienia przepisów. Nie pytaj o liczby i daty z przykładów, o numery stron ani o to, na którym slajdzie coś jest. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z materiałów; nie wpisuj do niej znaczników. W polu "src" podaj 1–3 znaczniki źródeł, z których wynika odpowiedź, dokładnie tak, jak stoją w materiałach, np. ["@0.3"]. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź","src":["@0.3"]}]}, bez żadnego innego tekstu.`;
-const QPICK = Object.create(null), QPICK_OPEN = Object.create(null);
+const QPICK = Object.create(null), QPICK_OPEN = Object.create(null), QPICK_N = Object.create(null);
+const QUIZ_MAX = 60, QUIZ_BATCH = 15;
+// how many questions: typed by the user, 1–60, and never more than still fits (answered questions are kept)
+function quizRoom(arg){ const T = quizTarget(arg), q = T && T.store.quiz; return QUIZ_MAX - (quizCount(q) ? q.items.filter(it => it.f || it.due || it.box).length : 0); }
+function quizN(arg){
+  const k = qKey(arg), T = quizTarget(arg), q = T && T.store.quiz, def = arg.kind === 'course' ? 15 : 10;
+  const v = QPICK_N[k] != null ? QPICK_N[k] : q && q.n ? q.n : def;
+  return Math.max(1, Math.min(v, QUIZ_MAX, Math.max(1, quizRoom(arg))));
+}
 const qKey = arg => arg.kind === 'lecture' ? 'L' + arg.id : 'C' + arg.course;
 const QP_GROUPS = [['notes', 'Notatki z zajęć'], ['slides', 'Prezentacje'], ['book', 'Podręczniki'], ['law', 'Ustawy']];
 function quizOptions(arg){
@@ -2029,7 +2037,7 @@ function quizPick(arg){
   return {sel:QPICK[k], opts};
 }
 function quizPickerHtml(arg, first){
-  const {sel, opts} = quizPick(arg), n = arg.kind === 'course' ? 15 : 10;
+  const {sel, opts} = quizPick(arg), n = quizN(arg), room = quizRoom(arg), max = Math.max(1, Math.min(QUIZ_MAX, room));
   if (!opts.length) return '';
   const groups = QP_GROUPS.map(([g, lab]) => {
     const rows = opts.filter(o => o.g === g); if (!rows.length) return '';
@@ -2038,8 +2046,31 @@ function quizPickerHtml(arg, first){
       rows.map(o => '<label class="qp-row"><input type="checkbox" data-qp="' + esc(o.id) + '"' + (sel.has(o.id) ? ' checked' : '') + '><span class="qp-main"><span class="qp-name">' + esc(o.name) + '</span><span class="qp-meta">' + esc(o.meta) + '</span></span></label>').join('') + '</div>';
   }).join('');
   return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Z czego zrobić fiszki?</h2><p class="help">Zaznacz źródła. Pytania powstaną tylko z nich, a przy każdej odpowiedzi będzie źródło. Z dużej książki biorę za każdym razem kolejne fragmenty, a gdy zaznaczysz też notatki – fragmenty pasujące do wykładu.</p>' + groups +
-    '<div class="row-btns" style="margin-top:14px"><button class="btn pri" data-act="quizgen" id="qpgo"' + (sel.size ? '' : ' disabled') + '>' + icon('cap') + 'Ułóż ' + n + ' pytań' + (first ? '' : ' z zaznaczonych') + '</button>' + (first ? '' : '<button class="btn ghost" data-act="qpclose">Anuluj</button>') + '</div>' +
+    '<div class="qp-count"><label for="qpn">Liczba pytań</label><div class="stepper">' +
+      '<button class="icon-btn" data-act="qpn" data-d="-1" aria-label="Mniej pytań"' + (n <= 1 ? ' disabled' : '') + '>−</button>' +
+      '<input id="qpn" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="' + n + '" data-max="' + max + '" aria-describedby="qpmax">' +
+      '<button class="icon-btn" data-act="qpn" data-d="1" aria-label="Więcej pytań"' + (n >= max ? ' disabled' : '') + '>+</button></div></div>' +
+    '<p class="help" id="qpmax">' + qpMaxText(n, max, room) + '</p>' +
+    '<div class="row-btns" style="margin-top:10px"><button class="btn pri" data-act="quizgen" id="qpgo"' + (sel.size && room > 0 ? '' : ' disabled') + '>' + icon('cap') + 'Ułóż ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + '</button>' + (first ? '' : '<button class="btn ghost" data-act="qpclose">Anuluj</button>') + '</div>' +
     '<p class="help" id="qpcount">' + qpCount(sel) + '</p></section>';
+}
+function qpMaxText(n, max, room, over){
+  if (room <= 0) return 'Masz już ' + QUIZ_MAX + ' pytań z postępem nauki – więcej się nie zmieści.';
+  return (over ? '<b>Maksymalnie ' + max + '.</b> ' : '') + 'Od 1 do ' + max + (max < QUIZ_MAX ? ' (tyle jeszcze się zmieści)' : '') + '.' + (n > QUIZ_BATCH ? ' Powyżej ' + QUIZ_BATCH + ' układam partiami po ' + QUIZ_BATCH + ', więc potrwa to dłużej – przy ' + n + ' około ' + Math.ceil(n / QUIZ_BATCH) + ' min.' : '');
+}
+// the typed number: digits only, clamped to 1…max, the rest of the panel follows it
+function qpSetN(v, typing){
+  const inp = $('#qpn'); if (!inp) return;
+  const max = +inp.dataset.max || QUIZ_MAX, raw = String(v).replace(/\D+/g, '');
+  let n = parseInt(raw, 10), over = false;
+  if (raw === '' && typing){ inp.value = ''; return; }
+  if (!(n >= 1)) n = 1;
+  if (n > max){ n = max; over = true; }
+  inp.value = String(n); QPICK_N[qKey(VIEW.arg)] = n;
+  const go = $('#qpgo'), m = $('#qpmax'), btns = document.querySelectorAll('[data-act=qpn]');
+  if (go) go.innerHTML = icon('cap') + 'Ułóż ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań');
+  if (m) m.innerHTML = qpMaxText(n, max, quizRoom(VIEW.arg), over);
+  btns.forEach(b => { b.disabled = +b.dataset.d < 0 ? n <= 1 : n >= max; });
 }
 function qpCount(sel){
   const n = sel.size; if (!n) return 'Zaznacz co najmniej jedno źródło.';
@@ -2085,7 +2116,8 @@ async function quizMixSource(arg, sel){
 }
 async function makeQuiz(arg){
   const T = quizTarget(arg), msg = $('#msg') || {};
-  const n = arg.kind === 'course' ? 15 : 10;
+  const n = quizN(arg);
+  if (quizRoom(arg) <= 0){ msg.className = 'err'; msg.textContent = 'Masz już ' + QUIZ_MAX + ' pytań z postępem nauki – więcej się nie zmieści.'; return; }
   const {sel, opts} = quizPick(arg);
   if (opts.length && !sel.size){ msg.className = 'err'; msg.textContent = 'Zaznacz co najmniej jedno źródło.'; return; }
   const plain = !opts.length || (sel.size === 1 && arg.kind === 'lecture' && sel.has('L:' + arg.id)) ||
@@ -2095,22 +2127,35 @@ async function makeQuiz(arg){
   const kept = quizCount(T.store.quiz) ? T.store.quiz.items : [];
   if (!Q.src.trim()){ msg.textContent = 'Brak notatek, z których można ułożyć pytania.'; return; }
   msg.className = 'mute'; msg.textContent = mix ? 'Układam pytania z wybranych źródeł…' : study ? 'Układam pytania z opracowania do nauki…' : 'Układam pytania…';
+  // all questions stay; duplicates of ones already there are dropped. More than 15 are made in batches of 15
+  // (one request for 60 would not fit Groq's limit), each batch told which questions it must not repeat.
+  const qk = t => fold(t).replace(/[^a-z0-9]+/g, ' ').trim();
+  const have = new Set(kept.map(it => qk(it.q))), added = [];
+  const text = mix ? Q.src : condenseNotes(Q.src, 10000), label = mix ? 'Materiały' : study ? 'Notatka do nauki' : 'Notatki';
+  let fail = null;
+  for (let tries = 0; added.length < n && tries < Math.ceil(n / QUIZ_BATCH) + 2; tries++){
+    const ask = Math.min(QUIZ_BATCH, n - added.length), done = added.length;
+    const prog = n > QUIZ_BATCH ? ' ' + done + ' z ' + n : '';
+    msg.className = 'mute'; msg.textContent = (mix ? 'Układam pytania z wybranych źródeł…' : study ? 'Układam pytania z opracowania do nauki…' : 'Układam pytania…') + prog;
+    const prev = [...kept, ...added];
+    const avoid = prev.length ? '\n\nTe pytania już są, ułóż inne:\n' + prev.slice(-40).map(it => '- ' + it.q.slice(0, 140)).join('\n') : '';
+    try {
+      const out = await chat(mix ? SYS_QUIZ_MIX : study ? SYS_QUIZ_STUDY : SYS_QUIZ, 'Liczba pytań: ' + ask + avoid + '\n\n' + label + ':\n"""\n' + text + '\n"""', sec => { msg.textContent = 'Układam pytania…' + prog + ' Czekam ' + sec + ' s na limit Groq'; });
+      const fresh = quizItems(out, Q.map).filter(it => !have.has(qk(it.q)) && have.add(qk(it.q)));
+      if (!fresh.length){ if (!done) fail = new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.'); break; }
+      added.push(...fresh.slice(0, n - added.length));
+    } catch (e){ fail = e; break; }
+  }
   try {
-    const avoid = kept.length ? '\n\nTe pytania już są, ułóż inne:\n' + kept.slice(-25).map(it => '- ' + it.q.slice(0, 160)).join('\n') : '';
-    const out = await chat(mix ? SYS_QUIZ_MIX : study ? SYS_QUIZ_STUDY : SYS_QUIZ, 'Liczba pytań: ' + n + avoid + '\n\n' + (mix ? 'Materiały' : study ? 'Notatka do nauki' : 'Notatki') + ':\n"""\n' + (mix ? Q.src : condenseNotes(Q.src, 10000)) + '\n"""', sec => { msg.textContent = 'Układam pytania… Czekam ' + sec + ' s na limit Groq'; });
-    const fresh = quizItems(out, Q.map);
-    if (!fresh.length) throw new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
-    // all questions stay; duplicates of ones already there are dropped
-    const qk = t => fold(t).replace(/[^a-z0-9]+/g, ' ').trim();
-    const have = new Set(kept.map(it => qk(it.q)));
-    const added = fresh.filter(it => !have.has(qk(it.q)) && have.add(qk(it.q)));
+    if (!added.length) throw fail || new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
     let keep = [...kept];
     for (let i = 0; keep.length + added.length > 60 && i < keep.length; ){ const it = keep[i]; if (!(it.f || it.due || it.box)) keep.splice(i, 1); else i++; }
     const room = Math.max(0, 60 - keep.length), use = added.slice(0, room);
-    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:[...sel]};
+    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:[...sel], n};
     const seen = Q.seen || (T.store.quiz && T.store.quiz.seen); if (seen && Object.keys(seen).length) nq.seen = seen;
     T.store.quiz = nq; QPICK_OPEN[qKey(arg)] = false; await T.save(); render();
-    if (kept.length) toast('Dodano ' + use.length + ' ' + plural(use.length, 'pytanie', 'pytania', 'pytań') + '. Razem: ' + nq.items.length + (use.length < added.length ? ' (więcej się nie zmieści – limit to 60)' : ''), 5000);
+    const short = use.length < n ? (fail ? ' Przerwane: ' + (fail.message || 'błąd') + '.' : ' Więcej różnych pytań z tych źródeł nie wyszło.') : '';
+    if (kept.length || short) toast((kept.length ? 'Dodano ' : 'Ułożyłem ') + use.length + (use.length < n ? ' z ' + n + ' ' + plural(n, 'pytania', 'pytań', 'pytań') : ' ' + plural(use.length, 'pytanie', 'pytania', 'pytań')) + '.' + (kept.length ? ' Razem: ' + nq.items.length + '.' : '') + short, 6000);
   } catch (e){ const m = $('#msg'); if (m){ m.className = 'err'; m.textContent = 'Nie udało się: ' + (e instanceof SyntaxError ? 'odpowiedź modelu była nieczytelna. Spróbuj jeszcze raz.' : e.message); } }
 }
 // sources of an answer: [lecture id, index into that lecture's study refs]
@@ -3678,6 +3723,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'quiz'){ STUDY.on = false; go('quiz', b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}); }
   else if (act === 'quizgen'){ b.disabled = true; await makeQuiz(VIEW.arg); b.disabled = false; }
   else if (act === 'qpopen'){ QPICK_OPEN[qKey(VIEW.arg)] = !QPICK_OPEN[qKey(VIEW.arg)]; render(); const el = $('#qpick'); if (el) el.scrollIntoView({block:'start', behavior:'smooth'}); }
+  else if (act === 'qpn'){ const inp = $('#qpn'); if (inp) qpSetN((parseInt(inp.value, 10) || 1) + (+b.dataset.d)); }
   else if (act === 'qpclose'){ QPICK_OPEN[qKey(VIEW.arg)] = false; render(); }
   else if (act === 'qpall'){
     const {sel, opts} = quizPick(VIEW.arg), rows = opts.filter(o => o.g === b.dataset.g), all = rows.every(o => sel.has(o.id));
@@ -3805,6 +3851,8 @@ document.addEventListener('change', async ev => {
   }
   if (ev.target.id === 'course'){ const h = $('#hints'); if (h) h.value = (CFG.courses[ev.target.value.trim()] || {}).hints || ''; fillAutoTerms(); }
 });
+document.addEventListener('input', ev => { if (ev.target.id === 'qpn') qpSetN(ev.target.value, true); });
+document.addEventListener('focusout', ev => { if (ev.target.id === 'qpn') qpSetN(ev.target.value); });
 document.addEventListener('change', ev => {
   const k = ev.target.dataset && ev.target.dataset.qp; if (!k || VIEW.name !== 'quiz') return;
   haptic();
@@ -3869,6 +3917,7 @@ function cleanQuiz(q){
   });
   if (!items) return undefined;
   const o = {}; putV(o, 'at', cNum(q.at)); if (q.from === 'study' || q.from === 'notes' || q.from === 'mix') o.from = q.from; o.items = items;
+  putV(o, 'n', cInt(q.n, 1, 60));
   putV(o, 'pick', cArr(q.pick, 200, x => typeof x === 'string' && /^[LM]:[\w-]{1,80}$/.test(x) ? x : undefined));
   if (isObj(q.seen)){ const sn = Object.create(null); let n = 0; for (const [k, v] of Object.entries(q.seen)) if (n < 200 && cId(k) && cInt(v, 0, 1e6) !== undefined){ sn[k] = v; n++; } if (n) o.seen = {...sn}; }
   return o;
@@ -4083,7 +4132,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.43';
+const APP_VERSION = '2026-12-06.44';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
