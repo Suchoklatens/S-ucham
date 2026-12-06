@@ -1130,6 +1130,12 @@ const ICONS = {
   book:'<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
   ask:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  brain:'<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/>',
+  layers:'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
   volume:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
 };
 const icon = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>';
@@ -1165,6 +1171,7 @@ function render(){
   else if (VIEW.name === 'evform') html = vEvForm(VIEW.arg);
   else if (VIEW.name === 'evimport') html = vImport();
   else if (VIEW.name === 'settings') html = vSettings();
+  else if (VIEW.name === 'ach') html = vAch();
   else html = vHome();
   a.innerHTML = '<div class="view' + (RENDER_STILL ? ' still' : NAV_ANIM ? ' enter nav-' + NAV_ANIM : '') + '">' + html + '</div>'; RENDER_STILL = false; NAV_ANIM = '';
   if (VIEW.name === 'rec' && R){ uiNotes(); uiTranscript(); uiStatus(); uiRecState(); WAVE_COL = null; drawWave(); }
@@ -1172,6 +1179,7 @@ function render(){
   if (VIEW.name === 'settings') fillStorage();
   if (VIEW.name === 'home') fillAutoTerms();
   if (VIEW.name === 'quiz' || VIEW.name === 'review') loadFsrs().catch(() => {});
+  if (VIEW.name !== 'rec') achSoon();     // new badges are checked after anything that changes the archive (the screen is drawn again then)
   uiPlayer();
 }
 
@@ -1206,7 +1214,7 @@ function vHome(){
   const courses = Object.keys(CFG.courses), cur = HOME_COURSE;   // empty after every start of the app; earlier subjects are in the list
   const basesOk = baseOk(CFG.sttBase) && (CFG.llmSame || baseOk(CFG.llmBase));
   const ready = CFG.sttKey && (CFG.llmSame || CFG.llmKey) && basesOk;
-  const head = '<header class="top"><span class="brand"><span class="rec-dot" aria-hidden="true"></span>słuch&#39;am</span><span class="top-btns"><button class="icon-btn" data-act="themetoggle" aria-label="' + themeLabel() + '" title="' + themeLabel() + '">' + icon('contrast') + '</button><button class="icon-btn" data-act="cal" aria-label="Kalendarz">' + icon('calendar') + '</button><button class="icon-btn" data-act="settings" aria-label="Ustawienia">' + icon('settings') + '</button></span></header>';
+  const head = '<header class="top"><span class="brand"><span class="rec-dot" aria-hidden="true"></span>słuch&#39;am</span><span class="top-btns"><button class="icon-btn" data-act="ach" aria-label="Osiągnięcia" title="Osiągnięcia">' + icon('trophy') + '</button><button class="icon-btn" data-act="themetoggle" aria-label="' + themeLabel() + '" title="' + themeLabel() + '">' + icon('contrast') + '</button><button class="icon-btn" data-act="cal" aria-label="Kalendarz">' + icon('calendar') + '</button><button class="icon-btn" data-act="settings" aria-label="Ustawienia">' + icon('settings') + '</button></span></header>';
   const hint = !isPhone ? 'Ustaw mikrofon jak najbliżej wykładowcy i nie usypiaj komputera w trakcie nagrywania.'
     : isIOS && isStandalone() ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. Nie blokuj ekranu: w aplikacji z ekranu początkowego iPhone wycisza wtedy mikrofon. Telefon przyciemnisz przyciskiem z księżycem.'
     : isIOS ? 'Połóż telefon ekranem do góry, jak najbliżej wykładowcy. W Safari nagrywanie zwykle trwa też po zablokowaniu ekranu, ale sprawdź to najpierw na krótkiej próbie.'
@@ -1237,7 +1245,8 @@ function vHome(){
     (lectCourses.length > 1 ? '<div class="chips" role="tablist"><button class="chip' + (!FILTER.course ? ' on' : '') + '" data-act="fcourse" data-c="">Wszystkie</button>' + lectCourses.map(c => '<button class="chip' + (FILTER.course === c ? ' on' : '') + '" data-act="fcourse" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '') + '</div>' : '';
   const upcoming = upcomingEvents(5);
   const events = !R && upcoming.length ? '<div class="sec-head"><h2>Nadchodzące terminy</h2><button class="btn ghost sm" data-act="cal">' + icon('calendar') + 'Kalendarz</button></div><div class="list">' + upcoming.map(e => eventRow(e, false)).join('') + '</div>' : '';
-  return head + main + full + review + backup + events + '<div class="sec-head"><h2>Archiwum</h2>' + (LECT.length ? '<span class="count" id="acount">' + LECT.length + '</span>' : '') + '</div>' + tools + '<div id="arch">' + archiveHtml() + '</div>';
+  const strip = '<div id="achstrip">' + (R ? '' : achStrip()) + '</div>';
+  return head + main + full + review + strip + backup + events + '<div class="sec-head"><h2>Archiwum</h2>' + (LECT.length ? '<span class="count" id="acount">' + LECT.length + '</span>' : '') + '</div>' + tools + '<div id="arch">' + archiveHtml() + '</div>';
 }
 function snippet(text, q){
   const f = fold(text), i = f.indexOf(q); if (i < 0) return '';
@@ -2025,10 +2034,13 @@ function studyAnswer(v){
 async function studyNext(b){
   const g = +b.dataset.g, r = curRef(); if (!r) return;
   if (!await cardExit(b, g)) return;
+  const m = studyMode(), over = !!(STUDY.ans && STUDY.ans.over);
   STUDY.ans = null; STUDY.view = null;
-  if (b.dataset.round) return againAnswer(g);
+  if (over){ const A = achData(); A.ev.over = (A.ev.over || 0) + 1; }
+  if (b.dataset.round){ againAnswer(g); achAnswer(m, 1, null); return; }
   if (g === 1 && !STUDY.again.some(y => sameArg(y.arg, r.arg) && y.qi === r.qi)) STUDY.again.push({arg:r.arg, qi:r.qi});
   gradeCard(r.arg, r.qi, g);
+  achAnswer(m, 1, r.arg);
 }
 // pairs: up to five questions, their short answers shuffled; tap one of each. A wrong try marks that question.
 function matchCard(meta, refs, round){
@@ -2073,10 +2085,11 @@ async function matchNext(b){
   const S = STUDY.set; if (!S) return;
   if (!await cardExit(b, +b.dataset.g)) return;
   STUDY.set = null;
+  if (S.refs.length === 5 && !S.miss.length){ const A = achData(); A.ev.pp5 = (A.ev.pp5 || 0) + 1; }
   if (S.round){
     const keep = [];
     S.refs.forEach((r, i) => { const at = STUDY.again.findIndex(x => sameArg(x.arg, r.arg) && x.qi === r.qi); if (at >= 0){ const x = STUDY.again.splice(at, 1)[0]; if (S.miss.includes(i)) keep.push(x); } });
-    STUDY.again.push(...keep); render(); return;
+    STUDY.again.push(...keep); render(); achAnswer('match', S.refs.length, null); return;
   }
   const saved = new Map();
   S.refs.forEach((r, i) => {
@@ -2086,6 +2099,7 @@ async function matchNext(b){
   });
   for (const T of saved.values()) await T.save();
   render();
+  achAnswer('match', S.refs.length, S.refs[0] && S.refs[0].arg);
 }
 // A burst of confetti shot upwards from a button.
 function confetti(from){
@@ -2171,6 +2185,243 @@ function vReview(){
   const ex = nextExam(quizCourse(c.arg));
   return head + '<div class="eyebrow">' + esc(c.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(c.title) + '</h1>' +
     studyCard('Zostało na dziś: ' + pool.length + (ex ? ' · ' + esc(ex.text) + ' ' + daysTo(ex.date) : ''), pool.map(p => ({arg:p.arg, qi:p.qi, it:p.it, cap:p.cap})));
+}
+
+/* ---------- achievements: a streak of days (like Duolingo) and badges with levels, some hidden (like Steam) ---------- */
+// Everything that can be counted from the archive is counted from it (lectures, FSRS state of the questions, materials),
+// so badges earned before this version unlock on the first start. Only what leaves no trace is logged in CFG.ach:
+// answers per day, answers per kind of flashcard and a few one-off moments. The dates of unlocking are kept, so a
+// level once reached stays even after a lecture is deleted.
+const ACH_DAY = {answers:10, recSec:600};      // a day counts: 10 answers, or every due question done, or a recorded lecture of 10+ min
+const ACH_TIERS = ['Brąz', 'Srebro', 'Złoto', 'Diament'];
+const ACH = [
+  {id:'seria', name:'Systematyczny', ic:'flame', t:[3, 7, 30, 100], v:s => s.best, goal:n => n + ' ' + plural(n, 'dzień', 'dni', 'dni') + ' nauki z rzędu'},
+  {id:'sluchacz', name:'Słuchacz', ic:'mic', t:[5, 25, 75, 150], v:s => s.lectures, goal:n => n + ' ' + plural(n, 'nagrany wykład', 'nagrane wykłady', 'nagranych wykładów')},
+  {id:'godziny', name:'Godziny w ławce', ic:'clock', t:[10, 50, 150, 300], v:s => s.hours, goal:n => n + ' ' + plural(n, 'godzina', 'godziny', 'godzin') + ' nagrań'},
+  {id:'opracowane', name:'Opracowane', ic:'book', t:[10, 50, 200, 500], v:s => s.topics, goal:n => n + ' ' + plural(n, 'temat', 'tematy', 'tematów') + ' „Do nauki”'},
+  {id:'pamiec', name:'Pamięć słonia', ic:'brain', t:[25, 100, 400, 1000], v:s => s.known, goal:n => n + ' ' + plural(n, 'fiszka opanowana', 'fiszki opanowane', 'fiszek opanowanych') + ' na 3+ tygodnie'},
+  {id:'kodeks', name:'Kodeks w kieszeni', ic:'scale', t:[1, 3, 6, 10], v:s => s.isap, goal:n => n + ' ' + plural(n, 'ustawa', 'ustawy', 'ustaw') + ' z ISAP'},
+  {id:'wszech', name:'Wszechstronny', ic:'layers', t:[5, 25, 100, 300], v:s => s.modes, goal:n => 'każdy z 5 rodzajów fiszek po ' + n + ' ' + plural(n, 'raz', 'razy', 'razy')}
+];
+const ACH_HIDDEN = [
+  {id:'maraton', name:'Maraton', ic:'clock', desc:'Wykład dłuższy niż 3 godziny', v:s => s.marathon},
+  {id:'piec', name:'Pięć na pięć', ic:'link', desc:'Pary: 5 z 5 bez pomyłki', v:s => s.ev.pp5 > 0},
+  {id:'nocny', name:'Nocny marek', ic:'moon', desc:'Powtórka między północą a 4:00', v:s => s.ev.night > 0},
+  {id:'prosta', name:'Ostatnia prosta', ic:'flag', desc:'Dzień przed kolokwium albo egzaminem wszystkie fiszki z przedmiotu zrobione', v:s => s.ev.eve > 0},
+  {id:'racja', name:'Miałem rację', ic:'check', desc:'10 razy „Miałem rację – zalicz”', v:s => s.ev.over >= 10},
+  {id:'archiwista', name:'Archiwista', ic:'download', desc:'Pobrana kopia archiwum', v:s => s.backup}
+];
+const ACH_IDS = new Set([...ACH, ...ACH_HIDDEN].map(a => a.id));
+const ACH_TOTAL = ACH.length * ACH_TIERS.length + ACH_HIDDEN.length;
+const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
+const fmtDay = t => new Date(t).toLocaleDateString('pl-PL', {day:'numeric', month:'long', year:'numeric'});
+function achData(){
+  if (!isObj(CFG.ach)) CFG.ach = {};
+  const A = CFG.ach;
+  if (!isObj(A.days)) A.days = {};
+  if (!isObj(A.ev)) A.ev = {};
+  if (!isObj(A.ev.modes)) A.ev.modes = {};
+  if (!isObj(A.got)) A.got = {};
+  return A;
+}
+const ymdAdd = (s, n) => ymd(new Date(evDate(s).getTime() + n * 86400000));
+const weekOf = s => { const d = evDate(s); return ymdAdd(s, -((d.getDay() + 6) % 7)); };    // the Monday of that week
+function allQuizzes(){
+  const out = [];
+  for (const L of LECT) if (!isTalk(L) && quizCount(L.quiz)) out.push(L.quiz);
+  for (const c of Object.keys(CFG.courses)) if (quizCount(CFG.courses[c].quiz)) out.push(CFG.courses[c].quiz);
+  return out;
+}
+// one entry per day: answers (logged, or at least as many as questions whose last review fell on that day), all due done, seconds recorded
+function achDays(){
+  const A = achData(), m = Object.create(null);
+  const get = k => m[k] || (m[k] = {n:0, d:false, rec:0});
+  for (const k of Object.keys(A.days)){ const v = A.days[k], x = get(k); x.n = v.n || 0; x.d = v.d === true; }
+  const lr = Object.create(null);
+  for (const q of allQuizzes()) for (const it of q.items) if (it.f && it.f.lr){ const k = ymd(new Date(it.f.lr)); lr[k] = (lr[k] || 0) + 1; }
+  for (const k of Object.keys(lr)){ const x = get(k); x.n = Math.max(x.n, lr[k]); }
+  for (const L of LECT) if (!isTalk(L) && L.durationSec > 0) get(ymd(new Date(L.startedAt))).rec += L.durationSec;
+  return m;
+}
+const dayOk = x => !!x && (x.n >= ACH_DAY.answers || (x.d && x.n > 0) || x.rec >= ACH_DAY.recSec);
+// The streak: today does not break it before the day is over. One missed day a week (Monday to Sunday) is forgiven
+// on its own, if the day before it counts; two missed days in a row end the streak.
+function achStreak(days){
+  const today = todayYmd(), ok = k => dayOk(days[k]), frozen = new Set(), used = new Set();
+  let cur = 0, d = ok(today) ? today : ymdAdd(today, -1);
+  for (let i = 0; i < 3000; i++){
+    if (ok(d)){ cur++; d = ymdAdd(d, -1); continue; }
+    const prev = ymdAdd(d, -1), w = weekOf(d);
+    if (cur > 0 && !used.has(w) && ok(prev)){ used.add(w); frozen.add(d); d = prev; continue; }
+    break;
+  }
+  // the longest streak, by the same rule, from the first day with anything in it
+  const keys = Object.keys(days).filter(k => YMD_RE.test(k) && k <= today).sort();
+  let best = cur, run = 0; const usedB = new Set();
+  if (keys.length) for (let k = keys[0], i = 0; k <= today && i < 4000; k = ymdAdd(k, 1), i++){
+    if (ok(k)){ run++; if (run > best) best = run; continue; }
+    if (k === today) break;
+    const w = weekOf(k);
+    if (run > 0 && !usedB.has(w) && ok(ymdAdd(k, 1))){ usedB.add(w); continue; }
+    run = 0;
+  }
+  const wk = weekOf(today);
+  return {cur, best, frozen, today:days[today] || {n:0, d:false, rec:0}, todayOk:ok(today), freeUsed:[...frozen].some(k => weekOf(k) === wk)};
+}
+function achStats(){
+  const A = achData(), days = achDays(), streak = achStreak(days), lects = LECT.filter(l => !isTalk(l));
+  let known = 0; for (const q of allQuizzes()) for (const it of q.items) if (it.f && it.f.sd >= 21) known++;
+  const modes = MODES.map(m => A.ev.modes[m[0]] || 0);
+  return {
+    days, streak, best:Math.max(streak.best, A.best || 0),
+    lectures:lects.filter(l => (l.durationSec || 0) >= 300).length,
+    hours:Math.floor(lects.reduce((s, l) => s + (l.durationSec || 0), 0) / 3600),
+    topics:lects.reduce((s, l) => s + (l.study && Array.isArray(l.study.topics) ? l.study.topics.filter(t => t.done && t.md).length : 0), 0),
+    known, isap:new Set(MATS.filter(m => m.isap && m.isap.eli).map(m => m.isap.eli)).size,
+    modes:Math.min(...modes),
+    marathon:lects.some(l => (l.durationSec || 0) >= 10800),
+    backup:!!CFG.lastBackupAt,
+    ev:{pp5:A.ev.pp5 || 0, night:A.ev.night || 0, eve:A.ev.eve || 0, over:A.ev.over || 0}
+  };
+}
+const achLevel = (a, st) => a.t.filter(x => a.v(st) >= x).length;
+// After the first start the badges already earned unlock quietly, with one note; later each new level shows a banner.
+function achCheck(){
+  const A = achData(), st = achStats(), fresh = [], now = Date.now();
+  for (const a of ACH){
+    const lvl = achLevel(a, st), g = Array.isArray(A.got[a.id]) ? A.got[a.id] : [];
+    if (lvl > g.length){ while (g.length < lvl) g.push(now); A.got[a.id] = g; fresh.push({a, lvl}); }
+  }
+  for (const h of ACH_HIDDEN) if (h.v(st) && !(A.got[h.id] || []).length){ A.got[h.id] = [now]; fresh.push({a:h, hidden:true}); }
+  const best = Math.max(A.best || 0, st.best), first = !A.init;
+  if (!fresh.length && !first && best === (A.best || 0)) return st;
+  A.best = best; A.init = true; saveCfg();
+  if (first){ if (fresh.length) achPop({sum:fresh.length}); }
+  else fresh.forEach(achPop);
+  if (VIEW.name === 'ach' && fresh.length){ RENDER_STILL = true; const y = window.scrollY; render(); window.scrollTo(0, y); }
+  const strip = $('#achstrip'); if (strip && !R) strip.innerHTML = achStrip();      // the home screen is not drawn again: a half-typed subject stays
+  return st;
+}
+let ACH_T = 0;
+function achSoon(){ clearTimeout(ACH_T); ACH_T = setTimeout(() => { try { achCheck(); } catch (e){ console.warn('ach', e); } }, 500); }
+// an answer in any kind of flashcards: arg is given when the question was graded (not in the round at the end)
+function achAnswer(mode, n, arg){
+  const A = achData(), k = todayYmd(), d = isObj(A.days[k]) ? A.days[k] : (A.days[k] = {n:0});
+  n = n || 1; d.n = (d.n || 0) + n;
+  A.ev.modes[mode] = (A.ev.modes[mode] || 0) + n;
+  if (new Date().getHours() < 4) A.ev.night = (A.ev.night || 0) + 1;
+  if (arg){
+    const left = reviewPool(0).filter(p => p.it.due);      // due questions only: new ones never asked do not hold the day back
+    if (!left.length) d.d = true;
+    const course = quizCourse(arg), e = course && nextExam(course);
+    if (e && e.date === ymdAdd(k, 1) && !left.some(p => quizCourse(p.arg) === course)) A.ev.eve = (A.ev.eve || 0) + 1;
+  }
+  const keys = Object.keys(A.days); if (keys.length > 800) keys.sort().slice(0, keys.length - 800).forEach(x => delete A.days[x]);
+  saveCfg(); achSoon();
+}
+// the medal: a ring in the colour of the level, the badge's icon inside; level 0 is grey
+function medal(icName, lvl, cls){
+  const t = lvl === 'h' ? ' th' : lvl > 0 ? ' t' + lvl : '';
+  return '<span class="medal' + t + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + icon(icName) + '</span>';
+}
+function pips(lvl){ return '<span class="pips" aria-hidden="true">' + ACH_TIERS.map((_, i) => '<i class="' + (i < lvl ? 't' + (i + 1) : '') + '"></i>').join('') + '</span>'; }
+// banners slide down from the top, one after another; a tap opens the achievements
+const ACH_Q = []; let ACH_SHOWING = false;
+function achPop(x){ ACH_Q.push(x); if (!ACH_SHOWING) achNextPop(); }
+async function achNextPop(){
+  const x = ACH_Q.shift(); if (!x){ ACH_SHOWING = false; return; }
+  ACH_SHOWING = true;
+  let box = $('#achpops'); if (!box){ box = document.createElement('div'); box.id = 'achpops'; document.body.appendChild(box); }
+  const p = document.createElement('button'); p.className = 'ach-pop'; p.dataset.act = 'ach'; p.setAttribute('role', 'status');
+  if (x.sum) p.innerHTML = medal('trophy', 3) + '<span class="ap-t"><small>Osiągnięcia</small><b>Masz już ' + x.sum + ' ' + plural(x.sum, 'odznakę', 'odznaki', 'odznak') + '</b><span>Za dotychczasową naukę. Zobacz wszystkie</span></span>';
+  else if (x.hidden) p.innerHTML = medal(x.a.ic, 'h') + '<span class="ap-t"><small>Ukryte osiągnięcie</small><b>' + esc(x.a.name) + '</b><span>' + esc(x.a.desc) + '</span></span>';
+  else p.innerHTML = medal(x.a.ic, x.lvl) + '<span class="ap-t"><small>Nowe osiągnięcie · ' + ACH_TIERS[x.lvl - 1] + '</small><b>' + esc(x.a.name) + '</b><span>' + esc(cap1(x.a.goal(x.a.t[x.lvl - 1]))) + '</span></span>';
+  box.appendChild(p); haptic();
+  const still = calm();
+  try {
+    await p.animate(still ? [{opacity:0}, {opacity:1}] : [{transform:'translateY(-120%)', opacity:0}, {transform:'translateY(6%)', opacity:1, offset:.7}, {transform:'none', opacity:1}], {duration:still ? 160 : 520, easing:'cubic-bezier(.22,1,.36,1)', fill:'forwards'}).finished;
+    const m = p.querySelector('.medal'); if (m && !still) m.animate([{transform:'scale(1)'}, {transform:'scale(1.18) rotate(-6deg)', offset:.4}, {transform:'scale(1)'}], {duration:520, easing:'ease-out'});
+    await sleep(x.sum ? 4200 : 3200);
+    await p.animate([{transform:'none', opacity:1}, {transform:still ? 'none' : 'translateY(-110%)', opacity:0}], {duration:still ? 160 : 360, easing:'cubic-bezier(.4,0,1,1)', fill:'forwards'}).finished;
+  } catch {}
+  p.remove(); achNextPop();
+}
+// the strip on the home screen
+function achStrip(){
+  const A = achData(); if (!A.init) return '';
+  const st = achStats(), s = st.streak;
+  if (!s.cur && !st.best) return '';
+  const left = Math.max(0, ACH_DAY.answers - s.today.n);
+  const sub = s.todayOk ? 'dzisiaj zaliczone' : s.cur ? 'dziś jeszcze ' + left + ' ' + plural(left, 'fiszka', 'fiszki', 'fiszek') + ' albo wykład' : 'zacznij nową serię';
+  return '<button class="streak-row' + (s.todayOk ? ' ok' : '') + '" data-act="ach"><span class="sr-fl">' + icon('flame') + '</span><span class="sr-t"><b>' + s.cur + ' ' + plural(s.cur, 'dzień', 'dni', 'dni') + ' z rzędu</b><span>' + sub + '</span></span><span class="sr-go">Osiągnięcia' + icon('next') + '</span></button>';
+}
+function vAch(){
+  const A = achData(), st = achStats(), s = st.streak, today = todayYmd();
+  const head = '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Wróć</button></header>';
+  const left = Math.max(0, ACH_DAY.answers - s.today.n);
+  const todayTxt = s.todayOk ? icon('check') + 'Dzisiejszy dzień zaliczony'
+    : s.today.n ? 'Dziś: ' + s.today.n + ' ' + plural(s.today.n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi') + '. Jeszcze ' + left + ' albo wszystkie fiszki na dziś'
+    : 'Dzień zaliczysz: 10 fiszek, wszystkie na dziś albo nagrany wykład (10+ min)';
+  // the last 18 weeks, a column a week, Monday on top
+  const WEEKS = 18, start = ymdAdd(weekOf(today), -7 * (WEEKS - 1)), cells = [];
+  for (let i = 0; i < WEEKS * 7; i++){
+    const k = ymdAdd(start, i), x = st.days[k];
+    if (k > today){ cells.push('<i class="hm-f"></i>'); continue; }
+    const ok = dayOk(x), lv = ok ? ((x.n >= 40 || (x.rec >= ACH_DAY.recSec && x.n >= ACH_DAY.answers)) ? 3 : 2) : x && (x.n || x.rec) ? 1 : 0;
+    cells.push('<i class="h' + lv + (s.frozen.has(k) ? ' hz' : '') + (k === today ? ' hn' : '') + '" title="' + esc(fmtShort(evDate(k))) + (x && x.n ? ': ' + x.n + ' odp.' : '') + (x && x.rec ? ', nagranie ' + Math.round(x.rec / 60) + ' min' : '') + (s.frozen.has(k) ? ' (wolne)' : '') + '"></i>');
+  }
+  const streak = '<section class="panel ach-streak">' +
+    '<div class="as-top"><span class="as-fl' + (s.cur ? ' on' : '') + '">' + icon('flame') + '</span><div><div class="as-n">' + s.cur + '</div><div class="as-l">' + plural(s.cur, 'dzień', 'dni', 'dni') + ' z rzędu</div></div><div class="as-best"><small>Najdłuższa</small><b>' + st.best + ' ' + plural(st.best, 'dzień', 'dni', 'dni') + '</b></div></div>' +
+    '<p class="as-today' + (s.todayOk ? ' ok' : '') + '">' + todayTxt + '</p>' +
+    '<div class="heat" role="img" aria-label="Dni nauki z ostatnich 18 tygodni"><span class="hm-d"><i>Pn</i><i></i><i>Śr</i><i></i><i>Pt</i><i></i><i>Nd</i></span><span class="hm">' + cells.join('') + '</span></div>' +
+    '<div class="hm-leg"><span><i class="h1"></i>trochę</span><span><i class="h2"></i>dzień zaliczony</span><span><i class="h0 hz"></i>wolne</span></div>' +
+    '<p class="help">Wolne: raz w tygodniu jeden opuszczony dzień nie przerywa serii. ' + (s.freeUsed ? 'W tym tygodniu już wykorzystane.' : 'W tym tygodniu jeszcze dostępne.') + '</p></section>';
+  let have = 0;
+  const rows = ACH.map(a => {
+    const lvl = Math.max(achLevel(a, st), (A.got[a.id] || []).length), v = a.v(st); have += lvl;
+    const next = lvl < 4 ? a.t[lvl] : 0, prev = lvl ? a.t[lvl - 1] : 0;
+    const pct = lvl >= 4 ? 100 : Math.max(0, Math.min(100, Math.round((v - prev) / (next - prev) * 100)));
+    const when = lvl && A.got[a.id] && A.got[a.id][lvl - 1];
+    return '<div class="ach-row' + (lvl ? '' : ' locked') + '">' + medal(a.ic, lvl) + '<div class="ar-b"><div class="ar-h"><b>' + esc(a.name) + '</b>' + (lvl ? '<span class="ar-tier t' + lvl + '">' + ACH_TIERS[lvl - 1] + '</span>' : '') + '</div>' +
+      (lvl >= 4 ? '<div class="ar-d">' + esc(cap1(a.goal(a.t[3]))) + '. Najwyższy poziom' + (when ? ', ' + fmtDay(when) : '') + '</div>'
+        : '<div class="ar-d">' + (lvl ? 'Następny: ' + ACH_TIERS[lvl] + ' – ' + esc(a.goal(next)) : esc(cap1(a.goal(next)))) + '</div>' +
+          '<div class="ar-p"><span class="bar"><i class="t' + (lvl + 1) + '" style="width:' + pct + '%"></i></span><span class="count">' + Math.min(v, next) + ' / ' + next + '</span></div>') +
+      pips(lvl) + '</div></div>';
+  }).join('');
+  let hid = 0;
+  const tiles = ACH_HIDDEN.map(h => {
+    const at = (A.got[h.id] || [])[0];
+    if (!at) return '<div class="ach-tile locked">' + medal('lock', 0) + '<b>???</b><span>Ukryte osiągnięcie</span></div>';
+    hid++; return '<div class="ach-tile">' + medal(h.ic, 'h') + '<b>' + esc(h.name) + '</b><span>' + esc(h.desc) + '</span><small>' + fmtDay(at) + '</small></div>';
+  }).join('');
+  return head + '<h1 class="page-title">Osiągnięcia</h1>' + streak +
+    '<div class="sec-head"><h2>Odznaki</h2><span class="count">' + (have + hid) + ' z ' + ACH_TOTAL + '</span></div><div class="list ach-list">' + rows + '</div>' +
+    '<div class="sec-head"><h2>Ukryte</h2><span class="count">' + hid + ' z ' + ACH_HIDDEN.length + '</span></div><div class="ach-tiles">' + tiles + '</div>' +
+    '<p class="help">Odznaki liczą się z tego, co jest w aplikacji: nagrań, opracowań, fiszek i materiałów. Zdobyty poziom zostaje, nawet gdy usuniesz wykład.</p>';
+}
+// in the backup: days and counters checked like everything else that comes from a file
+function cleanAch(a){
+  if (!isObj(a)) return undefined;
+  const o = {days:{}, ev:{modes:{}}, got:{}};
+  if (isObj(a.days)){ let n = 0; for (const [k, v] of Object.entries(a.days)){ if (n >= 800) break; if (cYmd(k) && isObj(v)){ const d = {n:cInt(v.n, 0, 1e6) || 0}; if (v.d === true) d.d = true; o.days[k] = d; n++; } } }
+  if (isObj(a.ev)){
+    for (const k of ['pp5', 'night', 'eve', 'over']) putV(o.ev, k, cInt(a.ev[k], 0, 1e8));
+    if (isObj(a.ev.modes)) for (const [m] of MODES) putV(o.ev.modes, m, cInt(a.ev.modes[m], 0, 1e8));
+  }
+  if (isObj(a.got)) for (const id of ACH_IDS){ const x = cArr(a.got[id], 4, t => cNum(t, 1)); if (x && x.length) o.got[id] = x; }
+  putV(o, 'best', cInt(a.best, 0, 1e5));
+  if (a.init === true) o.init = true;
+  return o;
+}
+function mergeAch(b){
+  if (!b) return;
+  const A = achData();
+  for (const [k, v] of Object.entries(b.days)){ const d = isObj(A.days[k]) ? A.days[k] : (A.days[k] = {n:0}); d.n = Math.max(d.n || 0, v.n || 0); if (v.d) d.d = true; }
+  for (const k of ['pp5', 'night', 'eve', 'over']) if (b.ev[k] > (A.ev[k] || 0)) A.ev[k] = b.ev[k];
+  for (const [m, n] of Object.entries(b.ev.modes)) if (n > (A.ev.modes[m] || 0)) A.ev.modes[m] = n;
+  for (const [id, g] of Object.entries(b.got)){ const mine = Array.isArray(A.got[id]) ? A.got[id] : []; A.got[id] = g.length > mine.length ? g.map((t, i) => mine[i] ? Math.min(mine[i], t) : t) : mine.map((t, i) => g[i] ? Math.min(g[i], t) : t); }
+  if (b.best > (A.best || 0)) A.best = b.best;
+  if (b.init) A.init = true;
 }
 
 /* ---------- Anki: a text file Anki imports as notes (File → Import), with the deck, tags and a stable id ---------- */
@@ -3889,7 +4140,7 @@ let PRESSED = null;
 document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
 // A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
 // because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
-const PRESS_SEL = '.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
+const PRESS_SEL = '.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let PRESS = null;
 document.addEventListener('pointerdown', ev => {
@@ -3923,6 +4174,7 @@ document.addEventListener('click', async ev => {
   if (act === 'theme'){ haptic(); if (window.THEME) THEME.set(b.dataset.t); }
   else if (act === 'themetoggle'){ haptic(); if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
   else if (act === 'settings') go('settings');
+  else if (act === 'ach') go('ach');
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
   else if (act === 'start'){ haptic(); stopPlayer(); b.disabled = true; await startRecording($('#course').value, ($('#hints') || {}).value, b.dataset.kind); b.disabled = false; }
@@ -3949,7 +4201,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'smode'){ haptic(); CFG.studyMode = b.dataset.m; saveCfg(); STUDY.view = STUDY.ans = STUDY.set = null; STUDY.show = false; EXTRA.fail = ''; const y = window.scrollY; RENDER_STILL = true; render(); window.scrollTo(0, y); }
   else if (act === 'sretry'){ EXTRA.fail = ''; RENDER_STILL = true; render(); }
   else if (act === 'sans') studyAnswer(b.dataset.v);
-  else if (act === 'sover'){ if (STUDY.ans){ STUDY.ans.ok = !STUDY.ans.ok; RENDER_STILL = true; render(); } }
+  else if (act === 'sover'){ if (STUDY.ans){ STUDY.ans.ok = !STUDY.ans.ok; STUDY.ans.over = STUDY.ans.ok; RENDER_STILL = true; render(); } }
   else if (act === 'snext') studyNext(b);
   else if (act === 'mq' || act === 'ma') matchTap(act === 'mq' ? 'q' : 'a', +b.dataset.i, b);
   else if (act === 'mnext') matchNext(b);
@@ -4038,9 +4290,9 @@ document.addEventListener('click', async ev => {
   else if (act === 'studyon'){ try { await loadFsrs(); } catch {} NAV_ANIM = 'fwd'; STUDY.view = STUDY.ans = STUDY.set = null; STUDY.on = true; STUDY.show = false; STUDY.again = []; render(); window.scrollTo(0, 0); }
   else if (act === 'studyoff'){ NAV_ANIM = 'back'; STUDY.on = false; STUDY.again = []; render(); }
   else if (act === 'flip') flipCard(b);
-  else if (act === 'grade' && b.dataset.round){ const g = parseInt(b.dataset.g, 10); if (await cardExit(b, g)) againAnswer(g); }
+  else if (act === 'grade' && b.dataset.round){ const g = parseInt(b.dataset.g, 10); if (await cardExit(b, g)){ againAnswer(g); achAnswer('flip', 1, null); } }
   else if (act === 'grade'){ if (!await cardExit(b, +b.dataset.g)) return;
-    if (+b.dataset.g === 1){ const x = VIEW.name === 'review' ? REVIEW.cur && {arg:REVIEW.cur.arg, qi:REVIEW.cur.qi} : {arg:VIEW.arg, qi:parseInt(b.dataset.q, 10)}; if (x && !STUDY.again.some(y => sameArg(y.arg, x.arg) && y.qi === x.qi)) STUDY.again.push(x); } if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); }
+    if (+b.dataset.g === 1){ const x = VIEW.name === 'review' ? REVIEW.cur && {arg:REVIEW.cur.arg, qi:REVIEW.cur.qi} : {arg:VIEW.arg, qi:parseInt(b.dataset.q, 10)}; if (x && !STUDY.again.some(y => sameArg(y.arg, x.arg) && y.qi === x.qi)) STUDY.again.push(x); } const ga = VIEW.name === 'review' ? REVIEW.cur && REVIEW.cur.arg : VIEW.arg; if (VIEW.name === 'review'){ if (REVIEW.cur) gradeCard(REVIEW.cur.arg, REVIEW.cur.qi, parseInt(b.dataset.g, 10)); } else gradeCard(VIEW.arg, parseInt(b.dataset.q, 10), parseInt(b.dataset.g, 10)); if (ga) achAnswer('flip', 1, ga); }
   else if (act === 'review'){ try { await loadFsrs(); } catch {} STUDY.show = false; STUDY.again = []; go('review'); }
   else if (act === 'finish' && L) finishLecture(L, false);
   else if (act === 'redo' && L){ if (confirm('Napisać notatki od nowa z zapisanej transkrypcji?')) finishLecture(L, true); }
@@ -4233,7 +4485,7 @@ function cleanArchive(j){
   }
   const events = [];
   for (const x of Array.isArray(j.events) ? j.events : []){ const e = cleanEvent(x); if (e) events.push(e); else skipped++; }
-  return {lectures, courses, events, skipped};
+  return {lectures, courses, events, ach:cleanAch(j.ach), skipped};
 }
 async function mergeArchive(a){
   let n = 0, ne = 0;
@@ -4241,6 +4493,7 @@ async function mergeArchive(a){
   for (const [k, v] of Object.entries(a.courses)){ if (!Object.hasOwn(CFG.courses, k)) CFG.courses[k] = v; else CFG.courses[k] = Object.assign({}, v, CFG.courses[k]); }
   CFG.events = CFG.events || [];
   for (const e of a.events) if (!CFG.events.some(x => x.id === e.id)){ CFG.events.push(e); ne++; }
+  mergeAch(a.ach);
   saveCfg(); sortLect();
   return {n, ne, skipped:a.skipped};
 }
@@ -4253,7 +4506,7 @@ async function importArchive(file){
 
 /* ================= full backup: one ZIP with the notes, the photos and the text of the materials ================= */
 // Recordings stay out: an hour is about 15 MB and a semester would not fit in the phone's memory while the file is built.
-const archiveJson = () => JSON.stringify({app:'slucham', v:1, lectures:LECT, courses:CFG.courses, events:CFG.events || []});
+const archiveJson = () => JSON.stringify({app:'slucham', v:1, lectures:LECT, courses:CFG.courses, events:CFG.events || [], ach:CFG.ach || null});
 async function buildFullBackup(){
   const files = [{name:'archiwum.json', data:archiveJson()}];
   const photos = (await DB.allIn('photos')).filter(p => p && p.data && LECT.some(l => l.id === p.lid));
@@ -4358,7 +4611,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.48';
+const APP_VERSION = '2026-12-06.49';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

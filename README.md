@@ -64,6 +64,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Pytania do notatek: odpowiedź pochodzi tylko z notatek, a gdy jest opracowanie do nauki – z niego, ze źródłem przy każdym zdaniu.
 - Opracowanie do nauki i notatki z zajęć można poprawiać ręcznie; źródła i powiązania z nagraniem zostają.
 - Eksport pytań do Anki (plik tekstowy z talią, tagami i źródłami).
+- Osiągnięcia: seria dni nauki (dzień liczy się po 10 fiszkach, wszystkich na dziś albo nagranym wykładzie; jeden opuszczony dzień w tygodniu nie przerywa serii) z mapą ostatnich 18 tygodni, odznaki z poziomami brąz – srebro – złoto – diament i odznaki ukryte. Liczą się z tego, co już jest w aplikacji, więc wcześniejsza nauka też się wlicza.
 
 **Kalendarz**
 - Kolokwia, egzaminy i terminy oddania prac zapowiedziane na zajęciach dopisują się same, z datą liczoną od dnia wykładu.
