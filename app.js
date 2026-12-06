@@ -2400,7 +2400,7 @@ function vAch(){
         : '<div class="ar-d">' + (lvl ? 'Następny: ' + ACH_TIERS[lvl] + ' – ' + esc(a.goal(next)) : esc(cap1(a.goal(next)))) + '</div>') +
       '<div class="ar-p"><span class="bar"><i class="t' + Math.min(top, lvl + 1) + '" style="width:' + pct + '%"></i></span><span class="count">' + (lvl >= top ? v + ' / ' + next : Math.min(v, next) + ' / ' + next) + '</span></div>' +
       '<div class="ar-more"><p>' + esc(a.desc) + '</p>' + levels + '</div>' +
-      '<div class="ar-foot">' + pips(lvl) + '<span class="ar-tog">' + (open ? 'Zwiń' : 'Opis i poziomy') + icon('next') + '</span></div></div></div>';
+      '<div class="ar-foot">' + pips(lvl) + '<span class="ar-tog" aria-hidden="true">' + icon('next') + '</span></div></div></div>';
   }).join('');
   let hid = 0;
   const tiles = ACH_HIDDEN.map(h => {
@@ -4193,7 +4193,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'achrow' || act === 'achtile'){
     const id = b.dataset.id, open = !ACH_OPEN.has(id); open ? ACH_OPEN.add(id) : ACH_OPEN.delete(id); haptic();
     b.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open));
-    const t = b.querySelector(act === 'achrow' ? '.ar-tog' : '.at-tog'); if (t) t.firstChild.textContent = act === 'achrow' ? (open ? 'Zwiń' : 'Opis i poziomy') : (open ? 'Schowaj podpowiedź' : 'Pokaż podpowiedź');
+    const t = act === 'achtile' && b.querySelector('.at-tog'); if (t) t.textContent = open ? 'Schowaj podpowiedź' : 'Pokaż podpowiedź';
   }
   else if (act === 'home') go('home');
   else if (act === 'back-rec') go('rec');
@@ -4632,7 +4632,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.50';
+const APP_VERSION = '2026-12-06.51';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

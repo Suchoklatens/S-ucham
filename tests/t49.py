@@ -83,8 +83,9 @@ async def main():
         await row.click(); await page.wait_for_timeout(150)
         more = await row.locator('.ar-more').inner_text()
         ok('tap: description and all three levels with what is missing', await row.locator('.ar-more').is_visible() and '3 tygodnie' in more and 'Brąz' in more and 'Złoto' in more and 'brakuje 74' in more and await row.get_attribute('aria-expanded') == 'true', more)
+        ok('no "Opis i poziomy" label, only the arrow', 'Opis i poziomy' not in await page.inner_text('.ach-list') and await row.locator('.ar-tog svg').count() == 1)
         await row.click(); await page.wait_for_timeout(150)
-        ok('tap again: closed', not await row.locator('.ar-more').is_visible())
+        ok('tap again: closed, arrow still there', not await row.locator('.ar-more').is_visible() and await row.locator('.ar-tog svg').count() == 1)
         tile = page.locator('.ach-tile.locked').first
         await tile.click(); await page.wait_for_timeout(150)
         ok('locked hidden badge: a hint on tap, name still hidden', 'Podpowiedź' in await tile.inner_text() and '???' in await tile.inner_text())
