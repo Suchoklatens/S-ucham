@@ -2001,7 +2001,7 @@ function answerCard(meta, r, round, m){
   if (A){
     body += '<div class="sx-res ' + (A.ok ? 'ok' : 'bad') + '">' + icon(A.ok ? 'check' : 'x') + (A.ok ? 'Dobrze' : m === 'tf' ? 'Nie – to zdanie jest ' + (v.tf ? 'prawdziwe' : 'fałszywe') : 'Źle') + '</div>' +
       '<div class="sx-ans">' + (m !== 'tf' ? '<b>' + esc(x.k) + '</b>' : '') + '<p>' + esc(it.a) + '</p>' + quizSrcHtml(it) + '</div>' +
-      (m === 'type' && A.pick !== 'dunno' ? '<button class="linkish sx-over" data-act="sover">' + (A.ok ? 'Jednak źle – policz do powtórki' : 'Miałem rację – zalicz') + '</button>' : '') +
+      (m === 'type' && A.pick !== 'dunno' ? '<button class="btn sec sx-over" data-act="sover">' + (A.ok ? icon('redo') + 'Jednak źle – wlicz do powtórki' : icon('check') + 'Miałem rację – zalicz') + '</button>' : '') +
       '<button class="btn pri wide sx-next" data-act="snext" data-g="' + (A.ok ? 3 : 1) + '"' + (round ? ' data-round="1"' : '') + '>Dalej</button>';
   }
   return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div><div class="sx-card' + (A ? (A.ok ? ' is-ok' : ' is-bad') : '') + '">' + body + '</div></div>';
@@ -4358,7 +4358,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.47';
+const APP_VERSION = '2026-12-06.48';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
