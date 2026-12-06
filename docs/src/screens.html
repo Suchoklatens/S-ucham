@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- A row of three phone screens for the README, on a transparent background.
-     tests/shots.py opens it as screens.html?theme=light|dark&row=1|2 -->
+     tests/shots.py opens it as screens.html?theme=light|dark&row=1|2|3 -->
 <html lang="pl"><head><meta charset="utf-8">
 <style>
   html,body{margin:0;background:transparent}
@@ -18,11 +18,12 @@
 <script>
   const ROWS = {
     1: [['home', 'Start', 'jedno stuknięcie i słucha'], ['recording', 'Na wykładzie', 'notatki dopisują się na żywo'], ['lecture', 'Po wykładzie', 'notatki do nauki ze źródłami']],
-    2: [['source', 'Źródła', 'artykuł albo strona podręcznika'], ['review', 'Powtórki', 'pytania wracają w porę'], ['calendar', 'Kalendarz', 'terminy z zajęć same się dopisują']]
+    2: [['source', 'Źródła', 'artykuł albo strona podręcznika'], ['review', 'Powtórki', 'pytania wracają w porę'], ['modes', 'Pięć rodzajów fiszek', 'wybór, wpisywanie, pary i inne']],
+    3: [['import', 'Z dyktafonu', 'nagranie mp3, m4a albo wav z pliku'], ['achievements', 'Osiągnięcia', 'seria dni i odznaki za naukę'], ['calendar', 'Kalendarz', 'terminy z zajęć same się dopisują']]
   };
   const q = new URLSearchParams(location.search), theme = q.get('theme') === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;
-  for (const [shot, title, sub] of ROWS[q.get('row') === '2' ? 2 : 1]){
+  for (const [shot, title, sub] of ROWS[ROWS[q.get('row')] ? q.get('row') : 1]){
     const f = document.createElement('figure'), ph = document.createElement('div'), img = document.createElement('img'), cap = document.createElement('figcaption');
     ph.className = 'phone'; img.src = '../shots/' + theme + '/' + shot + '.png'; ph.appendChild(img);
     const b = document.createElement('b'), s = document.createElement('span'); b.textContent = title; s.textContent = sub; cap.append(b, s);

@@ -1,6 +1,6 @@
 # Pictures for the README, made from invented demo data, in the light and the dark theme:
 #   docs/banner-light.png, docs/banner-dark.png        banner (rounded card)
-#   docs/screens-1-*.png, docs/screens-2-*.png          two rows of three screens, transparent background
+#   docs/screens-1-*.png … docs/screens-3-*.png         three rows of three screens, transparent background
 #   docs/social-preview.png                              1280x640, for Settings -> Social preview on GitHub
 # The single screens go to docs/shots/<theme>/ (not kept in the repository); docs/src/*.html lays them out.
 # Run from the repo root with the test server on :8766:  python3 tests/shots.py
@@ -54,6 +54,7 @@ def lect(i, course, topic, d, h, m, dur, extra=None):
 NOW = int(dt.datetime.now().timestamp() * 1000); DAY = 86400000
 QUIZ1 = {'at':NOW - 4 * DAY, 'from':'study', 'items':[
   {'q':'Czy przy podstępie błąd musi być istotny?', 'a':'Nie. Art. 86 § 1 k.c. pozwala uchylić się od skutków oświadczenia także wtedy, gdy błąd nie był istotny ani nie dotyczył treści czynności prawnej.', 'r':[['L1', 1]],
+   'x':{'k':'nie musi być istotny', 'w':['musi być istotny', 'musi dotyczyć treści czynności', 'musi być wywołany przez stronę'], 't':'Przy podstępie błąd nie musi być istotny.', 'f':'Przy podstępie błąd musi być istotny.'},
    'due':NOW - 3600000, 'f':{'due':NOW - 3600000, 's':1.4, 'd':6.2, 'sd':1, 'r':2, 'l':0, 'ls':0, 'st':2, 'lr':NOW - DAY - 3600000}},
   {'q':'Kiedy podstęp osoby trzeciej działa jak podstęp strony?', 'a':'Gdy strona o nim wiedziała i nie zawiadomiła drugiej strony albo gdy czynność była nieodpłatna.', 'r':[['L1', 1]]},
   {'q':'Jakie są przesłanki podstępu?', 'a':'Działanie umyślne, wywołanie błędu albo utwierdzenie w nim oraz wpływ błędu na złożenie oświadczenia.', 'r':[['L1', 0], ['L1', 3]]},
@@ -83,7 +84,9 @@ MATS = [
   {'id':'MU', 'kind':'law', 'course':'Prawo cywilne', 'lid':'', 'name':'Kodeks cywilny', 'pages':402, 'chars':910000, 'chunks':1210, 'arts':1088, 'added':2},
   {'id':'MP', 'kind':'slides', 'course':'Prawo cywilne', 'lid':'L1', 'name':'Wady oświadczenia woli', 'pages':24, 'chars':9100, 'chunks':24, 'added':3},
 ]
+ACH_DAYS = {(TODAY - dt.timedelta(days=i)).isoformat(): {'n': 12 + (i * 7) % 19} for i in range(0, 41) if i not in (9, 23)}
 CFG = {'sttKey':'demo', 'lastCourse':'Prawo cywilne', 'events':EVENTS, 'lastBackupAt':int(dt.datetime.now().timestamp() * 1000),
+       'ach':{'days':ACH_DAYS, 'ev':{'pp5':1, 'modes':{'flip':40, 'tf':14, 'mc':11, 'type':8, 'match':6}}},
        'courses':{c:{} for c in ['Prawo cywilne', 'Prawo administracyjne', 'Legal English', 'Prawo pracy']}}
 
 IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
@@ -108,6 +111,9 @@ async def screens(b, theme):
     await page.reload(); await page.wait_for_function('!!DB.db')  # the app opens its storage after the page has loaded
     await page.evaluate("async ([ls, ms]) => { for (const l of ls) await DB.put(l); for (const m of ms) await DB.putIn('materials', m); }", [LECTS, MATS])
     await page.reload(); await page.wait_for_function('!!DB.db && LECT.length > 0'); await page.wait_for_timeout(600)
+    async def quiet():   # the summary banner of the first start is not part of the pictures
+        await page.wait_for_timeout(900); await page.evaluate("ACH_Q.length = 0; const b = document.querySelector('#achpops'); if (b) b.remove();")
+    await quiet()
     async def shot(name): await page.wait_for_timeout(700); await page.screenshot(path=out + '/' + name + '.png')
 
     # home: subject typed in, review of the day, upcoming dates
@@ -124,10 +130,24 @@ async def screens(b, theme):
     await page.wait_for_selector('.fc-grade.on'); await page.wait_for_timeout(700); await shot('review')
     await page.evaluate("confetti(document.querySelector('[data-g=\"3\"]'))"); await page.wait_for_timeout(450); await shot('review-confetti')
     await page.wait_for_timeout(2300)
+    # a kind of flashcard: pick the answer, answered
+    await page.evaluate("CFG.studyMode = 'mc'; saveCfg(); STUDY.view = STUDY.ans = null; render()"); await page.wait_for_selector('.sx-list')
+    await page.evaluate("(() => { const r = curRef(), v = viewFor(r); const j = v.order.indexOf(0); document.querySelector('.sx-list [data-v=\"' + j + '\"]').click(); })()")
+    await page.wait_for_timeout(300); await shot('modes')
+    await page.evaluate("CFG.studyMode = 'flip'; saveCfg(); STUDY.view = STUDY.ans = null")
+    # achievements: the streak and the badges
+    await page.evaluate("go('ach')"); await quiet(); await shot('achievements')
+    # a recording from another device: the form
+    await page.evaluate("go('home')"); await page.wait_for_timeout(300)
+    await page.evaluate("(() => { const g = new Date(); g.setHours(9, 50, 0, 0); g.setDate(g.getDate() - 2); AUD = {file:new File([new Uint8Array(16)], 'Dyktafon 2026-12-04 prawo pracy.m4a', {type:'audio/mp4'}), name:'Dyktafon 2026-12-04 prawo pracy.m4a', size:44.6 * 1048576, dur:5280, guess:+g, date:ymd(g), time:'09:50', course:'Prawo pracy'}; render(); })()")
+    await page.evaluate("document.querySelector('#audpanel').scrollIntoView({block:'start'}); window.scrollBy(0, -70)"); await shot('import')
+    await page.evaluate("AUD = null")
     # calendar
     await page.evaluate("go('cal')"); await shot('calendar')
     # live recording (last: it adds a lecture)
     await page.evaluate("go('home')"); await page.fill('#course', 'Prawo cywilne'); await page.click('[data-act=start]'); await page.wait_for_selector('#timer')
+    await page.evaluate("""(() => { clearInterval(R.rec.timer); let t = 0; R.rec.timer = setInterval(() => { t++; R.rec.rotate && t % 25 === 0 && R.rec.rotate(false);
+      const word = Math.sin(t / 2.3) > -0.2, pause = (t % 37) > 31; pushLevel(pause ? 0.0015 + Math.random() * 0.001 : word ? 0.006 + Math.random() * 0.03 : 0.002 + Math.random() * 0.004); }, 100); })()""")
     await page.wait_for_function("document.querySelector('#app').innerText.includes('Podstęp')", timeout=40000)
     await page.wait_for_timeout(2500); await page.screenshot(path=out + '/recording.png')
     await page.evaluate("stopRecording()"); await page.wait_for_function('!R', timeout=30000)
@@ -144,7 +164,7 @@ def save_png(data, path, colours=256):
 
 async def layouts(b):
     jobs = [('banner.html?theme=%s' % t, 'docs/banner-%s.png' % t, 1280, 640, True) for t in ('light', 'dark')]
-    jobs += [('screens.html?theme=%s&row=%d' % (t, r), 'docs/screens-%d-%s.png' % (r, t), 1200, 0, True) for t in ('light', 'dark') for r in (1, 2)]
+    jobs += [('screens.html?theme=%s&row=%d' % (t, r), 'docs/screens-%d-%s.png' % (r, t), 1200, 0, True) for t in ('light', 'dark') for r in (1, 2, 3)]
     jobs += [('banner.html?theme=light&social=1', 'docs/social-preview.png', 1280, 640, False)]
     for url, path, w, hgt, clear in jobs:
         c = await b.new_context(viewport={'width':w, 'height':hgt or 900}, device_scale_factor=2)

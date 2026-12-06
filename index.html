@@ -503,7 +503,7 @@ div.sx-opt.dim{opacity:.5}
 .btn.aud-pick{margin:10px 0 0;color:var(--ink2)}
 .aud-file{display:flex;flex-direction:column;gap:2px;margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--raised);font-size:15px;line-height:20px;word-break:break-word}
 .aud-file span{font-size:13px;line-height:18px;color:var(--ink3)}
-.aud-when{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.aud-when{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .aud-when input{min-width:0}
 #audmsg:empty,#impmsg:empty{display:none}
 #audmsg{margin:12px 0 0}
@@ -781,6 +781,6 @@ button:disabled{cursor:default}
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-06.55"></script>
+<script src="app.js?v=2026-12-06.56"></script>
 </body>
 </html>

@@ -33,7 +33,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screens-1-dark.png">
-    <img src="docs/screens-1-light.png" alt="Trzy ekrany aplikacji: ekran startowy z przyciskiem „Zacznij słuchać”, powtórką na dziś i terminami; nagrywanie z notatkami dopisywanymi na żywo; wykład po zajęciach z paskiem narzędzi i notatką do nauki ze źródłami" width="100%">
+    <img src="docs/screens-1-light.png" alt="Trzy ekrany aplikacji: ekran startowy z przyciskiem „Zacznij słuchać”, wczytywaniem nagrania z dyktafonu, powtórką na dziś i serią dni; nagrywanie z dużą falą dźwięku i notatkami dopisywanymi na żywo; wykład po zajęciach z paskiem narzędzi i notatką do nauki ze źródłami" width="100%">
   </picture>
 </p>
 
@@ -41,14 +41,15 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 
 **Na wykładzie**
 - Transkrypcja na żywo i notatki dopisywane co kilka minut, z pauzą i wznowieniem w tym samym wykładzie.
+- Duża fala dźwięku, jak w dyktafonie iPhone'a, od razu pokazuje, czy mikrofon dobrze łapie wykładowcę: przy mowie wysokie paski, w ciszy kropki. Wysokość dopasowuje się do głośności, więc głos z drugiego końca sali też ją wypełnia.
 - „Oznacz jako ważne” wrzuca ostatnie ok. 30 sekund do notatek, a „Zdjęcie” dołącza slajd albo tablicę w miejscu, w którym padły.
 - Bez zasięgu nic nie ginie: niewysłane fragmenty czekają na urządzeniu i wysyłają się później.
 - Pojęcia z prezentacji i podręcznika przedmiotu trafiają do rozpoznawania mowy jako podpowiedź, więc fachowe słowa rzadziej są przekręcane. Prezentację wystarczy dodać przed zajęciami.
-- Nagranie z innego dyktafonu (mp3, m4a, wav i inne) można wczytać z pliku: aplikacja przepisuje je na tekst i robi notatki jak z własnego nagrania, z odsłuchem i przejściem do transkrypcji. Duże pliki dzieli na części poniżej limitu Groq; przerwane wczytywanie można dokończyć później.
+- Nagranie z innego dyktafonu (mp3, m4a, wav i inne) wczytuje się przyciskiem „Wczytaj nagranie z dyktafonu”: podajesz przedmiot, a datę i godzinę aplikacja bierze z pliku. Potem traktuje je jak własne nagranie: transkrypcja, notatki, podsumowanie, odsłuch od klikniętego miejsca, przejście z notatek do transkrypcji i „Opracuj do nauki”. Duże pliki dzieli na części poniżej limitu Groq, a wczytywanie przerwane np. dziennym limitem kończy się później jednym przyciskiem. W trybie „Rozmowa” plik idzie do rozpoznawania osób.
 
 **Po wykładzie: notatki do nauki**
 - Do przedmiotu dodajesz podręcznik i ustawę w PDF, do wykładu prezentację. Ustawę można też pobrać prosto z ISAP: wpisujesz nazwę, a aplikacja bierze aktualny tekst ujednolicony (albo najnowszy jednolity) i potem sprawdza, czy nie ma nowszego. Aplikacja układa tematy ze slajdów i do każdego dobiera strony podręcznika, artykuły ustawy oraz właściwy kawałek nagrania.
-- Pięć rodzajów fiszek do wyboru w trakcie nauki: fiszka do odwrócenia, prawda/fałsz, wybór jednej z czterech odpowiedzi, wpisywanie odpowiedzi (literówki wybaczane, można zaliczyć samemu) i łączenie w pary. Dobra odpowiedź liczy się jak „Potrafię”, zła jak „Do powtórki”. Materiał do nowych rodzajów (krótka odpowiedź, błędne odpowiedzi, zdanie prawdziwe i fałszywe) model przygotowuje raz i zapisuje przy pytaniu.
+- Pięć rodzajów fiszek do wyboru w trakcie nauki: fiszka do odwrócenia, prawda/fałsz, wybór jednej z czterech odpowiedzi, wpisywanie odpowiedzi (literówki wybaczane, a własną odpowiedź uznaną za złą można zaliczyć przyciskiem „Miałem rację – zalicz”) i łączenie w pary. Dobra odpowiedź liczy się jak „Potrafię”, zła jak „Do powtórki”. Materiał do nowych rodzajów (krótka odpowiedź, błędne odpowiedzi, zdanie prawdziwe i fałszywe) model przygotowuje raz i zapisuje przy pytaniu.
 - Fiszki z wybranych źródeł: przed ułożeniem pytań zaznaczasz, z czego mają powstać – notatki z wybranych wykładów, konkretne prezentacje, podręcznik, ustawa, w dowolnym połączeniu. Przy każdej odpowiedzi jest źródło (slajd, strona, artykuł). Z dużej książki każde kolejne „Nowe pytania” biorą dalsze fragmenty, a razem z notatkami – fragmenty pasujące do wykładu. Nowe pytania dokładają się do istniejących (do 60).
 - Kilka prezentacji można wrzucić do przedmiotu naraz, a aplikacja sama dopasuje każdą do właściwego wykładu po tym, co na nim padło. Działa to też w trakcie nagrywania, po kilku minutach wykładu, i dla prezentacji dodanej już po zajęciach. Dołącza tylko wtedy, gdy wybór jest wyraźny. Prezentację dobraną źle można odłączyć i wtedy nie wróci sama do tego wykładu. Zanim wiadomo, która to prezentacja, podpowiedzi słów do rozpoznawania mowy pochodzą ze wszystkich nieprzypiętych prezentacji przedmiotu.
 - Prezentacje złożone z obrazów (slajdy wklejone jako zdjęcia) też się nadają: tekst slajdów jest odczytywany raz, przy dodawaniu, przez model Groq z obsługą obrazów. Przed startem aplikacja pokazuje, ile to potrwa i jaką część dziennego darmowego limitu zajmie. Przy dużej prezentacji ostrzega, że odczyt rozłoży się na kilka dni, sama wstrzymuje się na limicie i na czas nagrywania, a potem kończy jednym przyciskiem „Dokończ”. Zwykłe PDF-y z tekstem, nawet bardzo duże, czytane są na urządzeniu i nie zużywają limitów.
@@ -60,12 +61,17 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Ramki z definicjami, przesłankami, przykładami i uwagami na egzamin, tabele porównawcze i pytania kontrolne.
 - Plik Word z wykładu albo skrypt z całego przedmiotu, ze spisem treści, słownikiem pojęć i listą przepisów.
 - Pytania do powtórki z opracowania do nauki, ze źródłem przy każdej odpowiedzi (strona, artykuł, slajd).
-- Powtórki układa algorytm FSRS: oceniasz odpowiedź w czterech stopniach, a pytanie wraca wtedy, gdy zaczniesz je zapominać. Przed kolokwium albo egzaminem z kalendarza każde pytanie wraca najpóźniej dzień wcześniej.
+- Powtórki układa algorytm FSRS. Na fiszce są dwie odpowiedzi: „Do powtórki” (pytanie wraca raz jeszcze na końcu nauki i następnego dnia) albo „Potrafię” (wraca po kilku dniach, potem coraz rzadziej, zanim zaczniesz je zapominać). Przed kolokwium albo egzaminem z kalendarza każde pytanie wraca najpóźniej dzień wcześniej.
 - „Powtórka na dziś” na ekranie głównym: jedna sesja z pytaniami ze wszystkich wykładów i przedmiotów, którym przyszedł termin. „Nowe pytania” dopisują się do tych, które już powtarzasz, bez utraty postępu.
 - Pytania do notatek: odpowiedź pochodzi tylko z notatek, a gdy jest opracowanie do nauki – z niego, ze źródłem przy każdym zdaniu.
 - Opracowanie do nauki i notatki z zajęć można poprawiać ręcznie; źródła i powiązania z nagraniem zostają.
 - Eksport pytań do Anki (plik tekstowy z talią, tagami i źródłami).
-- Osiągnięcia: seria dni nauki (dzień liczy się po 10 fiszkach, wszystkich na dziś albo nagranym wykładzie; jeden opuszczony dzień w tygodniu nie przerywa serii) z kalendarzem miesięcy, odznaki z trzema poziomami (brąz, srebro, złoto – każdy z inną ramką; po złocie licznik ponad limit), z opisem i progami po stuknięciu, oraz odznaki ukryte. Liczą się z tego, co już jest w aplikacji, więc wcześniejsza nauka też się wlicza.
+
+**Osiągnięcia**
+- Seria dni nauki: dzień liczy się po 10 fiszkach, po zrobieniu wszystkich fiszek na dziś albo po nagraniu wykładu (10+ min). Jeden opuszczony dzień w tygodniu nie przerywa serii. Zaliczone dni widać w kalendarzu miesiąca, a pasek serii jest na ekranie głównym.
+- Odznaki z trzema poziomami – brąz, srebro i złoto, każdy z inną ramką – za nagrane wykłady, godziny nagrań, opracowane tematy, opanowane fiszki (także te z przepisów), serię dni i naukę każdym rodzajem fiszek. Po złocie odznaka liczy dalej, ile zrobiłeś ponad limit. Stuknięcie w odznakę pokazuje, co się liczy i jakie są progi.
+- Odznaki ukryte: do zdobycia widać tylko „???”.
+- Odznaki liczą się z tego, co już jest w aplikacji, więc wcześniejsza nauka też się wlicza, a nowy poziom pokazuje się jako baner u góry ekranu. Postęp jest w kopii archiwum.
 
 **Kalendarz**
 - Kolokwia, egzaminy i terminy oddania prac zapowiedziane na zajęciach dopisują się same, z datą liczoną od dnia wykładu.
@@ -80,7 +86,14 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screens-2-dark.png">
-    <img src="docs/screens-2-light.png" alt="Trzy ekrany aplikacji: podgląd artykułu ustawy jako źródła punktu notatki; powtórka z czterema ocenami i źródłem przy odpowiedzi; kalendarz z terminami kolokwiów i egzaminów" width="100%">
+    <img src="docs/screens-2-light.png" alt="Trzy ekrany aplikacji: podgląd artykułu ustawy jako źródła punktu notatki; odwrócona fiszka z odpowiedzią, źródłem i przyciskami „Do powtórki” i „Potrafię”; fiszka „Wybór” z zaznaczoną dobrą odpowiedzią" width="100%">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens-3-dark.png">
+    <img src="docs/screens-3-light.png" alt="Trzy ekrany aplikacji: formularz wczytywania nagrania z dyktafonu z przedmiotem, datą i godziną; osiągnięcia z serią dni, kalendarzem miesiąca i złotą odznaką; kalendarz z terminami kolokwiów i egzaminów" width="100%">
   </picture>
 </p>
 
@@ -89,7 +102,8 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 | | Do czego | Czy trzeba |
 |---|---|---|
 | Przeglądarka: Safari na iPhonie albo Chrome lub Edge na komputerze czy Androidzie | uruchomienie aplikacji i nagrywanie z mikrofonu | tak |
-| Internet przez cały wykład | wysyłanie dźwięku do transkrypcji i pisanie notatek | tak |
+| Internet przez cały wykład | wysyłanie dźwięku do transkrypcji i pisanie notatek | tak (przy nagrywaniu w aplikacji) |
+| Nagranie z innego dyktafonu (mp3, m4a, wav…) | wczytanie gotowego nagrania zamiast nagrywania w aplikacji | nie |
 | Klucz API Groq (darmowy) | transkrypcja, notatki, opracowanie do nauki, pytania, odczyt terminów ze zrzutów | tak |
 | Klucz API Gladia (darmowy, 10 h miesięcznie) | rozpoznawanie osób po głosie w trybie „Rozmowa” | nie, tylko do rozmów |
 | PDF-y: podręcznik i ustawa z warstwą tekstu, prezentacja także z samych obrazów | notatki do nauki ze źródłami | nie, tylko do „Opracuj do nauki” |
@@ -126,7 +140,7 @@ Nic, dopóki wystarczają dzienne limity darmowego planu Groq:
 | Notatki | `openai/gpt-oss-120b` | 200 tys. tokenów |
 | Zapas, gdy limit się skończy | `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` | po 200 tys. tokenów |
 
-Gdy jeden model wyczerpie limit, notatki pisze następny. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
+Gdy jeden model wyczerpie limit, notatki pisze następny. Nagrania wczytane z plików zużywają ten sam limit transkrypcji co nagrania z aplikacji. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
 
 ## Jak to działa
 
@@ -164,6 +178,19 @@ flowchart TD
 4. Co 5 minut (do ustawienia od 2 do 5) nowy fragment transkrypcji trafia do modelu, który dopisuje notatki. Model dostaje tylko tekst, który jeszcze nie został opracowany. Gdy skończy się dzienny limit głównego modelu, notatki pisze następny z listy zapasowej.
 5. Notatki zawierają znaczniki czasu, które łączą każdy punkt z miejscem w transkrypcji i w nagraniu. Terminy zapowiedziane na zajęciach (kolokwium, oddanie pracy) model oznacza osobno, a aplikacja wpisuje je do kalendarza z datą liczoną od dnia wykładu.
 6. Ekran nie gaśnie w trakcie nagrywania, a nagranie w całości zostaje na urządzeniu do odsłuchu.
+
+</details>
+
+### Nagranie z innego dyktafonu
+
+<details>
+<summary><b>Krok po kroku</b></summary>
+
+1. Plik zostaje zapisany na urządzeniu w całości, tak jak nagranie z aplikacji, i służy potem do odsłuchu.
+2. Plik do 24 MB idzie do Whispera w całości. Większy jest dzielony na urządzeniu: MP3 na granicach ramek, WAV w próbkach, a inne formaty (np. m4a z Dyktafonu iPhone'a) są dekodowane w przeglądarce i wysyłane jako części WAV po 10 minut.
+3. Whisper zwraca tekst z czasami, więc każdy wiersz transkrypcji wie, w którym miejscu pliku padł. Stuknięcie odtwarza nagranie od tego miejsca.
+4. Gdy Groq każe czekać, aplikacja czeka i ponawia. Przy dziennym limicie albo błędzie zapisuje, ile części jest gotowych, a „Dokończ wczytywanie” rusza od przerwanej, także po ponownym uruchomieniu.
+5. Na koniec notatki i podsumowanie powstają tak jak po nagraniu, a terminy zapowiedziane na zajęciach trafiają do kalendarza z datą liczoną od daty nagrania.
 
 </details>
 
@@ -211,8 +238,9 @@ flowchart TD
 
 | Co | Gdzie |
 |---|---|
-| Nagranie dźwięku, zdjęcia, pliki PDF | tylko na urządzeniu |
+| Nagranie dźwięku, zdjęcia, pliki PDF, postęp osiągnięć | tylko na urządzeniu |
 | Fragmenty dźwięku (co 22–38 s) | Groq, do transkrypcji |
+| Plik nagrania z innego dyktafonu | Groq, do transkrypcji, w całości albo w częściach do 24 MB; oryginał zostaje na urządzeniu |
 | Tekst transkrypcji i notatek | Groq, do notatek, quizu i pytań do notatek |
 | Wybrane fragmenty podręcznika, ustawy i slajdów | Groq, do opracowania tematu |
 | Zrzut ekranu z terminami | Groq, do odczytania dat |
@@ -224,7 +252,7 @@ flowchart TD
 
 - Cała aplikacja to kilka plików: `index.html` (wygląd), `app.js` (działanie), `theme.js` (motyw jasny lub ciemny, ustawiany przed narysowaniem strony) i `sw.js` (service worker). Nie ma kroku budowania ani zależności pobieranych z internetu; dwie biblioteki (pdf.js i ts-fsrs) leżą w `vendor/`.
 - Service worker trzyma aplikację na urządzeniu, więc otwiera się bez internetu. Nowe wersje pobiera sam, ale nigdy w trakcie nagrywania. Biblioteki z `vendor/` mają osobną pamięć, której aktualizacje aplikacji nie kasują.
-- Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania, zdjęcia, materiały i ich fragmenty.
+- Dane leżą w IndexedDB, czyli bazie wbudowanej w przeglądarkę: wykłady, kolejka fragmentów, nagrania (także wczytane pliki), zdjęcia, materiały i ich fragmenty. Ustawienia, kalendarz i postęp osiągnięć są w pamięci przeglądarki (`localStorage`).
 - Pliki Word, skrypty przedmiotu i pliki kalendarza (.ics) powstają w całości na urządzeniu.
 - Polityka bezpieczeństwa treści (CSP) pozwala uruchamiać tylko skrypty samej aplikacji i ładować obrazy oraz style tylko z jej plików. Połączenia sieciowe są możliwe tylko szyfrowane (HTTPS), poza lokalnym serwerem na tym samym komputerze.
 
@@ -232,7 +260,7 @@ flowchart TD
 
 - Klucze API zostają w przeglądarce na tym urządzeniu i trafiają tylko do Groq i Gladii. Szczegóły w sekcji [Klucze API](#klucze-api).
 - Nagrania i notatki są tylko na urządzeniu, na którym nagrywasz. Do Groq trafiają fragmenty dźwięku do transkrypcji i tekst do notatek, a w trybie rozmowy całe nagranie trafia do Gladii.
-- Kopię archiwum robi się w ustawieniach. To jeden plik ZIP z notatkami, transkrypcjami, kalendarzem, pytaniami z postępem powtórek, zdjęciami i tekstem materiałów (bez nagrań dźwięku). Safari może wyczyścić dane aplikacji, której długo nie otwierasz, więc aplikacja przypomina o kopii co tydzień. Gdy w pamięci urządzenia kończy się miejsce, aplikacja o tym mówi, zamiast po cichu gubić zapis.
+- Kopię archiwum robi się w ustawieniach. To jeden plik ZIP z notatkami, transkrypcjami, kalendarzem, pytaniami z postępem powtórek, osiągnięciami, zdjęciami i tekstem materiałów (bez nagrań dźwięku). Safari może wyczyścić dane aplikacji, której długo nie otwierasz, więc aplikacja przypomina o kopii co tydzień. Gdy w pamięci urządzenia kończy się miejsce, aplikacja o tym mówi, zamiast po cichu gubić zapis.
 
 ## Klucze API
 
@@ -315,15 +343,16 @@ Zamiast GitHub Pages możesz użyć dowolnego hostingu plików z HTTPS. Na kompu
 
 - W aplikacji z ekranu początkowego iPhone wycisza mikrofon po zablokowaniu ekranu. Po odblokowaniu nagrywanie wznawia się samo i zaznacza przerwę, ale tego fragmentu nie ma, dlatego ekranu się nie blokuje; przycisk z księżycem zaciemnia go do czerni.
 - W zwykłej karcie Safari nagrywanie zwykle trwa też przy zablokowanym ekranie. Warto to sprawdzić krótką próbą.
-- Skany PDF bez warstwy tekstu nie są obsługiwane.
+- Skany książek i ustaw bez warstwy tekstu nie są obsługiwane (prezentacje złożone z obrazów tak).
+- Nagrania m4a większe niż 24 MB (np. długie z Dyktafonu iPhone'a) aplikacja dekoduje w przeglądarce, co przy bardzo długim pliku wymaga dużo pamięci. Jeśli to się nie uda, pomoże zapis jako MP3 albo podział na krótsze części. Pliki wybiera się z aplikacji Pliki.
 
 ## Dla programistów
 
 - Bez kroku budowania: wystarczy dowolny serwer plików, np. `python3 -m http.server 8766`.
 - Przy każdym wydaniu numer wersji zmienia się w czterech miejscach: `APP_VERSION` w `app.js`, `?v=` przy `app.js` w `index.html`, `VERSION` w `sw.js` i `version.json`.
 - W `index.html` nie ma skryptów ani atrybutów `on…=`: polityka CSP by je zablokowała. Nowy kod idzie do `app.js`.
-- `tests/run.sh` uruchamia testy przeglądarkowe (Playwright w Pythonie, Chrome w `/usr/bin/google-chrome`); odpowiedzi Groq i Gladii są w nich podstawione. `tests/make_pdfs.py` tworzy testowe PDF-y.
-- `tests/shots.py` robi obrazki do tego pliku z wymyślonych danych, w jasnym i ciemnym motywie: baner, dwa rzędy ekranów (układ w `docs/src/`) i `docs/social-preview.png` do podglądu linku w ustawieniach repozytorium.
+- `tests/run.sh` uruchamia testy przeglądarkowe (Playwright w Pythonie, Chrome w `/usr/bin/google-chrome`); odpowiedzi Groq i Gladii są w nich podstawione. `tests/make_pdfs.py` tworzy testowe PDF-y, a krótkie nagrania do testów wczytywania plików są w `tests/fixtures/` (`rec.mp3`, `rec.m4a`).
+- `tests/shots.py` robi obrazki do tego pliku z wymyślonych danych, w jasnym i ciemnym motywie: baner, trzy rzędy ekranów (układ w `docs/src/`) i `docs/social-preview.png` do podglądu linku w ustawieniach repozytorium.
 - Czytnik PDF: [pdf.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache 2.0) w `vendor/pdfjs/`. Pliki są identyczne z oficjalnym pakietem `pdfjs-dist` 6.5.438 (`legacy/build` i `cmaps`); sumy kontrolne w `tests/vendor.sha256` sprawdza `tests/run.sh`.
 - Powtórki: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) (Open Spaced Repetition, MIT) w `vendor/ts-fsrs/`, plik `dist/index.umd.js` z pakietu `ts-fsrs` 6.0.1, też w sumach kontrolnych.
 - Ustawy: publiczne [API ELI Sejmu](https://api.sejm.gov.pl/eli.html), które pozwala na zapytania z przeglądarki. `tests/t26live.py` sprawdza je na prawdziwym serwerze.
