@@ -106,6 +106,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 | Internet przez cały wykład | wysyłanie dźwięku do transkrypcji i pisanie notatek | tak (przy nagrywaniu w aplikacji) |
 | Nagranie z innego dyktafonu (mp3, m4a, wav…) | wczytanie gotowego nagrania zamiast nagrywania w aplikacji | nie |
 | Klucz API Groq (darmowy) | transkrypcja, notatki, opracowanie do nauki, pytania, odczyt terminów ze zrzutów | tak |
+| Klucz API Claude (płatny za zużycie) | notatki, opracowanie do nauki i pytania pisze Claude Sonnet 5.5 zamiast modelu z Groq; transkrypcja zostaje na Groq | nie |
 | Klucz API Gladia (darmowy, 10 h miesięcznie) | rozpoznawanie osób po głosie w trybie „Rozmowa” | nie, tylko do rozmów |
 | PDF-y: podręcznik i ustawa z warstwą tekstu, prezentacja także z samych obrazów | notatki do nauki ze źródłami | nie, tylko do „Opracuj do nauki” |
 
@@ -118,16 +119,21 @@ Najlepiej sprawdzona jest na iPhonie w Safari i w Chrome na komputerze. Na Andro
 2. Skopiuj klucz (zaczyna się od `gsk_`). Groq pokazuje go tylko raz.
 3. Otwórz [aplikację](https://suchoklatens.github.io/S-ucham/), wejdź w ustawienia (⚙︎), wklej klucz w pole „Klucz” i stuknij „Zapisz i sprawdź”. Adres API i modele zostaw domyślne.
 
-**2. Klucz Gladia (opcjonalny, do rozmów)**
+**2. Klucz Claude (opcjonalny, lepsze notatki i pytania)**
+1. Załóż konto na [console.anthropic.com](https://console.anthropic.com), doładuj je (płaci się za zużycie) i najlepiej ustaw miesięczny limit wydatków.
+2. Utwórz klucz API (zaczyna się od `sk-ant-`) i wklej go w ustawieniach aplikacji w panelu „Claude do notatek i fiszek”, potem „Zapisz i sprawdź”.
+3. Od tej chwili notatki, opracowania i fiszki pisze Claude Sonnet 5.5, a transkrypcja dalej idzie przez Groq. Gdy klucz przestanie działać albo skończą się środki, aplikacja sama przełącza się na Groq i mówi dlaczego.
+
+**3. Klucz Gladia (opcjonalny, do rozmów)**
 1. Załóż darmowe konto na [app.gladia.io](https://app.gladia.io) i skopiuj klucz API z panelu.
 2. Wklej go w ustawieniach aplikacji w polu „Klucz Gladia”.
 
-**3. Instalacja jak aplikacja**
+**4. Instalacja jak aplikacja**
 - iPhone: w Safari Udostępnij → „Do ekranu początkowego” → Dodaj.
 - Android: w Chrome menu ⋮ → „Dodaj do ekranu głównego” albo „Zainstaluj aplikację”.
 - Komputer: w Chrome lub Edge ikona instalacji na końcu paska adresu. Można też po prostu używać karty przeglądarki.
 
-**4. Próba.** Zrób najpierw pięciominutowe nagranie i sprawdź notatki.
+**5. Próba.** Zrób najpierw pięciominutowe nagranie i sprawdź notatki.
 
 Aplikacja może też korzystać z innego API zgodnego z OpenAI: adres i nazwy modeli zmienia się w ustawieniach.
 
@@ -141,7 +147,7 @@ Nic, dopóki wystarczają dzienne limity darmowego planu Groq:
 | Notatki | `openai/gpt-oss-120b` | 200 tys. tokenów |
 | Zapas, gdy limit się skończy | `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` | po 200 tys. tokenów |
 
-Gdy jeden model wyczerpie limit, notatki pisze następny. Nagrania wczytane z plików zużywają ten sam limit transkrypcji co nagrania z aplikacji. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
+Gdy jeden model wyczerpie limit, notatki pisze następny. Z kluczem Claude notatki i pytania pisze Claude Sonnet 5.5, płatny za zużycie (2 USD za milion tokenów wejścia i 10 USD za milion wyjścia): orientacyjnie kilkadziesiąt groszy za wykład z notatkami i opracowaniem. Claude pracuje z różną starannością zależnie od zadania: notatki na żywo szybko, opracowanie do nauki starannie (w ustawieniach można wybrać „Najstaranniejsze”, ok. 2× droższe), trudne pytania i ich sprawdzanie najstaranniej. Nagrania wczytane z plików zużywają ten sam limit transkrypcji co nagrania z aplikacji. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
 
 ## Jak to działa
 
@@ -242,8 +248,8 @@ flowchart TD
 | Nagranie dźwięku, zdjęcia, pliki PDF, postęp osiągnięć | tylko na urządzeniu |
 | Fragmenty dźwięku (co 22–38 s) | Groq, do transkrypcji |
 | Plik nagrania z innego dyktafonu | Groq, do transkrypcji, w całości albo w częściach do 24 MB; oryginał zostaje na urządzeniu |
-| Tekst transkrypcji i notatek | Groq, do notatek, quizu i pytań do notatek |
-| Wybrane fragmenty podręcznika, ustawy i slajdów | Groq, do opracowania tematu |
+| Tekst transkrypcji i notatek | Groq albo Claude (z kluczem Claude), do notatek, quizu i pytań do notatek |
+| Wybrane fragmenty podręcznika, ustawy i slajdów | Groq albo Claude, do opracowania tematu |
 | Zrzut ekranu z terminami | Groq, do odczytania dat |
 | Nazwa szukanej ustawy | ISAP (api.sejm.gov.pl), bez kluczy i danych o Tobie |
 | Całe nagranie rozmowy (tryb „Rozmowa”) | Gladia, do rozpoznania osób; po zakończeniu aplikacja usuwa je z serwerów Gladii |
@@ -259,7 +265,7 @@ flowchart TD
 
 ## Prywatność
 
-- Klucze API zostają w przeglądarce na tym urządzeniu i trafiają tylko do Groq i Gladii. Szczegóły w sekcji [Klucze API](#klucze-api).
+- Klucze API zostają w przeglądarce na tym urządzeniu i trafiają tylko do Groq, Claude (Anthropic) i Gladii. Szczegóły w sekcji [Klucze API](#klucze-api).
 - Nagrania i notatki są tylko na urządzeniu, na którym nagrywasz. Do Groq trafiają fragmenty dźwięku do transkrypcji i tekst do notatek, a w trybie rozmowy całe nagranie trafia do Gladii.
 - Kopię archiwum robi się w ustawieniach. To jeden plik ZIP z notatkami, transkrypcjami, kalendarzem, pytaniami z postępem powtórek, osiągnięciami, zdjęciami i tekstem materiałów (bez nagrań dźwięku). Safari może wyczyścić dane aplikacji, której długo nie otwierasz, więc aplikacja przypomina o kopii co tydzień. Gdy w pamięci urządzenia kończy się miejsce, aplikacja o tym mówi, zamiast po cichu gubić zapis.
 
@@ -268,7 +274,7 @@ flowchart TD
 Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co należy do autora aplikacji. Poniżej dokładnie, co się z nim dzieje.
 
 **Gdzie jest zapisany**
-- W pamięci przeglądarki (`localStorage`), we wpisie `slucham_cfg`, razem z innymi ustawieniami. Pola to `sttKey` (Groq), `gladiaKey` (Gladia) i `llmKey` (tylko gdy notatki pisze inny dostawca niż transkrypcję).
+- W pamięci przeglądarki (`localStorage`), we wpisie `slucham_cfg`, razem z innymi ustawieniami. Pola to `sttKey` (Groq), `claudeKey` (Claude), `gladiaKey` (Gladia) i `llmKey` (tylko gdy notatki pisze inny dostawca niż transkrypcję).
 - Zapis następuje po stuknięciu „Zapisz i sprawdź” albo „Zapisz” w ustawieniach.
 - Klucz jest zapisany zwykłym tekstem, bez dodatkowego szyfrowania przez aplikację. Chroni go przeglądarka, która oddziela dane jednej strony od innych, oraz blokada urządzenia.
 - Pamięć jest przypisana do adresu `https://suchoklatens.github.io` i do jednej przeglądarki na jednym urządzeniu. Aplikacja nie przenosi go na inne urządzenia; na nowym urządzeniu klucz wpisuje się od nowa.
@@ -276,6 +282,7 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 
 **Dokąd jest wysyłany**
 - Klucz Groq trafia tylko w nagłówku `Authorization: Bearer …` zapytań pod adres API z ustawień (domyślnie `https://api.groq.com/openai/v1`). Są trzy rodzaje zapytań: transkrypcja (`/audio/transcriptions`), notatki i pozostałe funkcje AI (`/chat/completions`) oraz sprawdzenie klucza (`/models`).
+- Klucz Claude trafia tylko w nagłówku `x-api-key` zapytań do `https://api.anthropic.com/v1`: notatki i pozostałe funkcje AI (`/messages`) oraz sprawdzenie klucza (`/models`).
 - Klucz Gladii trafia tylko w nagłówku `x-gladia-key` zapytań do `https://api.gladia.io/v2` i tylko w trybie „Rozmowa”.
 - Zapytania idą prosto z przeglądarki do dostawcy, szyfrowanym połączeniem (HTTPS). GitHub Pages, z którego ładuje się aplikacja, ich nie widzi.
 - Jeśli zmienisz w ustawieniach adres API, klucz pójdzie pod nowy adres. Wpisuj tam tylko adresy dostawców, którym ufasz. Aplikacja przyjmuje tylko adresy `https://` (i `http://localhost` dla lokalnego serwera), więc klucz nigdy nie idzie niezaszyfrowanym połączeniem.
@@ -291,7 +298,7 @@ Aplikacja nie ma własnego serwera, więc klucz nie przechodzi przez nic, co nal
 **Jak zmienić albo usunąć klucz**
 - Wklej nowy klucz albo wyczyść pole i zapisz ustawienia. Stary klucz zostaje nadpisany w pamięci przeglądarki.
 - Wyczyszczenie danych strony w przeglądarce albo usunięcie aplikacji z ekranu początkowego kasuje klucz razem z archiwum, więc najpierw zrób kopię archiwum.
-- Klucz, który mógł wyciec, unieważnij u dostawcy: na [console.groq.com/keys](https://console.groq.com/keys) albo w panelu Gladii. Potem utwórz nowy i wklej go w aplikacji.
+- Klucz, który mógł wyciec, unieważnij u dostawcy: na [console.groq.com/keys](https://console.groq.com/keys), [console.anthropic.com](https://console.anthropic.com) albo w panelu Gladii. Potem utwórz nowy i wklej go w aplikacji.
 
 **Co może zagrozić kluczowi**
 - **Kod uruchomiony pod tym samym adresem.** Wpis w `localStorage` może odczytać każdy skrypt działający na `https://suchoklatens.github.io`. Dotyczy to zmienionej wersji samej aplikacji (dlatego konto GitHub autora powinno mieć weryfikację dwuetapową, a prawo zapisu do repo nikt inny) oraz innych stron GitHub Pages z tego samego konta, które dzielą ten adres.
