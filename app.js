@@ -145,10 +145,11 @@ function activeModel(primary){
   const ex = CFG.exhausted || {};
   return chainFor(primary).find(m => !(ex[m] && Date.now() < ex[m])) || primary;
 }
-function tuneBody(body){
+// how much the model reasons before answering: little by default (notes, fast), more for hard questions and their check
+function tuneBody(body, think){
   delete body.reasoning_effort;
-  if (/gpt-oss/i.test(body.model)) body.reasoning_effort = 'low';
-  else if (/qwen3/i.test(body.model)) body.reasoning_effort = 'none';
+  if (/gpt-oss/i.test(body.model)) body.reasoning_effort = think === 'high' ? 'high' : think ? 'medium' : 'low';
+  else if (/qwen3/i.test(body.model)) body.reasoning_effort = think ? 'default' : 'none';
 }
 let WORKING = 0;
 async function chat(system, user, onWait, opts){
@@ -156,11 +157,12 @@ async function chat(system, user, onWait, opts){
   try { return await chatInner(system, user, onWait, opts); } finally { WORKING--; }
 }
 async function chatInner(system, user, onWait, opts){
-  const c = llmConf(), imgs = (opts && opts.images) || [];
+  const c = llmConf(), imgs = (opts && opts.images) || [], think = (opts && opts.think) || false;
   const content = imgs.length ? [{type:'text', text:user}, ...imgs.map(u => ({type:'image_url', image_url:{url:u}}))] : user;
   const body = {model:imgs.length ? opts.model : activeModel(c.model), messages:[{role:'system', content:system}, {role:'user', content}], temperature:0.2};
-  tuneBody(body);
-  const need = estTokens(system + user) + imgs.length * ((opts && opts.imgTok) || 2100);
+  tuneBody(body, think);
+  if (opts && opts.out) body.max_completion_tokens = Math.max(2500, Math.min(opts.out, 7800 - estTokens(system + user)));
+  const need = estTokens(system + user) + imgs.length * ((opts && opts.imgTok) || 2100) + ((opts && opts.out) || 0);    // out: room kept for a long answer with reasoning
   let tries = 0, j;
   for (;;){
     await paceTokens(need, onWait);
@@ -178,7 +180,7 @@ async function chatInner(system, user, onWait, opts){
         const next = activeModel(c.model);
         if (next !== body.model && !(CFG.exhausted[next] > Date.now())){
           if (body.model === c.model) toast('Model ' + c.model.split('/').pop() + ' nie jest już dostępny. Notatki pisze model zapasowy (' + next.split('/').pop() + ') – zmień model w ustawieniach', 6000);
-          body.model = next; tuneBody(body); continue;
+          body.model = next; tuneBody(body, think); continue;
         }
         e.message = 'Model notatek „' + c.model + '” nie jest już dostępny u dostawcy. Wybierz inny w ustawieniach („Zapisz i sprawdź” pokaże listę).'; throw e;
       }
@@ -193,7 +195,7 @@ async function chatInner(system, user, onWait, opts){
         CFG.exhausted = CFG.exhausted || {}; CFG.exhausted[body.model] = Date.now() + Math.max(waitFromMsg(e.message) * 1000, 15 * 60000); saveCfg();
         const next = activeModel(c.model);
         if (next !== body.model && !(CFG.exhausted[next] > Date.now())){
-          body.model = next; tuneBody(body); tries = 0;
+          body.model = next; tuneBody(body, think); tries = 0;
           toast('Model notatek wyczerpał dzienny limit. Notatki pisze teraz model zapasowy (' + next.split('/').pop() + ')', 4000);
           continue;
         }
@@ -204,10 +206,10 @@ async function chatInner(system, user, onWait, opts){
   }
   let t = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '';
   if (Array.isArray(t)) t = t.map(p => p.text || '').join('');
-  LAST_MODEL = body.model;
+  LAST_MODEL = body.model; LAST_FINISH = j.choices && j.choices[0] && j.choices[0].finish_reason || '';
   return String(t).replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
 }
-let LAST_MODEL = '', LAST_TOKENS = 0;
+let LAST_MODEL = '', LAST_TOKENS = 0, LAST_FINISH = '';
 
 /* ================= transcription ================= */
 const HALLU = [
@@ -1931,7 +1933,8 @@ function vQuiz(arg){
   const T = quizTarget(arg); if (!T) return vHome();
   const q = quizCount(T.store.quiz) ? T.store.quiz : null, backBtn = '<button class="back" data-act="' + T.back.act + '"' + (T.back.id ? ' data-id="' + esc(T.back.id) + '"' : '') + (T.back.c ? ' data-c="' + esc(T.back.c) + '"' : '') + '>' + icon('back') + 'Wróć</button>';
   const now = Date.now(), cap = quizCap(arg), ex = nextExam(quizCourse(arg));
-  const due = q && q.items ? dueItems(q.items, cap, now) : [];
+  const flt = q && q.items.some(it => it.lv) ? QFILTER[qKey(arg)] || 0 : 0, inF = it => !flt || it.lv === flt;
+  const due = q && q.items ? dueItems(q.items.filter(inF), cap, now) : [];
   const known = q ? q.items.filter(isKnown).length : 0;
   const exam = ex ? '<p class="exam-note">' + icon('calendar') + '<span>' + esc(ex.text) + ' – ' + esc(dayOnly(evDate(ex.date))) + ' (' + daysTo(ex.date) + '). Powtórki są ułożone tak, żeby każde pytanie wróciło najpóźniej dzień wcześniej.</span></p>' : '';
   if (q && q.items.length && STUDY.on){
@@ -1940,19 +1943,18 @@ function vQuiz(arg){
     if (ag){ const rr = STUDY.again.filter(x => sameArg(x.arg, arg)).map(x => ({arg:x.arg, qi:x.qi, it:q.items[x.qi], cap})).filter(x => x.it);
       return top + studyCard('Runda na koniec: jeszcze ' + rr.length + ' ' + plural(rr.length, 'pytanie', 'pytania', 'pytań') + ' do utrwalenia', rr, true); }
     return top + exam +
-      (it ? studyCard('Zostało teraz: ' + due.length + ' · opanowane: ' + known + ' z ' + q.items.length, due.map(d => ({arg, qi:q.items.indexOf(d), it:d, cap})))
+      (it ? studyCard('Zostało teraz: ' + due.length + (flt ? ' (tylko ' + LV_NAME[flt].toLowerCase() + ')' : '') + ' · opanowane: ' + known + ' z ' + q.items.length, due.map(d => ({arg, qi:q.items.indexOf(d), it:d, cap})))
         : '<section class="panel notice"><h2 class="panel-title">Na dziś wszystko powtórzone</h2><p>Opanowane: ' + known + ' z ' + q.items.length + '. ' + nextDueText(q.items, cap) + '</p><div class="row-btns"><button class="btn sec" data-act="studyoff">Wszystkie pytania</button></div></section>');
   }
   const study = willStudyQuiz(arg);
   const body = q && q.items.length
-    ? exam + modePanel() + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button><div class="qlist">' + q.items.map((it, i) => '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span>' + esc(it.q) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + '</div></details>').join('') + '</div>' +
+    ? exam + modePanel() + lvFilter(q, flt) + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (flt ? ' – ' + LV_NAME[flt].toLowerCase() : '') + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button><div class="qlist">' + q.items.map((it, i) => inF(it) ? '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span>' + esc(it.q) + lvTag(it) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + trapHtml(it) + '</div></details>' : '').join('') + '</div>' +
       '<p class="help">' + (q.from === 'mix' ? 'Pytania powstały z wybranych źródeł. Stuknij źródło przy odpowiedzi, żeby zobaczyć cały fragment.' : q.from === 'study' ? 'Pytania powstały z opracowania do nauki. Stuknij źródło przy odpowiedzi, żeby zobaczyć fragment podręcznika, ustawy albo slajdu.' : 'Stuknij pytanie, żeby zobaczyć odpowiedź. Pytania powstały tylko z notatek z zajęć, więc mają te same ograniczenia co notatki.' + (study ? ' Jest już opracowanie do nauki: „Nowe pytania” ułożą pytania z niego, ze źródłami.' : '')) + ' Kolejne powtórki układa algorytm FSRS: im lepiej pamiętasz, tym później pytanie wraca.</p>' +
       '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki</button><button class="btn ghost sm" data-act="' + (quizOptions(arg).length ? 'qpopen' : 'quizgen') + '">' + icon('redo') + 'Nowe pytania</button></div>' +
       (QPICK_OPEN[qKey(arg)] ? quizPickerHtml(arg, false) : '')
-    : quizOptions(arg).length ? quizPickerHtml(arg, true) + modePanel() : '<section class="panel notice"><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>';
+    : quizOptions(arg).length ? quizPickerHtml(arg, true) + modePanel() : '<section class="panel notice">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), quizN(arg), true)) + '</p><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>';
   return '<header class="top">' + backBtn + '</header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + body + '<div id="msg" class="mute" style="margin-top:12px"></div>';
 }
-const SYS_QUIZ = `Na podstawie notatek z wykładu ułóż pytania do powtórki przed egzaminem. Korzystaj wyłącznie z notatek: nie dodawaj faktów spoza nich. Pytania mają sprawdzać zrozumienie najważniejszych tez, definicji, podziałów i przykładów; punkty oznaczone „Ważne:” uwzględnij w pierwszej kolejności. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z notatek. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź"}]}, bez żadnego innego tekstu.`;
 // FSRS without minute steps: a question comes back after days, like in Fiszkoteka
 const STUDY = {on:false, show:false, again:[], cur:null, view:null, ans:null, set:null};   // again: questions answered „Do powtórki” in this sitting, asked once more at the end
 const BOX_DAYS = [0, 1, 3, 7, 14, 30];     // the old fixed intervals: only when the FSRS file cannot be loaded (first use without internet)
@@ -2046,8 +2048,8 @@ function flashCard(meta, it, qi, cap, round){
   return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div>' +
     '<div class="fc' + (up ? ' flipped' : '') + '" data-act="flip" role="button" tabindex="0" aria-pressed="' + up + '" aria-label="Karta – stuknij, żeby odwrócić">' +
       '<div class="fc-in">' +
-        '<div class="fc-face fc-front" aria-hidden="' + up + '"><span class="fc-tag">Pytanie</span><div class="fc-text">' + esc(it.q) + '</div><span class="fc-hint">' + icon('redo') + 'Stuknij, żeby odwrócić</span></div>' +
-        '<div class="fc-face fc-back" aria-hidden="' + !up + '"><span class="fc-tag">Odpowiedź</span><div class="fc-text">' + esc(it.a) + '</div>' + quizSrcHtml(it) + '</div>' +
+        '<div class="fc-face fc-front" aria-hidden="' + up + '"><span class="fc-tag">Pytanie' + lvTag(it) + '</span><div class="fc-text">' + esc(it.q) + '</div><span class="fc-hint">' + icon('redo') + 'Stuknij, żeby odwrócić</span></div>' +
+        '<div class="fc-face fc-back" aria-hidden="' + !up + '"><span class="fc-tag">Odpowiedź' + lvTag(it) + '</span><div class="fc-text">' + esc(it.a) + '</div>' + quizSrcHtml(it) + trapHtml(it) + '</div>' +
       '</div></div>' +
     '<div class="fc-grade' + (up ? ' on' : '') + '" data-q="' + qi + '"' + (round ? ' data-round="1"' : '') + '>' + gradeButtons(it, qi, cap, round) + '</div></div>';
 }
@@ -2116,6 +2118,16 @@ function backNote(from, text){
 // Every kind ends the same way: right counts like „Potrafię”, wrong like „Do powtórki” (tomorrow, and once more at
 // the end of this sitting). The extra material (a short answer, wrong options, a true and a false sentence) is made
 // by the model once per question, the first time a kind needs it, and kept with the question.
+// the level of a question: three short bars, filled up to its level (questions from before v.57 have none)
+const lvTag = it => it && it.lv >= 1 && it.lv <= 3 ? '<span class="lv-bars l' + it.lv + '" role="img" aria-label="Poziom: ' + LV_NAME[it.lv].toLowerCase() + '" title="' + LV_NAME[it.lv] + '"><i></i><i></i><i></i></span>' : '';
+const trapHtml = it => it && it.b ? '<div class="q-trap"><b>' + icon('flag') + 'Pułapka</b><p>' + esc(it.b) + '</p></div>' : '';
+const QFILTER = Object.create(null);                       // the level shown on a deck's screen, this session only
+function lvFilter(q, flt){
+  if (!q.items.some(it => it.lv)) return '';
+  const cnt = k => q.items.filter(it => it.lv === k).length;
+  return '<div class="lv-filter" role="tablist" aria-label="Poziom">' + [[0, 'Wszystkie', q.items.length], [1, 'Łatwe', cnt(1)], [2, 'Średnie', cnt(2)], [3, 'Trudne', cnt(3)]].map(([k, lab, n]) =>
+    '<button role="tab" aria-selected="' + (k === flt) + '"' + (k === flt ? ' class="on"' : '') + ' data-act="qflt" data-v="' + k + '"' + (k && !n ? ' disabled' : '') + '>' + lab + ' <span>' + n + '</span></button>').join('') + '</div>';
+}
 const MODES = [['flip', 'Fiszka', 'Fiszka do odwrócenia'], ['tf', 'Prawda?', 'Prawda czy fałsz'], ['mc', 'Wybór', 'Wybierz odpowiedź'], ['type', 'Wpisz', 'Wpisz odpowiedź'], ['match', 'Pary', 'Połącz w pary']];
 const studyMode = () => MODES.some(m => m[0] === CFG.studyMode) ? CFG.studyMode : 'flip';
 const refKey = r => qKey(r.arg) + ':' + r.qi;
@@ -2126,6 +2138,10 @@ const SYS_QUIZ_PLUS = `Dostajesz pytania z odpowiedziami do nauki przed egzamine
 - "w": trzy błędne odpowiedzi tej samej długości i tego samego rodzaju co "k", z tej samej dziedziny, wiarygodne, ale na pewno nieprawdziwe w świetle odpowiedzi; bez żartów i bez „żadne z powyższych”;
 - "t": jedno zdanie twierdzące, prawdziwe, oddające sedno odpowiedzi (bez słów „pytanie” i „odpowiedź”);
 - "f": to samo zdanie z jedną istotną zmianą, przez którą jest fałszywe (inny termin, inna przesłanka, inny skutek albo podmiot); nie dodawaj samego „nie”.
+Poziom pytania (podany przy pytaniu) zmienia trudność ćwiczeń:
+- łatwe: błędne odpowiedzi wyraźnie inne niż dobra; w zdaniu fałszywym zmień kluczowe pojęcie; "k" 1–3 słowa;
+- średnie: błędne odpowiedzi tego samego rodzaju i długości co dobra, różnią się jednym elementem; w zdaniu fałszywym zmień jedną przesłankę albo skutek; "k" do 6 słów;
+- trudne: "k" to samo rozstrzygnięcie, do 6 słów (np. „tak, skutecznie”); błędne odpowiedzi to inne rozstrzygnięcia albo to samo rozstrzygnięcie ze złą podstawą, a jedna z nich jest skrótem podanej pułapki; w zdaniu fałszywym zmień jeden subtelny element (wyjątek, podmiot, termin albo od kiedy biegnie) albo błędnie zastosuj przepis do faktów z pytania.
 Korzystaj tylko z podanych odpowiedzi. Pisz po polsku. Zwróć wyłącznie JSON: {"items":[{"i":1,"k":"…","w":["…","…","…"],"t":"…","f":"…"}]}.`;
 async function ensureExtras(refs){
   const need = [], seen = new Set();
@@ -2133,8 +2149,8 @@ async function ensureExtras(refs){
   if (!need.length || EXTRA.busy) return false;
   EXTRA.busy = true; EXTRA.fail = '';
   try {
-    const out = await chat(SYS_QUIZ_PLUS, need.map((r, i) => (i + 1) + '. Pytanie: ' + r.it.q + '\nOdpowiedź: ' + r.it.a).join('\n\n'));
-    const a = out.indexOf('{'), b = out.lastIndexOf('}'), got = JSON.parse(out.slice(a, b + 1)).items || [];
+    const out = await chat(SYS_QUIZ_PLUS, need.map((r, i) => (i + 1) + '. Poziom: ' + LV_NAME[r.it.lv || 2].toLowerCase() + '\nPytanie: ' + r.it.q + '\nOdpowiedź: ' + r.it.a + (r.it.b ? '\nPułapka: ' + r.it.b : '')).join('\n\n'));
+    const got = parseLoose(out).items || [];
     const clean = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
     const targets = new Map();
     for (const g of Array.isArray(got) ? got : []){
@@ -2199,7 +2215,8 @@ function modeBar(){
 function studyCard(meta, refs, round){
   const r = refs[0]; let m = studyMode();
   STUDY.cur = r ? {arg:r.arg, qi:r.qi, round:!!round} : null;
-  if (m === 'match' && refs.length < 2) m = 'mc';                       // one question left: nothing to pair it with
+  const pairable = x => !(x.it.ty === 'kaz' || x.it.q.length > 140);   // a case is too long to pair: shown as "Wybór"
+  if (m === 'match'){ const pr = refs.filter(pairable); if (pr.length < 2 || !pairable(r)) m = 'mc'; else refs = pr; }
   if (m !== 'flip'){
     const want = m === 'match' ? refs.slice(0, 5) : [r];
     if (want.some(x => !hasX(x.it))){
@@ -2219,22 +2236,22 @@ function answerCard(meta, r, round, m){
   const opt = (lab, cls, act) => act ? '<button class="btn sec sx-opt" ' + act + '>' + esc(lab) + '</button>' : '<div class="sx-opt' + (cls ? ' ' + cls : '') + '">' + esc(lab) + '</div>';
   let body;
   if (m === 'tf'){
-    body = '<span class="fc-tag">Prawda czy fałsz?</span><div class="sx-q">' + esc(v.tf ? x.t : x.f) + '</div><div class="sx-two">' +
+    body = '<span class="fc-tag">Prawda czy fałsz?' + lvTag(it) + '</span><div class="sx-q">' + esc(v.tf ? x.t : x.f) + '</div><div class="sx-two">' +
       (A ? opt('Prawda', v.tf ? 'ok' : A.pick === '1' ? 'bad' : '') + opt('Fałsz', !v.tf ? 'ok' : A.pick === '0' ? 'bad' : '')
          : opt('Prawda', '', 'data-act="sans" data-v="1"') + opt('Fałsz', '', 'data-act="sans" data-v="0"')) + '</div>';
   } else if (m === 'mc'){
     const labs = v.order.map(i => i === 0 ? x.k : x.w[i - 1]);
-    body = '<span class="fc-tag">Wybierz odpowiedź</span><div class="sx-q">' + esc(it.q) + '</div><div class="sx-list">' +
+    body = '<span class="fc-tag">Wybierz odpowiedź' + lvTag(it) + '</span><div class="sx-q">' + esc(it.q) + '</div><div class="sx-list">' +
       labs.map((lab, j) => A ? opt(lab, v.order[j] === 0 ? 'ok' : A.pick === String(j) ? 'bad' : 'dim') : opt(lab, '', 'data-act="sans" data-v="' + j + '"')).join('') + '</div>';
   } else {
-    body = '<span class="fc-tag">Wpisz odpowiedź</span><div class="sx-q">' + esc(it.q) + '</div>' +
+    body = '<span class="fc-tag">Wpisz odpowiedź' + lvTag(it) + '</span><div class="sx-q">' + esc(it.q) + '</div>' +
       (A ? '<div class="sx-typed ' + (A.ok ? 'ok' : 'bad') + '">' + esc(A.typed || '—') + '</div>'
-         : '<div class="sx-type"><input id="sxin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Krótko: pojęcie, nazwa, przesłanka" aria-label="Twoja odpowiedź"><button class="btn pri" data-act="sans" data-v="type">Sprawdź</button></div>' +
+         : '<div class="sx-type"><input id="sxin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="' + (it.lv === 3 ? 'Krótko: rozstrzygnięcie, np. „tak, skutecznie”' : 'Krótko: pojęcie, nazwa, przesłanka') + '" aria-label="Twoja odpowiedź"><button class="btn pri" data-act="sans" data-v="type">Sprawdź</button></div>' +
            '<button class="linkish sx-dunno" data-act="sans" data-v="dunno">Nie wiem – pokaż odpowiedź</button>');
   }
   if (A){
     body += '<div class="sx-res ' + (A.ok ? 'ok' : 'bad') + '">' + icon(A.ok ? 'check' : 'x') + (A.ok ? 'Dobrze' : m === 'tf' ? 'Nie – to zdanie jest ' + (v.tf ? 'prawdziwe' : 'fałszywe') : 'Źle') + '</div>' +
-      '<div class="sx-ans">' + (m !== 'tf' ? '<b>' + esc(x.k) + '</b>' : '') + '<p>' + esc(it.a) + '</p>' + quizSrcHtml(it) + '</div>' +
+      '<div class="sx-ans">' + (m !== 'tf' ? '<b>' + esc(x.k) + '</b>' : '') + '<p>' + esc(it.a) + '</p>' + quizSrcHtml(it) + trapHtml(it) + '</div>' +
       (m === 'type' && A.pick !== 'dunno' ? '<button class="btn sec sx-over" data-act="sover">' + (A.ok ? icon('redo') + 'Jednak źle – wlicz do powtórki' : icon('check') + 'Miałem rację – zalicz') + '</button>' : '') +
       '<button class="btn pri wide sx-next" data-act="snext" data-g="' + (A.ok ? 3 : 1) + '"' + (round ? ' data-round="1"' : '') + '>Dalej</button>';
   }
@@ -2688,14 +2705,13 @@ function ankiTxt(arg){
   const tags = ['slucham', tag(course), L ? 'wyklad_' + new Date(L.startedAt).toISOString().slice(0, 10) : ''].filter(Boolean).join(' ');
   const rows = q.items.map(it => {
     const rs = quizRefs(it);
-    const back = cell(it.a) + (rs.length ? '<br><br><small>Źródło: ' + rs.map(x => cell(refText(x.r))).join('; ') + '</small>' : '');
+    const back = cell(it.a) + (it.b ? '<br><br><b>Pułapka:</b> ' + cell(it.b) : '') + (rs.length ? '<br><br><small>Źródło: ' + rs.map(x => cell(refText(x.r))).join('; ') + '</small>' : '');
     const guid = 'slucham-' + (crc32(new TextEncoder().encode(course + '\n' + it.q)) >>> 0).toString(36);
-    return [cell(it.q), back, tags, guid].join('\t');
+    return [cell(it.q), back, tags + (it.lv ? ' poziom_' + ['latwe', 'srednie', 'trudne'][it.lv - 1] : ''), guid].join('\t');
   });
   const deck = ('słuch\'am::' + course.replace(/::/g, ':')).replace(/[\t\r\n]/g, ' ');
   return ['#separator:tab', '#html:true', '#notetype:Basic', '#deck:' + deck, '#tags column:3', '#guid column:4', ...rows].join('\n') + '\n';
 }
-const SYS_QUIZ_STUDY = `Na podstawie notatki do nauki ułóż pytania do powtórki przed egzaminem. Notatka powstała z podręcznika, ustawy i prezentacji; po zdaniach stoją znaczniki źródeł w nawiasach klamrowych, np. {@3} albo {@2.7}. Korzystaj wyłącznie z notatki: nie dodawaj faktów spoza niej. Pytania mają sprawdzać zrozumienie definicji, przesłanek, podziałów, różnic i brzmienia przepisów; to, co wykładowca podkreślił, uwzględnij w pierwszej kolejności. Nie układaj pytań z twierdzeń oznaczonych {?} ani z części „Nie omówiono na zajęciach”, chyba że brakuje innych. Nie pytaj o liczby i daty z przykładów. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z notatki; nie wpisuj do niej znaczników. W polu "src" podaj 1–3 znaczniki źródeł zdań, z których wynika odpowiedź, dokładnie tak, jak stoją w notatce, np. ["@3","@5"]. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź","src":["@3"]}]}, bez żadnego innego tekstu.`;
 // what the questions are made from: the study notes ("Do nauki") with their source markers when there are any, otherwise the class notes
 function quizSource(arg){
   const map = Object.create(null);
@@ -2726,9 +2742,232 @@ function quizItems(out, map){
     return it;
   }).filter(it => it.q && it.a).slice(0, 20);
 }
+// what the material is, the first part of the instruction for every level (quizSys adds the level's rules and the format)
+const QSRC_NOTES = `Na podstawie notatek z wykładu ułóż pytania do powtórki przed egzaminem. Korzystaj wyłącznie z notatek: nie dodawaj twierdzeń prawnych (przepisów, przesłanek, terminów, skutków) spoza nich. Punkty oznaczone „Ważne:” uwzględnij w pierwszej kolejności. Odpowiedź ma wynikać z notatek.`;
+const QSRC_STUDY = `Na podstawie notatki do nauki ułóż pytania do powtórki przed egzaminem. Notatka powstała z podręcznika, ustawy i prezentacji; po zdaniach stoją znaczniki źródeł w nawiasach klamrowych, np. {@3} albo {@2.7}. Korzystaj wyłącznie z notatki: nie dodawaj twierdzeń prawnych (przepisów, przesłanek, terminów, skutków) spoza niej. To, co wykładowca podkreślił, uwzględnij w pierwszej kolejności. Nie układaj pytań z twierdzeń oznaczonych {?} ani z części „Nie omówiono na zajęciach”, chyba że brakuje innych. Nie pytaj o liczby i daty z przykładów w notatce. Odpowiedź ma wynikać z notatki.`;
+const QSRC_MIX = `Na podstawie podanych materiałów ułóż pytania do powtórki przed egzaminem. Materiały wybrał student: notatki z zajęć, opracowania do nauki, slajdy prezentacji, fragmenty podręcznika i przepisy ustaw. Przy fragmentach stoją znaczniki źródeł w nawiasach klamrowych, np. {@0.3} albo {@2.7}; znacznik przy nagłówku fragmentu dotyczy całego fragmentu. Korzystaj wyłącznie z materiałów: nie dodawaj twierdzeń prawnych (przepisów, przesłanek, terminów, skutków) spoza nich. Rozłóż pytania mniej więcej po równo na wszystkie podane źródła. Nie pytaj o liczby i daty z przykładów w materiałach, o numery stron ani o to, na którym slajdzie coś jest. Odpowiedź ma wynikać z materiałów.`;
+/* ---------- levels of the questions: easy, medium, hard, each with its own rules, checked here before a question is kept ---------- */
+// One request asks for one level only ("mixed" is three runs), because a request for a mix flattens the levels.
+// Hard questions go through a second request, an examiner, that drops the ones a single quoted sentence answers,
+// the ambiguous ones and the ones the sources do not support.
+const LV_NAME = {1:'Łatwe', 2:'Średnie', 3:'Trudne'};
+const LV_DESC = {1:'definicje i pojedyncze fakty', 2:'przesłanki, porównania, wyjątki', 3:'kazusy i pułapki', mix:'wszystkiego po trochu'};
+const LV_TYPES = {1:['def', 'fakt'], 2:['prz', 'por', 'wyj', 'sku'], 3:['kaz', 'lacz', 'pul']};
+const LV_BATCH = {1:15, 2:15, 3:4};
+const LV_MIX = [[1, .3], [2, .4], [3, .3]];
+const LV_BAD_START = /^(co to jest|czym jest|czym sa|jak nazywa sie|jak sie nazywa)\b/;
+// the shape of a good question; from labour and civil law – a question copying one of them is dropped (exampleCopy)
+const LV_EX = {
+  1:{q:'Ile wynosi okres wypowiedzenia umowy o pracę na czas nieokreślony przy zatrudnieniu u danego pracodawcy krótszym niż 6 miesięcy?', a:'2 tygodnie.', ty:'fakt'},
+  2:{q:'Czym różnią się przesłanki uchylenia się od skutków oświadczenia woli przy błędzie i przy podstępie drugiej strony?', a:'Przy błędzie musi on dotyczyć treści czynności prawnej i być istotny, a gdy oświadczenie złożono innej osobie – musi ona błąd wywołać, wiedzieć o nim albo móc go łatwo zauważyć. Przy podstępie drugiej strony można się uchylić także wtedy, gdy błąd nie był istotny ani nie dotyczył treści czynności.', ty:'por'},
+  3:{q:'Anna kupiła od Marka obraz za 20 000 zł. Do zakupu przekonał ją Piotr, znajomy Marka, który zapewniał, że to oryginał, choć wiedział, że to kopia. Marek słyszał te zapewnienia i nie zaprzeczył. Po 14 miesiącach od zakupu rzeczoznawca stwierdził, że obraz jest kopią, a miesiąc później Anna wysłała Markowi pismo, że uchyla się od skutków umowy. Czy uchyliła się skutecznie?',
+     a:'Tak. Podstęp osoby trzeciej jest jednoznaczny z podstępem strony, jeżeli strona o nim wiedziała i nie zawiadomiła drugiej strony – Marek słyszał zapewnienia Piotra i milczał. Roczny termin na uchylenie się biegnie od wykrycia błędu, a nie od zawarcia umowy, więc pismo wysłane miesiąc po opinii rzeczoznawcy jest w terminie, a forma pisemna zachowana.',
+     b:'Liczenie roku od dnia zakupu albo uznanie, że podstęp Piotra nie obciąża Marka – obie odpowiedzi pomijają wiedzę Marka i początek biegu terminu.', ty:'kaz'}
+};
+const LV_RULES = {
+  1:`POZIOM: ŁATWE – odtworzenie jednego faktu.
+- Każde pytanie dotyczy jednej rzeczy: definicji pojęcia albo jednego faktu (termin, podmiot, nazwa, forma, skutek zapisany wprost).
+- Odpowiedź da się wskazać w jednym zdaniu materiału.
+- Pytanie ma najwyżej 20 słów, odpowiedź to jedno zdanie, najwyżej 25 słów.
+- Bez stanów faktycznych, bez porównań, bez „wymień wszystkie” i bez pytań o warunki albo wyjątki – to już poziom średni.
+- "ty": "def" (definicja, pojęcie) albo "fakt" (termin, podmiot, nazwa, liczba z przepisu).`,
+  2:`POZIOM: ŚREDNIE – zrozumienie i zestawienie, a nie odtworzenie jednego zdania.
+- Każda odpowiedź wymaga co najmniej dwóch elementów naraz: kompletu przesłanek albo elementów, obu stron porównania, zasady razem z wyjątkiem albo warunku razem ze skutkiem.
+- Odpowiedź wzorcowa wymienia komplet; odpowiedź z częścią przesłanek byłaby zła.
+- Pytanie nie może zaczynać się od „Co to jest”, „Czym jest” ani „Jak nazywa się”.
+- Nie pytaj o to, co w materiale jest jednym zdaniem albo jedną przesłanką – takie pytanie jest łatwe.
+- Odpowiedź ma 2–3 zdania.
+- "ty": "prz" (komplet przesłanek albo elementów), "por" (porównanie dwóch instytucji: w czym podobne i czym się różnią), "wyj" (zasada i wyjątek od niej), "sku" (skutek spełnienia albo niespełnienia warunku). Używaj różnych typów.`,
+  3:`POZIOM: TRUDNE – zastosowanie przepisów do nowej sytuacji, jak w kazusie na egzaminie.
+Najważniejsza zasada: jeśli na pytanie da się odpowiedzieć, przepisując albo parafrazując jedno zdanie z materiału, to NIE jest trudne pytanie – nie układaj go.
+Każde pytanie układaj w tej kolejności:
+1. Wybierz z materiału jeden albo dwa przepisy i ustal dokładnie, jakie przesłanki i jaki skutek z nich wynikają, razem z wyjątkami.
+2. Ustal rozstrzygnięcie, które ma wyjść.
+3. Dopiero potem zbuduj fakty tak, żeby każda przesłanka była w nich rozstrzygnięta (spełniona albo nie), a jedna okoliczność kusiła do złego rozstrzygnięcia.
+4. Sprawdź, że rozstrzygnięcie wynika z tych przepisów i z niczego więcej i że nie mylisz pojęć (np. podstęp strony i podstęp osoby trzeciej, nieważność i uchylenie się od skutków, termin i początek jego biegu). Pytanie, którego nie jesteś pewien, pomiń.
+Dozwolone typy ("ty"):
+- "kaz" (kazus): stan faktyczny 5–6 pełnych zdań (60–90 słów; krótszy zostanie odrzucony), który wymyślasz sam: konkretne osoby (imiona albo role), kolejność zdarzeń, daty albo okresy i kwoty, gdy przepis od nich zależy. Nie przepisuj przykładu z materiału. Co najmniej jeden szczegół mylący, który podsuwa błędne rozstrzygnięcie (np. termin liczony od innego zdarzenia, osoba trzecia zamiast strony, czynność nieodpłatna zamiast odpłatnej, wiedza albo jej brak, forma ustna zamiast pisemnej). Wszystkie dane potrzebne do rozstrzygnięcia są w treści, a poprawne rozstrzygnięcie jest jedno. Kończ pytaniem o rozstrzygnięcie („Czy…?”, „Komu przysługuje…?”, „Jaki jest skutek…?”). Nie podawaj w pytaniu nazwy instytucji ani przepisu – to student ma je rozpoznać.
+- "lacz" (łączenie): odpowiedź wymaga połączenia co najmniej dwóch różnych przepisów (np. przesłanka z jednego, termin albo forma z drugiego), najlepiej na krótkim stanie faktycznym; w "src" podaj co najmniej dwa różne znaczniki.
+- "pul" (pułapka): pytanie o rozróżnienie, przy którym sama zasada ogólna daje złą odpowiedź (wyjątek, wyjątek od wyjątku, podobne pojęcia o różnych skutkach).
+Co najmniej trzy na cztery pytania to kazusy.
+Odpowiedź wzorcowa ma 3–5 zdań: rozstrzygnięcie; podstawa z numerem artykułu i paragrafu z materiału; zastosowanie do faktów – każda przesłanka po kolei z odniesieniem do konkretnego faktu z pytania.
+Pole "b" (pułapka) jest obowiązkowe: najczęstsza błędna odpowiedź i jedno zdanie, dlaczego jest błędna.
+Przepisy, przesłanki, terminy i skutki bierz wyłącznie z materiału; fakty kazusu (osoby, daty, kwoty) wymyślasz i wolno ich używać. Gdy materiał nie wystarcza do jednoznacznego rozstrzygnięcia, nie układaj takiego pytania – lepiej mniej pytań, ale bez błędów.`
+};
+const lvExample = lv => '\nPrzykład formy, z innego tematu – nie powtarzaj go ani nie przerabiaj: ' + JSON.stringify(LV_EX[lv]);
+// The instruction for one level: what the material is (with its markers) + the level's rules + the reply format.
+function quizSys(from, lv, marked){
+  const what = from === 'mix' ? QSRC_MIX : from === 'study' ? QSRC_STUDY : QSRC_NOTES;
+  const src = marked ? ' W polu "src" podaj znaczniki źródeł zdań, z których wynika odpowiedź, dokładnie tak, jak stoją w materiale' + (from === 'mix' ? ', np. ["@0.3"]' : ', np. ["@3","@5"]') + (lv === 3 ? '; przy "lacz" co najmniej dwa różne' : '') + '. Nie wpisuj znaczników do pytania ani do odpowiedzi.' : '';
+  const shape = '{"q":"pytanie","a":"odpowiedź","ty":"' + LV_TYPES[lv][0] + '"' + (marked ? ',"src":["@3"]' : '') + (lv === 3 ? ',"b":"pułapka"' : '') + '}';
+  return what + '\n\n' + LV_RULES[lv] + lvExample(lv) + '\n\n' + src + ' Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[' + shape + ']}, bez żadnego innego tekstu.';
+}
+// JSON from the model; a bare " inside a text (a quoted statement) is repaired: inside a string, a quote that is not
+// followed by , } ] or : is taken as part of the text
+function parseLoose(out){
+  const a = out.indexOf('{'), b = out.lastIndexOf('}'), t = out.slice(a, b + 1);
+  try { return JSON.parse(t); } catch (e){
+    let r = '', inS = false;
+    for (let i = 0; i < t.length; i++){
+      const ch = t[i];
+      if (inS && ch === '\\'){ r += ch + (t[i + 1] || ''); i++; continue; }
+      if (ch === '"'){
+        if (!inS){ inS = true; r += ch; continue; }
+        const rest = t.slice(i + 1).match(/^\s*(.)/);
+        if (!rest || ',}]:'.includes(rest[1])){ inS = false; r += ch; } else r += '\\"';
+        continue;
+      }
+      r += inS && (ch === '\n' || ch === '\r') ? ' ' : ch;
+    }
+    try { return JSON.parse(r); } catch (e2){
+      // a reply cut off (the token limit): keep the items that are complete
+      for (let i = r.lastIndexOf('}'); i > 0; i = r.lastIndexOf('}', i - 1)){
+        try { const j = JSON.parse(r.slice(0, i + 1) + ']}'); if (j && Array.isArray(j.items) && j.items.length) return j; } catch {}
+      }
+      throw e2;
+    }
+  }
+}
+const words = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+const sentences = t => (String(t || '').match(/[^.!?…]+[.!?…]+(\s|$)/g) || []).length || (String(t || '').trim() ? 1 : 0);
+// a question that is mostly one of the examples above, reworded
+function exampleCopy(q){
+  const ks = t => new Set(fold(t).replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 3).map(w => w.slice(0, 6)));
+  const a = ks(q); if (!a.size) return false;
+  return Object.values(LV_EX).some(ex => { const b = ks(ex.q); let n = 0; for (const w of a) if (b.has(w)) n++; return n >= 6 && n / Math.max(a.size, b.size) > .5; });      // the same topic is fine, the same question is not
+}
+// The rules of the level, checked here. Returns '' when the question may stay, otherwise why not (for tests and the live check).
+function levelWhy(it, lv, srcText){
+  const fq = fold(it.q).trim();
+  if (it.ty && !LV_TYPES[lv].includes(it.ty)) return 'typ z innego poziomu';
+  if (exampleCopy(it.q)) return 'kopia przykładu';
+  if (lv === 1){
+    if (words(it.q) > 20) return 'pytanie za długie';
+    if (words(it.a) > 25) return 'odpowiedź za długa';
+    return '';
+  }
+  if (lv === 2){
+    if (LV_BAD_START.test(fq)) return 'pytanie o samą definicję';
+    if (sentences(it.a) < 2 && !/[;:]/.test(it.a) && (it.a.match(/,/g) || []).length < 2) return 'odpowiedź z jednym elementem';
+    return '';
+  }
+  if (!it.ty) return 'brak typu';
+  if (!it.b || it.b.length < 10) return 'brak pułapki';
+  if (it.ty === 'kaz'){
+    if (words(it.q) < 45) return 'kazus za krótki';
+    if (!/\?\s*$/.test(it.q)) return 'kazus bez pytania';
+  }
+  if (sentences(it.a) < (it.ty === 'kaz' ? 3 : 2)) return 'odpowiedź bez uzasadnienia';
+  if (it.ty === 'lacz' && (it.keys || []).length < 2) return 'łączenie z jednym źródłem';
+  const norm = numNorm(String(srcText || '') + ' ' + it.q);           // facts of the case may come from the question
+  const badNum = numTokens(it.a).find(t => !numberOk(t, norm));
+  if (badNum) return 'liczba albo przepis spoza materiału: ' + badNum;
+  return '';
+}
+// The model's reply -> questions with their level; the rejected ones with the reason (kept for the live check).
+function levelItems(out, map, lv, srcText, rej){
+  const strip = t => String(t || '').replace(/\{@[\d.]+\}|\{\?\}|\{W\}/g, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  const res = [];
+  for (const x of (parseLoose(out).items || [])){
+    if (!x || !x.q || !x.a) continue;
+    const it = {q:strip(x.q), a:strip(x.a)};
+    const keys = [...new Set([...(Array.isArray(x.src) ? x.src : [x.src]).map(String), ...(String(x.a).match(/@[\d.]+/g) || [])]
+      .map(t => { const m = /(\d+(?:\.\d+)?)/.exec(t); return m ? '@' + m[1] : ''; }).filter(k => map[k]))];
+    const ty = String(x.ty || '').toLowerCase().trim();
+    it.keys = keys; if (LV_TYPES[1].concat(LV_TYPES[2], LV_TYPES[3]).includes(ty)) it.ty = ty;
+    if (lv === 3) it.b = strip(x.b).slice(0, 300);
+    const why = !it.q || !it.a ? 'puste' : levelWhy(it, lv, srcText);
+    if (why){ rej && rej.push({lv, why, q:it.q, a:it.a, ty:it.ty}); continue; }
+    const r = keys.slice(0, 3).map(k => map[k]);
+    const lr = r.filter(Array.isArray), own = r.filter(z => !Array.isArray(z)).map(z => z.own);
+    if (lr.length) it.r = lr;
+    if (own.length) it.s = own;
+    it.lv = lv; if (!it.ty) delete it.ty;
+    res.push(it);
+  }
+  return res.slice(0, 20);
+}
+const SYS_QUIZ_CHECK = `Jesteś surowym egzaminatorem z prawa i sprawdzasz pytania, które mają być TRUDNE: kazusy, pytania łączące kilka przepisów i pułapki. Dostajesz materiał i pytania z odpowiedziami wzorcowymi oraz „pułapką” – opisem najczęstszego błędu. Dla każdego pytania osobno:
+1. Najpierw sam rozwiąż pytanie wyłącznie na podstawie materiału, nie patrząc na odpowiedź wzorcową: ustal przepis, przesłanki i rozstrzygnięcie.
+2. Potem porównaj swoje rozwiązanie z odpowiedzią wzorcową.
+Zwróć dla każdego pytania:
+- "res": twoje rozstrzygnięcie w kilku słowach;
+- "sup": true tylko wtedy, gdy twoje rozstrzygnięcie i podstawa są takie same jak we wzorcu, a ani wzorzec, ani pułapka nie mają żadnego błędu prawnego (zły albo zbędny przepis, pomylone pojęcia, pominięta lub zła przesłanka – np. istotność błędu – zły termin albo jego początek, fakty przekręcone względem pytania);
+- "one": true, jeśli wystarczy przepisać albo sparafrazować jedno zdanie materiału, bez stosowania przepisu do faktów i bez łączenia przepisów;
+- "amb": true, jeśli brakuje danych do rozstrzygnięcia albo możliwe są dwa różne rozstrzygnięcia;
+- "leak": true, jeśli pytanie samo podaje nazwę instytucji albo przepis, który student ma rozpoznać;
+- "why": jedno krótkie zdanie uzasadnienia.
+Zwróć wyłącznie JSON: {"items":[{"i":1,"res":"…","sup":true,"one":false,"amb":false,"leak":false,"why":"…"}]}.`;
+// the text of a source marker, for the examiner: a fragment of the mixed sources or the excerpt behind a study note's marker
+function srcFrag(Q, key){
+  const v = Q.map[key]; if (!v) return '';
+  if (Array.isArray(v)){ const L = LECT.find(l => l.id === v[0]), r = L && L.study && L.study.refs[v[1]]; return r ? (r.label ? r.label + ': ' : '') + String(r.x || '') : ''; }
+  const at = Q.src.indexOf('{' + key + '}'); if (at < 0) return v.own && v.own.x || '';
+  const nl = Q.src.lastIndexOf('\n###', at), end = Q.src.indexOf('\n#', at + key.length + 2);
+  return Q.src.slice(nl < 0 ? at : nl + 1, end < 0 ? undefined : end).replace(/\{@[\d.]+\}/g, '').trim();
+}
+async function examine(items, Q, onWait, rej){
+  if (!items.length) return [];
+  const frags = new Map(), CAP = 6500, whole = Q.src.length <= 9000; let total = 0;
+  const ids = items.map(it => (it.keys || []).map(k => {
+    if (!frags.has(k)){ const t = srcFrag(Q, k).slice(0, 1600); if (!t || total + t.length > CAP) return null; total += t.length; frags.set(k, {n:frags.size + 1, t}); }
+    return frags.get(k).n;
+  }).filter(Boolean));
+  const fragText = whole ? Q.src.replace(/\{@[\d.]+\}/g, '') : frags.size ? [...frags.values()].map(f => '[' + f.n + '] ' + f.t).join('\n\n') : condenseNotes(Q.src, CAP);
+  const user = 'Materiał:\n"""\n' + fragText + '\n"""\n\n' + items.map((it, i) => (i + 1) + '. Pytanie: ' + it.q + '\nOdpowiedź wzorcowa: ' + it.a + (it.b ? '\nPułapka: ' + it.b : '') + (!whole && ids[i].length ? '\nFragmenty: ' + ids[i].join(', ') : '')).join('\n\n');
+  const out = await chat(SYS_QUIZ_CHECK, user, onWait, {think:true, out:4500});
+  let got;
+  try { got = parseLoose(out).items || []; }
+  catch { throw Object.assign(new Error('Odpowiedź egzaminatora była nieczytelna'), {retry:true}); }
+  const verdict = new Map();
+  for (const g of Array.isArray(got) ? got : []){ const i = (parseInt(g && g.i, 10) || 0) - 1; if (items[i]) verdict.set(i, g); }
+  return items.filter((it, i) => {
+    const g = verdict.get(i);
+    const why = !g ? 'egzaminator pominął' : g.sup !== true ? 'niepoparte źródłami' : g.one === true ? 'jedno zdanie wystarcza' : g.amb === true ? 'niejednoznaczne' : g.leak === true ? 'pytanie zdradza odpowiedź' : '';
+    if (why){ rej && rej.push({lv:3, why:why + (g && (g.why || g.res) ? ' (' + String(g.why || g.res).slice(0, 200) + ')' : ''), q:it.q, a:it.a, ty:it.ty, stage:'egzaminator'}); return false; }
+    return true;
+  });
+}
+// how many of each level: mixed is 30/40/30, the rounding goes to the medium ones
+function lvPlan(lv, n){
+  if (lv !== 'mix') return [[+lv, n]];
+  const e = Math.round(n * .3), h = Math.round(n * .3), m = n - e - h;
+  return [[1, e], [2, m], [3, h]].filter(x => x[1] > 0);
+}
+// One request for one level, then the checks; the examiner for hard ones. Returns the questions kept.
+async function levelBatch(lv, ask, Q, avoid, onWait, rej){
+  const marked = Object.keys(Q.map).length > 0;
+  const text = Q.from === 'mix' ? Q.src : condenseNotes(Q.src, 10000);
+  const label = Q.from === 'mix' ? 'Materiały' : Q.from === 'study' ? 'Notatka do nauki' : 'Notatki';
+  const out = await chat(quizSys(Q.from, lv, marked), 'Liczba pytań: ' + ask + avoid + '\n\n' + label + ':\n"""\n' + text + '\n"""', onWait, lv === 3 ? {think:true, out:4500} : undefined);
+  let items;
+  const full = text + '\n' + Object.keys(Q.map).map(k => srcFrag(Q, k)).join('\n');        // numbers and articles may stand only in the sources behind the markers
+  try { items = levelItems(out, Q.map, lv, full, rej); }
+  catch (e){ if (e instanceof SyntaxError){ rej && rej.push({lv, why:'nieczytelna odpowiedź modelu', raw:String(out).slice(0, 4000)}); throw Object.assign(new Error('Odpowiedź modelu była nieczytelna'), {retry:true}); } throw e; }
+  if (lv === 3 && items.length) items = await examine(items, Q, onWait, rej);
+  items.forEach(it => delete it.keys);
+  return items;
+}
 /* ---------- what the flashcards are made from: any mix of class notes, presentations, books and statutes ---------- */
-const SYS_QUIZ_MIX = `Na podstawie podanych materiałów ułóż pytania do powtórki przed egzaminem. Materiały wybrał student: notatki z zajęć, opracowania do nauki, slajdy prezentacji, fragmenty podręcznika i przepisy ustaw. Przy fragmentach stoją znaczniki źródeł w nawiasach klamrowych, np. {@0.3} albo {@2.7}; znacznik przy nagłówku fragmentu dotyczy całego fragmentu. Korzystaj wyłącznie z materiałów: nie dodawaj faktów spoza nich. Rozłóż pytania mniej więcej po równo na wszystkie podane źródła. Pytania mają sprawdzać zrozumienie definicji, przesłanek, podziałów, różnic i brzmienia przepisów. Nie pytaj o liczby i daty z przykładów, o numery stron ani o to, na którym slajdzie coś jest. Odpowiedź ma mieć 1–3 zdania i wynikać wprost z materiałów; nie wpisuj do niej znaczników. W polu "src" podaj 1–3 znaczniki źródeł, z których wynika odpowiedź, dokładnie tak, jak stoją w materiałach, np. ["@0.3"]. Pisz po polsku. Zwróć wyłącznie JSON w postaci {"items":[{"q":"pytanie","a":"odpowiedź","src":["@0.3"]}]}, bez żadnego innego tekstu.`;
-const QPICK = Object.create(null), QPICK_OPEN = Object.create(null), QPICK_N = Object.create(null);
+const QPICK = Object.create(null), QPICK_OPEN = Object.create(null), QPICK_N = Object.create(null), QPICK_LV = Object.create(null);
+// measured on Groq's free plan (gpt-oss-120b): a batch of 4 hard questions with its check
+const LV_COST = {min:[1, 2], tok:15000};
+function lvNote(lv, n, notesOnly){
+  const hard = lv === 3 ? n : lv === 'mix' ? lvPlan('mix', n).filter(x => x[0] === 3).reduce((a, x) => a + x[1], 0) : 0;
+  const parts = [];
+  if (hard) { const b = Math.ceil(hard / LV_BATCH[3]); parts.push('Trudne układają się dłużej i każde sprawdza drugi model: ok. ' + b * LV_COST.min[0] + '–' + b * LV_COST.min[1] + ' min i ok. ' + Math.round(b * LV_COST.tok / 1000) + ' tys. tokenów' + (b > 1 ? ' na ' + hard + ' pytań' : '') + ' z dziennego limitu 200 tys.'); }
+  if (hard && notesOnly) parts.push('Trudne pytania wychodzą najlepiej z opracowania do nauki, podręcznika albo ustawy.');
+  return parts.join(' ');
+}
+function lvSeg(arg){
+  const v = quizLv(arg);
+  return '<div class="lv-pick"><span class="lv-lab">Poziom pytań</span><div class="lv-seg" role="radiogroup" aria-label="Poziom pytań">' +
+    [1, 2, 3, 'mix'].map(k => '<button role="radio" aria-checked="' + (k === v) + '"' + (k === v ? ' class="on"' : '') + ' data-act="qplv" data-v="' + k + '"><b>' + (k === 'mix' ? 'Mieszane' : LV_NAME[k]) + '</b><small>' + LV_DESC[k] + '</small></button>').join('') + '</div></div>';
+}
+const qpNotesOnly = sel => sel.size > 0 && [...sel].every(x => { if (!x.startsWith('L:')) return false; const L = LECT.find(l => l.id === x.slice(2)); return !L || !studyReady(L); });
+// the level chosen for new questions: this session's choice, the last one used for this deck, mixed
+const LV_OK = v => v === 1 || v === 2 || v === 3 || v === 'mix';
+function quizLv(arg){ const k = qKey(arg), T = quizTarget(arg), q = T && T.store.quiz, d = dbg().quizLv; return LV_OK(QPICK_LV[k]) ? QPICK_LV[k] : q && LV_OK(q.lv) ? q.lv : LV_OK(d) ? d : 'mix'; }
 const QUIZ_MAX = 60, QUIZ_BATCH = 15;
 // how many questions: typed by the user, 1–60, and never more than still fits (answered questions are kept)
 function quizRoom(arg){ const T = quizTarget(arg), q = T && T.store.quiz; return QUIZ_MAX - (quizCount(q) ? q.items.filter(it => it.f || it.due || it.box).length : 0); }
@@ -2766,7 +3005,7 @@ function quizPickerHtml(arg, first){
       rows.map(o => '<label class="qp-row"><input type="checkbox" data-qp="' + esc(o.id) + '"' + (sel.has(o.id) ? ' checked' : '') + '><span class="qp-main"><span class="qp-name">' + esc(o.name) + '</span><span class="qp-meta">' + esc(o.meta) + '</span></span></label>').join('') + '</div>';
   }).join('');
   return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Z czego zrobić fiszki?</h2><p class="help">Zaznacz źródła. Pytania powstaną tylko z nich, a przy każdej odpowiedzi będzie źródło. Z dużej książki biorę za każdym razem kolejne fragmenty, a gdy zaznaczysz też notatki – fragmenty pasujące do wykładu.</p>' + groups +
-    '<div class="qp-foot">' +
+    '<div class="qp-foot">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), n, qpNotesOnly(sel))) + '</p>' +
       '<div class="qp-count"><div class="qp-count-l"><label for="qpn">Liczba pytań</label><span class="qp-hint" id="qpmax">' + qpMaxText(n, max, room) + '</span></div>' +
         '<div class="stepper"><button class="icon-btn" data-act="qpn" data-d="-1" aria-label="Mniej pytań"' + (n <= 1 ? ' disabled' : '') + '>−</button>' +
         '<input id="qpn" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" value="' + n + '" data-max="' + max + '" aria-describedby="qpmax">' +
@@ -2792,6 +3031,7 @@ function qpSetN(v, typing){
   const go = $('#qpgo'), m = $('#qpmax'), btns = document.querySelectorAll('[data-act=qpn]');
   if (go) go.innerHTML = icon('cap') + 'Ułóż ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań');
   if (m) m.innerHTML = qpMaxText(n, max, quizRoom(VIEW.arg), over);
+  const ln = $('#qplvnote'); if (ln) ln.textContent = lvNote(quizLv(VIEW.arg), n, qpNotesOnly(quizPick(VIEW.arg).sel));
   btns.forEach(b => { b.disabled = +b.dataset.d < 0 ? n <= 1 : n >= max; });
 }
 function qpCount(sel){
@@ -2849,35 +3089,40 @@ async function makeQuiz(arg){
   const kept = quizCount(T.store.quiz) ? T.store.quiz.items : [];
   if (!Q.src.trim()){ msg.textContent = 'Brak notatek, z których można ułożyć pytania.'; return; }
   msg.className = 'mute'; msg.textContent = mix ? 'Układam pytania z wybranych źródeł…' : study ? 'Układam pytania z opracowania do nauki…' : 'Układam pytania…';
-  // all questions stay; duplicates of ones already there are dropped. More than 15 are made in batches of 15
-  // (one request for 60 would not fit Groq's limit), each batch told which questions it must not repeat.
+  // all questions stay; duplicates of ones already there are dropped. Each level is asked for separately, in batches
+  // (15 easy or medium, 5 hard ones – long answers and a second request), each told which questions it must not repeat.
   const qk = t => fold(t).replace(/[^a-z0-9]+/g, ' ').trim();
-  const have = new Set(kept.map(it => qk(it.q))), added = [];
-  const text = mix ? Q.src : condenseNotes(Q.src, 10000), label = mix ? 'Materiały' : study ? 'Notatka do nauki' : 'Notatki';
+  const have = new Set(kept.map(it => qk(it.q))), added = [], rej = [], lvSel = quizLv(arg), plan = lvPlan(lvSel, n), short = [];
+  const head = mix ? 'Układam pytania z wybranych źródeł' : study ? 'Układam pytania z opracowania do nauki' : 'Układam pytania';
   let fail = null;
-  for (let tries = 0; added.length < n && tries < Math.ceil(n / QUIZ_BATCH) + 2; tries++){
-    const ask = Math.min(QUIZ_BATCH, n - added.length), done = added.length;
-    const prog = n > QUIZ_BATCH ? ' ' + done + ' z ' + n : '';
-    msg.className = 'mute'; msg.textContent = (mix ? 'Układam pytania z wybranych źródeł…' : study ? 'Układam pytania z opracowania do nauki…' : 'Układam pytania…') + prog;
-    const prev = [...kept, ...added];
-    const avoid = prev.length ? '\n\nTe pytania już są, ułóż inne:\n' + prev.slice(-40).map(it => '- ' + it.q.slice(0, 140)).join('\n') : '';
-    try {
-      const out = await chat(mix ? SYS_QUIZ_MIX : study ? SYS_QUIZ_STUDY : SYS_QUIZ, 'Liczba pytań: ' + ask + avoid + '\n\n' + label + ':\n"""\n' + text + '\n"""', sec => { msg.textContent = 'Układam pytania…' + prog + ' Czekam ' + sec + ' s na limit Groq'; });
-      const fresh = quizItems(out, Q.map).filter(it => !have.has(qk(it.q)) && have.add(qk(it.q)));
-      if (!fresh.length){ if (!done) fail = new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.'); break; }
-      added.push(...fresh.slice(0, n - added.length));
-    } catch (e){ fail = e; break; }
+  outer: for (const [lv, cnt] of plan){
+    let got = 0;
+    for (let tries = 0; got < cnt && tries < Math.ceil(cnt / LV_BATCH[lv]) + (lv === 3 ? 1 : 2); tries++){
+      const ask = Math.min(LV_BATCH[lv], cnt - got);
+      const prog = ' (' + LV_NAME[lv].toLowerCase() + (lv === 3 ? ', z drugim sprawdzeniem' : '') + ')' + (n > ask ? ' ' + added.length + ' z ' + n : '');
+      msg.className = 'mute'; msg.textContent = head + prog + '…';
+      const prev = [...kept, ...added];
+      const avoid = prev.length ? '\n\nTe pytania już są, ułóż inne:\n' + prev.slice(lv === 3 ? -15 : -40).map(it => '- ' + it.q.slice(0, lv === 3 ? 90 : 140)).join('\n') : '';
+      try {
+        const fresh = (await levelBatch(lv, ask, Q, avoid, sec => { msg.textContent = head + prog + '… Czekam ' + sec + ' s na limit Groq'; }, rej)).filter(it => !have.has(qk(it.q)) && have.add(qk(it.q)));
+        const use = fresh.slice(0, cnt - got); added.push(...use); got += use.length;
+        if (!fresh.length && lv !== 3) break;
+      } catch (e){ if (e.retry && tries < 4) continue; fail = e; break outer; }   // an unreadable reply: once more
+    }
+    if (got < cnt) short.push([lv, got, cnt]);
   }
+  window.LV_LAST = {rej, plan};                      // what was dropped and why (tests, the live check)
   try {
     if (!added.length) throw fail || new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
     let keep = [...kept];
     for (let i = 0; keep.length + added.length > 60 && i < keep.length; ){ const it = keep[i]; if (!(it.f || it.due || it.box)) keep.splice(i, 1); else i++; }
     const room = Math.max(0, 60 - keep.length), use = added.slice(0, room);
-    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:[...sel], n};
+    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:[...sel], n, lv:lvSel};
     const seen = Q.seen || (T.store.quiz && T.store.quiz.seen); if (seen && Object.keys(seen).length) nq.seen = seen;
     T.store.quiz = nq; QPICK_OPEN[qKey(arg)] = false; await T.save(); render();
-    const short = use.length < n ? (fail ? ' Przerwane: ' + (fail.message || 'błąd') + '.' : ' Więcej różnych pytań z tych źródeł nie wyszło.') : '';
-    if (kept.length || short) toast((kept.length ? 'Dodano ' : 'Ułożyłem ') + use.length + (use.length < n ? ' z ' + n + ' ' + plural(n, 'pytania', 'pytań', 'pytań') : ' ' + plural(use.length, 'pytanie', 'pytania', 'pytań')) + '.' + (kept.length ? ' Razem: ' + nq.items.length + '.' : '') + short, 6000);
+    const hard = short.find(x => x[0] === 3);
+    const why = use.length < n ? (fail ? ' Przerwane: ' + (fail.message || 'błąd') + '. Pozostałe ułożysz później („Nowe pytania”).' : hard ? ' Trudnych wyszło ' + hard[1] + ' z ' + hard[2] + ' – reszta nie przeszła sprawdzenia.' : ' Więcej różnych pytań z tych źródeł nie wyszło.') : '';
+    if (kept.length || why) toast((kept.length ? 'Dodano ' : 'Ułożyłem ') + use.length + (use.length < n ? ' z ' + n + ' ' + plural(n, 'pytania', 'pytań', 'pytań') : ' ' + plural(use.length, 'pytanie', 'pytania', 'pytań')) + '.' + (kept.length ? ' Razem: ' + nq.items.length + '.' : '') + why, 7000);
   } catch (e){ const m = $('#msg'); if (m){ m.className = 'err'; m.textContent = 'Nie udało się: ' + (e instanceof SyntaxError ? 'odpowiedź modelu była nieczytelna. Spróbuj jeszcze raz.' : e.message); } }
 }
 // sources of an answer: [lecture id, index into that lecture's study refs]
@@ -2891,7 +3136,7 @@ function quizSrcHtml(it){
 }
 function quizMd(arg){
   const T = quizTarget(arg), q = T.store.quiz;
-  return '# Powtórka: ' + T.title + '\n\n*' + T.sub + '*\n\n' + q.items.map((it, i) => { const rs = quizRefs(it); return '## ' + (i + 1) + '. ' + it.q + '\n' + it.a + (rs.length ? '\n\n*Źródło: ' + rs.map(x => refText(x.r)).join('; ') + '*' : ''); }).join('\n\n');
+  return '# Powtórka: ' + T.title + '\n\n*' + T.sub + '*\n\n' + q.items.map((it, i) => { const rs = quizRefs(it); return '## ' + (i + 1) + '. ' + it.q + (it.lv ? ' *(' + LV_NAME[it.lv].toLowerCase() + ')*' : '') + '\n' + it.a + (it.b ? '\n\n**Pułapka:** ' + it.b : '') + (rs.length ? '\n\n*Źródło: ' + rs.map(x => refText(x.r)).join('; ') + '*' : ''); }).join('\n\n');
 }
 
 /* ================= calendar ================= */
@@ -4395,7 +4640,7 @@ let PRESSED = null;
 document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
 // A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
 // because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
-const PRESS_SEL = '.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
+const PRESS_SEL = '.lv-seg button,.lv-filter button,.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let PRESS = null;
 document.addEventListener('pointerdown', ev => {
@@ -4455,6 +4700,10 @@ document.addEventListener('click', async ev => {
   else if (act === 'quiz'){ STUDY.on = false; go('quiz', b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}); }
   else if (act === 'quizgen'){ b.disabled = true; await makeQuiz(VIEW.arg); b.disabled = false; }
   else if (act === 'qpopen'){ QPICK_OPEN[qKey(VIEW.arg)] = !QPICK_OPEN[qKey(VIEW.arg)]; render(); const el = $('#qpick'); if (el) el.scrollIntoView({block:'start', behavior:'smooth'}); }
+  else if (act === 'qplv'){ const v = b.dataset.v === 'mix' ? 'mix' : +b.dataset.v; if (!LV_OK(v)) return; QPICK_LV[qKey(VIEW.arg)] = v; haptic();
+    document.querySelectorAll('[data-act=qplv]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+    const ln = $('#qplvnote'), inp = $('#qpn'); if (ln) ln.textContent = lvNote(v, inp ? (parseInt(inp.value, 10) || 1) : quizN(VIEW.arg), qpNotesOnly(quizPick(VIEW.arg).sel)); }
+  else if (act === 'qflt'){ const k = qKey(VIEW.arg), v = +b.dataset.v || 0; if (v) QFILTER[k] = v; else delete QFILTER[k]; haptic(); RENDER_STILL = true; const y = window.scrollY; render(); window.scrollTo(0, y); }
   else if (act === 'qpn'){ const inp = $('#qpn'); if (inp) qpSetN((parseInt(inp.value, 10) || 1) + (+b.dataset.d)); }
   else if (act === 'qpclose'){ QPICK_OPEN[qKey(VIEW.arg)] = false; render(); }
   else if (act === 'qpall'){
@@ -4648,6 +4897,7 @@ function cleanQuiz(q){
     if (!isObj(it)) return undefined;
     const o = {q:cStr(it.q, 600), a:cStr(it.a, 2000)}; if (!o.q || !o.a) return undefined;
     putV(o, 'box', cInt(it.box, 0, 5)); putV(o, 'due', cNum(it.due));
+    const lv = cInt(it.lv, 1, 3); if (lv){ o.lv = lv; if (LV_TYPES[lv].includes(it.ty)) o.ty = it.ty; if (lv === 3) putV(o, 'b', cStr(it.b, 300)); }
     putV(o, 'f', cFsrs(it.f));
     putV(o, 'r', cArr(it.r, 3, x => Array.isArray(x) && x.length === 2 && cId(x[0]) && cInt(x[1], 0, 1999) !== undefined ? [x[0], x[1]] : undefined));
     if (isObj(it.x)){ const k = cStr(it.x.k, 80), t = cStr(it.x.t, 300), f = cStr(it.x.f, 300), w = cArr(it.x.w, 3, y => cStr(y, 80));
@@ -4662,6 +4912,7 @@ function cleanQuiz(q){
   if (!items) return undefined;
   const o = {}; putV(o, 'at', cNum(q.at)); if (q.from === 'study' || q.from === 'notes' || q.from === 'mix') o.from = q.from; o.items = items;
   putV(o, 'n', cInt(q.n, 1, 60));
+  if (LV_OK(q.lv)) o.lv = q.lv;
   putV(o, 'pick', cArr(q.pick, 200, x => typeof x === 'string' && /^[LM]:[\w-]{1,80}$/.test(x) ? x : undefined));
   if (isObj(q.seen)){ const sn = Object.create(null); let n = 0; for (const [k, v] of Object.entries(q.seen)) if (n < 200 && cId(k) && cInt(v, 0, 1e6) !== undefined){ sn[k] = v; n++; } if (n) o.seen = {...sn}; }
   return o;
@@ -4880,7 +5131,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-06.56';
+const APP_VERSION = '2026-12-07.57';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

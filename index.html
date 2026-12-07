@@ -557,6 +557,33 @@ div.sx-opt.dim{opacity:.5}
 .grade-q{margin:4px 0 8px;font-size:14px;color:var(--ink2)}
 .study-btns .btn small{white-space:normal}
 .q-src{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.q-src .src-chip{margin-left:0}
+/* levels of the questions (v.57) */
+.lv-pick{display:flex;flex-direction:column;gap:8px}
+.lv-lab{font-size:16px;line-height:20px;font-weight:600;color:var(--ink)}
+.lv-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.lv-seg button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;font:inherit;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-width:0}
+.lv-seg button b{font-size:14.5px;line-height:19px;font-weight:600}
+.lv-seg button small{font-size:12px;line-height:16px;color:var(--ink3)}
+.lv-seg button.on{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-ink)}
+.lv-seg button.on small{color:var(--pri-ink);opacity:.8}
+.qp-lvnote{margin:-4px 0 0;font-size:13px;line-height:18px;color:var(--ink3)}
+.qp-lvnote:empty{display:none}
+.notice .lv-pick{margin-bottom:10px}
+.lv-bars{display:inline-flex;align-items:flex-end;gap:2px;margin-left:8px;vertical-align:baseline;height:11px}
+.lv-bars i{display:block;width:4px;border-radius:1px;background:var(--line)}
+.lv-bars i:nth-child(1){height:5px}.lv-bars i:nth-child(2){height:8px}.lv-bars i:nth-child(3){height:11px}
+.lv-bars.l1 i:nth-child(-n+1),.lv-bars.l2 i:nth-child(-n+2),.lv-bars.l3 i{background:var(--ink2)}
+.q-trap{margin-top:12px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger) 8%,var(--card));border:1px solid color-mix(in srgb,var(--danger) 22%,transparent);font-size:14px;line-height:20px;color:var(--ink2);text-align:left}
+.q-trap b{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:16px;font-weight:600;color:var(--danger);margin-bottom:3px}
+.q-trap b .ic{width:14px;height:14px}
+.q-trap p{margin:0}
+.lv-filter{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 12px;padding:2px 0}
+.lv-filter::-webkit-scrollbar{display:none}
+.lv-filter button{flex:0 0 auto;font:inherit;font-size:13.5px;line-height:18px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer}
+.lv-filter button span{color:var(--ink3);margin-left:2px}
+.lv-filter button.on{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-ink);font-weight:600}
+.lv-filter button.on span{color:var(--pri-ink);opacity:.75}
+.lv-filter button:disabled{opacity:.45;cursor:default}
 .exam-note{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:20px;color:var(--ink2);border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;margin:10px 0 12px}
 .exam-note .ic{flex:none;margin-top:2px}
 
@@ -781,6 +808,6 @@ button:disabled{cursor:default}
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-06.56"></script>
+<script src="app.js?v=2026-12-07.57"></script>
 </body>
 </html>

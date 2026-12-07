@@ -35,6 +35,7 @@ async def main():
         await mk.set_content(book_html(LAW)); pdfs['law'] = list(await mk.pdf(format='A4'))
         await mk.close()
         ctx = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', ignore_https_errors=bool(px))
+        await ctx.add_init_script("(() => { try { const d = JSON.parse(localStorage.getItem('slucham_debug') || '{}'); if (d.quizLv === undefined){ d.quizLv = 1; localStorage.setItem('slucham_debug', JSON.stringify(d)); } } catch {} })()")  # questions from before v.57: the easy level, so the old mocks pass its checks
         page = await ctx.new_page(); errs = []; csp = []
         page.on('pageerror', lambda e: errs.append(str(e)))
         page.on('console', lambda m: csp.append(m.text) if 'Content Security Policy' in m.text else None)

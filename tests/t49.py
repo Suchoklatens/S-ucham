@@ -146,7 +146,12 @@ async def main():
         a = await page.evaluate("({pp5:CFG.ach.ev.pp5 || 0, match:CFG.ach.ev.modes.match || 0, n:CFG.ach.days[todayYmd()].n})")
         ok('pairs 5/5: counted, 5 answers', a['pp5'] == 1 and a['match'] == 5 and a['n'] == n0 + 6, a)
         await page.wait_for_selector('.ach-pop', timeout=3000)
-        ok('hidden badge banner "Pięć na pięć"', 'Pięć na pięć' in await page.inner_text('#achpops'))
+        seen = ''
+        for _ in range(12):                     # after midnight "Nocny marek" may come first in the queue
+            seen += await page.inner_text('#achpops') if await page.locator('#achpops').count() else ''
+            if 'Pięć na pięć' in seen: break
+            await page.wait_for_timeout(700)
+        ok('hidden badge banner "Pięć na pięć"', 'Pięć na pięć' in seen, seen[:200])
         await page.wait_for_timeout(4200)
         # flip: 4 more answers -> 10 today -> the day counts
         await page.click('[data-act=smode][data-m=flip]'); await page.wait_for_selector('.fc')
@@ -174,8 +179,8 @@ async def main():
         })()""")
         ok('archive keeps the days and counters', r['same'] and r['pp5'] == 1, r)
         ok('import cleans junk: bad dates, negative counts, unknown kinds and badges', r['badDays'] == ['2026-01-02', '2026-01-03'] and r['badEv'] == {'night': 3, 'modes': {'flip': 2}} and r['badGot'] == {'sluchacz': [1, 2]} and r['proto'], r)
-        r = await page.evaluate("""(() => { const before = CFG.ach.ev.night || 0; mergeAch(cleanAch({days:{'2020-05-05':{n:12}}, ev:{night:5, modes:{tf:7}}, got:{nocny:[1000]}})); return {day:CFG.ach.days['2020-05-05'].n, night:CFG.ach.ev.night, tf:CFG.ach.ev.modes.tf, nocny:CFG.ach.got.nocny}; })()""")
-        ok('merge from a backup: max of counters, union of days, unlocks kept', r['day'] == 12 and r['night'] == 5 and r['tf'] == 7 and r['nocny'] == [1000], r)
+        r = await page.evaluate("""(() => { const before = CFG.ach.ev.night || 0; mergeAch(cleanAch({days:{'2020-05-05':{n:12}}, ev:{night:5, modes:{tf:7}}, got:{nocny:[1000]}})); return {day:CFG.ach.days['2020-05-05'].n, night:CFG.ach.ev.night, before, tf:CFG.ach.ev.modes.tf, nocny:CFG.ach.got.nocny}; })()""")
+        ok('merge from a backup: max of counters, union of days, earliest unlock kept', r['day'] == 12 and r['night'] == max(5, r['before']) and r['tf'] == 7 and r['nocny'][0] <= 1000, r)
 
         ok('no page errors', not errs, errs)
         ok('no CSP violations', not csp, csp)

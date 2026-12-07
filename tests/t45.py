@@ -16,6 +16,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'], proxy={'server': px} if px else None)
         ctx = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', ignore_https_errors=bool(px))
+        await ctx.add_init_script("(() => { try { const d = JSON.parse(localStorage.getItem('slucham_debug') || '{}'); if (d.quizLv === undefined){ d.quizLv = 1; localStorage.setItem('slucham_debug', JSON.stringify(d)); } } catch {} })()")  # questions from before v.57: the easy level, so the old mocks pass its checks
         page = await ctx.new_page(); errs = []; csp = []
         page.on('pageerror', lambda e: errs.append(str(e)))
         page.on('console', lambda m: csp.append(m.text) if 'Content Security Policy' in m.text else None)
@@ -26,7 +27,7 @@ async def main():
                 G['plus'] += 1
                 if G['bad']: return await route.fulfill(json={'choices': [{'message': {'content': 'to nie jest JSON'}}], 'usage': {'total_tokens': 50}})
                 out = []
-                for m in re.finditer(r'^(\d+)\. Pytanie: Pytanie numer (\d+)\?', u, re.M):
+                for m in re.finditer(r'^(\d+)\. (?:Poziom: \S+\n)?Pytanie: Pytanie numer (\d+)\?', u, re.M):
                     i, n = m.group(1), m.group(2)
                     out.append({'i': int(i), 'k': 'klucz ' + n, 'w': ['zły %s a' % n, 'zły %s b' % n, 'zły %s c' % n], 't': 'Prawdziwe zdanie %s.' % n, 'f': 'Fałszywe zdanie %s.' % n})
                 G['last_n'] = len(out)
