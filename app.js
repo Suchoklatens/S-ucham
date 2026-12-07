@@ -184,7 +184,7 @@ function claudeImg(u){
 async function chatClaude(system, user, onWait, opts){
   const imgs = (opts && opts.images) || [], effort = effortFor(opts);
   const content = imgs.length ? [...imgs.map(claudeImg), {type:'text', text:user}] : user;
-  const body = {model:claudeModel(), max_tokens:effort === 'high' ? 16000 : 8000, system, messages:[{role:'user', content}], thinking:{type:'adaptive'}, output_config:{effort}};
+  const body = {model:claudeModel(), max_tokens:effort === 'high' || (opts && opts.out) ? 16000 : 8000, system, messages:[{role:'user', content}], thinking:{type:'adaptive'}, output_config:{effort}};
   let tries = 0, j;
   for (;;){
     try { j = await claudeApi('/messages', body); break; }
@@ -2005,7 +2005,7 @@ function vQuiz(arg){
   }
   const study = willStudyQuiz(arg);
   const body = q && q.items.length
-    ? exam + modePanel() + lvFilter(q, flt) + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (flt ? ' – ' + LV_NAME[flt].toLowerCase() : '') + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button><div class="qlist">' + q.items.map((it, i) => inF(it) ? '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span>' + esc(it.q) + lvTag(it) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + trapHtml(it) + '</div></details>' : '').join('') + '</div>' +
+    ? exam + modePanel() + lvFilter(q, flt) + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (flt ? ' – ' + LV_NAME[flt].toLowerCase() : '') + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button>' + rejHtml(arg) + '<div class="qlist">' + q.items.map((it, i) => inF(it) ? '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span' + kzCls(it, '') + '>' + esc(it.q) + lvTag(it) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + trapHtml(it) + '</div></details>' : '').join('') + '</div>' +
       '<p class="help">' + (q.from === 'mix' ? 'Pytania powstały z wybranych źródeł. Stuknij źródło przy odpowiedzi, żeby zobaczyć cały fragment.' : q.from === 'study' ? 'Pytania powstały z opracowania do nauki. Stuknij źródło przy odpowiedzi, żeby zobaczyć fragment podręcznika, ustawy albo slajdu.' : 'Stuknij pytanie, żeby zobaczyć odpowiedź. Pytania powstały tylko z notatek z zajęć, więc mają te same ograniczenia co notatki.' + (study ? ' Jest już opracowanie do nauki: „Nowe pytania” ułożą pytania z niego, ze źródłami.' : '')) + ' Kolejne powtórki układa algorytm FSRS: im lepiej pamiętasz, tym później pytanie wraca.</p>' +
       '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki</button><button class="btn ghost sm" data-act="' + (quizOptions(arg).length ? 'qpopen' : 'quizgen') + '">' + icon('redo') + 'Nowe pytania</button></div>' +
       (QPICK_OPEN[qKey(arg)] ? quizPickerHtml(arg, false) : '')
@@ -2105,7 +2105,7 @@ function flashCard(meta, it, qi, cap, round){
   return '<div class="fc-wrap"><div class="mini-h">' + meta + '</div>' +
     '<div class="fc' + (up ? ' flipped' : '') + '" data-act="flip" role="button" tabindex="0" aria-pressed="' + up + '" aria-label="Karta – stuknij, żeby odwrócić">' +
       '<div class="fc-in">' +
-        '<div class="fc-face fc-front" aria-hidden="' + up + '"><span class="fc-tag">Pytanie' + lvTag(it) + '</span><div class="fc-text">' + esc(it.q) + '</div><span class="fc-hint">' + icon('redo') + 'Stuknij, żeby odwrócić</span></div>' +
+        '<div class="fc-face fc-front" aria-hidden="' + up + '"><span class="fc-tag">Pytanie' + lvTag(it) + '</span><div class="fc-text' + kzCls(it, 'x') + '">' + esc(it.q) + '</div><span class="fc-hint">' + icon('redo') + 'Stuknij, żeby odwrócić</span></div>' +
         '<div class="fc-face fc-back" aria-hidden="' + !up + '"><span class="fc-tag">Odpowiedź' + lvTag(it) + '</span>' + ansHtml(it, true) + quizSrcHtml(it) + trapHtml(it) + '</div>' +
       '</div></div>' +
     '<div class="fc-grade' + (up ? ' on' : '') + '" data-q="' + qi + '"' + (round ? ' data-round="1"' : '') + '>' + gradeButtons(it, qi, cap, round) + '</div></div>';
@@ -2334,10 +2334,10 @@ function answerCard(meta, r, round, m){
          : opt('Prawda', '', 'data-act="sans" data-v="1"') + opt('Fałsz', '', 'data-act="sans" data-v="0"')) + '</div>';
   } else if (m === 'mc'){
     const labs = v.order.map(i => i === 0 ? x.k : x.w[i - 1]);
-    body = '<span class="fc-tag">Wybierz odpowiedź' + lvTag(it) + '</span><div class="sx-q">' + esc(it.q) + '</div><div class="sx-list">' +
+    body = '<span class="fc-tag">Wybierz odpowiedź' + lvTag(it) + '</span><div class="sx-q' + kzCls(it, 'x') + '">' + esc(it.q) + '</div><div class="sx-list">' +
       labs.map((lab, j) => A ? opt(lab, v.order[j] === 0 ? 'ok' : A.pick === String(j) ? 'bad' : 'dim') : opt(lab, '', 'data-act="sans" data-v="' + j + '"')).join('') + '</div>';
   } else {
-    body = '<span class="fc-tag">Wpisz odpowiedź' + lvTag(it) + '</span><div class="sx-q">' + esc(it.q) + '</div>' +
+    body = '<span class="fc-tag">Wpisz odpowiedź' + lvTag(it) + '</span><div class="sx-q' + kzCls(it, 'x') + '">' + esc(it.q) + '</div>' +
       (A ? '<div class="sx-typed ' + (A.ok ? 'ok' : 'bad') + '">' + esc(A.typed || '—') + '</div>'
          : '<div class="sx-type"><input id="sxin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="' + (it.lv === 3 ? 'Krótko: rozstrzygnięcie, np. „tak, skutecznie”' : 'Krótko: pojęcie, nazwa, przesłanka') + '" aria-label="Twoja odpowiedź"><button class="btn pri" data-act="sans" data-v="type">Sprawdź</button></div>' +
            '<button class="linkish sx-dunno" data-act="sans" data-v="dunno">Nie wiem – pokaż odpowiedź</button>');
@@ -2847,6 +2847,9 @@ const LV_NAME = {1:'Łatwe', 2:'Średnie', 3:'Trudne'};
 const LV_DESC = {1:'definicje i pojedyncze fakty', 2:'przesłanki, porównania, wyjątki', 3:'kazusy i pułapki', mix:'wszystkiego po trochu'};
 const LV_TYPES = {1:['def', 'fakt'], 2:['prz', 'por', 'wyj', 'sku'], 3:['kaz', 'lacz', 'pul']};
 const LV_BATCH = {1:15, 2:15, 3:4};
+// Claude: hard ones in one batch of up to 16 (Groq's per-minute limit needed batches of 4), one check for the whole batch
+const lvBatch = lv => lv === 3 && useClaude() ? 16 : LV_BATCH[lv];
+const lvAsk = (lv, left) => lv === 3 && useClaude() ? Math.min(16, Math.ceil(left * 1.4)) : Math.min(LV_BATCH[lv], left);
 const LV_MIX = [[1, .3], [2, .4], [3, .3]];
 const LV_BAD_START = /^(co to jest|czym jest|czym sa|jak nazywa sie|jak sie nazywa)\b/;
 // the shape of a good question; from labour and civil law – a question copying one of them is dropped (exampleCopy)
@@ -2883,7 +2886,7 @@ Dozwolone typy ("ty"):
 - "lacz" (łączenie): odpowiedź wymaga połączenia co najmniej dwóch różnych przepisów (np. przesłanka z jednego, termin albo forma z drugiego), najlepiej na krótkim stanie faktycznym; w "src" podaj co najmniej dwa różne znaczniki.
 - "pul" (pułapka): pytanie o rozróżnienie, przy którym sama zasada ogólna daje złą odpowiedź (wyjątek, wyjątek od wyjątku, podobne pojęcia o różnych skutkach).
 Co najmniej trzy na cztery pytania to kazusy.
-Odpowiedź wzorcowa ma 3–5 zdań: rozstrzygnięcie; podstawa z numerem artykułu i paragrafu z materiału; zastosowanie do faktów – każda przesłanka po kolei z odniesieniem do konkretnego faktu z pytania.
+Odpowiedź wzorcowa ma 3–5 zdań: rozstrzygnięcie; podstawa z numerem artykułu i paragrafu z materiału (gdy materiał nie podaje numeru, nazwij przepis słowami, bez numeru – numer spoza materiału odrzuca pytanie); zastosowanie do faktów – każda przesłanka po kolei z odniesieniem do konkretnego faktu z pytania.
 Pole "b" (pułapka) jest obowiązkowe: najczęstsza błędna odpowiedź i jedno zdanie, dlaczego jest błędna.
 Przepisy, przesłanki, terminy i skutki bierz wyłącznie z materiału; fakty kazusu (osoby, daty, kwoty) wymyślasz i wolno ich używać. Gdy materiał nie wystarcza do jednoznacznego rozstrzygnięcia, nie układaj takiego pytania – lepiej mniej pytań, ale bez błędów.`
 };
@@ -3032,7 +3035,7 @@ async function levelBatch(lv, ask, Q, avoid, onWait, rej){
   const marked = Object.keys(Q.map).length > 0;
   const text = Q.from === 'mix' ? Q.src : condenseNotes(Q.src, 10000);
   const label = Q.from === 'mix' ? 'Materiały' : Q.from === 'study' ? 'Notatka do nauki' : 'Notatki';
-  const out = await chat(quizSys(Q.from, lv, marked), 'Liczba pytań: ' + ask + avoid + '\n\n' + label + ':\n"""\n' + text + '\n"""', onWait, lv === 3 ? {think:true, out:4500} : undefined);
+  const out = await chat(quizSys(Q.from, lv, marked), 'Liczba pytań: ' + ask + avoid + '\n\n' + label + ':\n"""\n' + text + '\n"""', onWait, lv === 3 ? {think:true, effort:'medium', out:4500} : undefined);
   let items;
   const full = text + '\n' + Object.keys(Q.map).map(k => srcFrag(Q, k)).join('\n');        // numbers and articles may stand only in the sources behind the markers
   try { items = levelItems(out, Q.map, lv, full, rej); }
@@ -3045,12 +3048,29 @@ async function levelBatch(lv, ask, Q, avoid, onWait, rej){
 const QPICK = Object.create(null), QPICK_OPEN = Object.create(null), QPICK_N = Object.create(null), QPICK_LV = Object.create(null);
 // measured on Groq's free plan (gpt-oss-120b): a batch of 4 hard questions with its check
 const LV_COST = {min:[1, 2], tok:15000};
+// minutes for n hard questions, growing with every question (per question: Groq ~15–30 s measured, Claude estimated)
+function lvMinutes(n){
+  const per = useClaude() ? [.25, .45] : [LV_COST.min[0] / LV_BATCH[3], LV_COST.min[1] / LV_BATCH[3]];
+  const lo = Math.max(1, Math.round(n * per[0])); return [lo, Math.max(lo + 1, Math.ceil(n * per[1]))];
+}
 function lvNote(lv, n, notesOnly){
   const hard = lv === 3 ? n : lv === 'mix' ? lvPlan('mix', n).filter(x => x[0] === 3).reduce((a, x) => a + x[1], 0) : 0;
   const parts = [];
-  if (hard) { const b = Math.ceil(hard / LV_BATCH[3]); parts.push('Trudne układają się dłużej i każde sprawdza drugi model: ok. ' + b * LV_COST.min[0] + '–' + b * LV_COST.min[1] + ' min' + (useClaude() ? (b > 1 ? ' na ' + hard + ' pytań' : '') + '.' : ' i ok. ' + Math.round(b * LV_COST.tok / 1000) + ' tys. tokenów' + (b > 1 ? ' na ' + hard + ' pytań' : '') + ' z dziennego limitu 200 tys.')); }
+  if (hard) { const [lo, hi] = lvMinutes(hard); parts.push('Trudne układają się dłużej i każde sprawdza drugi model: ok. ' + lo + '–' + hi + ' min na ' + hard + ' ' + plural(hard, 'pytanie', 'pytania', 'pytań') + (useClaude() ? '.' : ' i ok. ' + Math.round(hard * LV_COST.tok / LV_BATCH[3] / 1000) + ' tys. tokenów z dziennego limitu 200 tys.')); }
   if (hard && notesOnly) parts.push('Trudne pytania wychodzą najlepiej z opracowania do nauki, podręcznika albo ustawy.');
   return parts.join(' ');
+}
+// a case (and any long hard question) is set justified: kzCls(it, '') -> ' class="kz"', kzCls(it, 'x') -> ' kz' inside a class
+const kzCls = (it, inClass) => it && (it.ty === 'kaz' || (it.lv === 3 && String(it.q).length > 160)) ? (inClass ? ' kz' : ' class="kz"') : '';
+// questions dropped by the checks in the last batch for this deck: the count and, on a tap, each with its reason
+let REJ_OPEN = false;
+function rejHtml(arg){
+  const L = window.LV_LAST; if (!L || L.key !== qKey(arg) || !L.rej) return '';
+  const r = L.rej.filter(x => x.q);
+  if (!r.length) return '';
+  const top = Object.entries(r.reduce((a, x) => { const k = String(x.why).replace(/ \(.*$|: .*$/, ''); a[k] = (a[k] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]);
+  return '<div class="rej"><button class="btn sec sm" data-act="rejopen" aria-expanded="' + REJ_OPEN + '">' + icon('list') + 'Odrzucone przy sprawdzaniu: ' + r.length + '</button>' +
+    (REJ_OPEN ? '<p class="help">Najczęściej: ' + top.slice(0, 3).map(([k, n]) => esc(k) + ' (' + n + ')').join(', ') + '.</p><ol class="rej-list">' + r.map(x => '<li><b>' + esc(x.why) + '</b>' + (x.stage ? ' · ' + esc(x.stage) : '') + '<br>' + esc(String(x.q).slice(0, 400)) + '</li>').join('') + '</ol>' : '') + '</div>';
 }
 function lvSeg(arg){
   const v = quizLv(arg);
@@ -3190,8 +3210,8 @@ async function makeQuiz(arg){
   let fail = null;
   outer: for (const [lv, cnt] of plan){
     let got = 0;
-    for (let tries = 0; got < cnt && tries < Math.ceil(cnt / LV_BATCH[lv]) + (lv === 3 ? 1 : 2); tries++){
-      const ask = Math.min(LV_BATCH[lv], cnt - got);
+    for (let tries = 0; got < cnt && tries < Math.ceil(cnt / lvBatch(lv)) + (lv === 3 ? 1 : 2); tries++){
+      const ask = lvAsk(lv, cnt - got);
       const prog = ' (' + LV_NAME[lv].toLowerCase() + (lv === 3 ? ', z drugim sprawdzeniem' : '') + ')' + (n > ask ? ' ' + added.length + ' z ' + n : '');
       msg.className = 'mute'; msg.textContent = head + prog + '…';
       const prev = [...kept, ...added];
@@ -3204,7 +3224,7 @@ async function makeQuiz(arg){
     }
     if (got < cnt) short.push([lv, got, cnt]);
   }
-  window.LV_LAST = {rej, plan};                      // what was dropped and why (tests, the live check)
+  window.LV_LAST = {rej, plan, key:qKey(arg)};                      // what was dropped and why (tests, the live check)
   try {
     if (!added.length) throw fail || new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
     let keep = [...kept];
@@ -4817,6 +4837,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'qplv'){ const v = b.dataset.v === 'mix' ? 'mix' : +b.dataset.v; if (!LV_OK(v)) return; QPICK_LV[qKey(VIEW.arg)] = v; haptic();
     document.querySelectorAll('[data-act=qplv]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
     const ln = $('#qplvnote'), inp = $('#qpn'); if (ln) ln.textContent = lvNote(v, inp ? (parseInt(inp.value, 10) || 1) : quizN(VIEW.arg), qpNotesOnly(quizPick(VIEW.arg).sel)); }
+  else if (act === 'rejopen'){ REJ_OPEN = !REJ_OPEN; haptic(); RENDER_STILL = true; const y = window.scrollY; render(); window.scrollTo(0, y); }
   else if (act === 'qflt'){ const k = qKey(VIEW.arg), v = +b.dataset.v || 0; if (v) QFILTER[k] = v; else delete QFILTER[k]; haptic(); RENDER_STILL = true; const y = window.scrollY; render(); window.scrollTo(0, y); }
   else if (act === 'qpn'){ const inp = $('#qpn'); if (inp) qpSetN((parseInt(inp.value, 10) || 1) + (+b.dataset.d)); }
   else if (act === 'qpclose'){ QPICK_OPEN[qKey(VIEW.arg)] = false; render(); }
@@ -5248,7 +5269,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-07.59';
+const APP_VERSION = '2026-12-07.60';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

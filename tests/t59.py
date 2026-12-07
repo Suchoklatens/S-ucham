@@ -1,11 +1,17 @@
 # v.59: Claude (Sonnet 5.5) writes notes and flashcards when a Claude key is set; Groq keeps transcription and takes over when Claude fails.
-import asyncio, json, os
+import asyncio, json, os, re
 from playwright.async_api import async_playwright
 import cspwait  # noqa: F401
 
 URL = os.environ.get('T59_URL', 'http://localhost:8766/index.html')
 SHOTS = os.environ.get('T59_SHOTS')
 RES = []
+MD = ('## Wady oświadczenia woli\n- Przy błędzie co do treści czynności można uchylić się od skutków oświadczenia; błąd musi być istotny {@0}\n'
+      '- Przy podstępie drugiej strony istotność nie jest wymagana; podstęp osoby trzeciej liczy się, gdy strona o nim wiedziała {@1}\n'
+      '- Uchylenie się na piśmie, w ciągu roku od wykrycia błędu {@2}')
+REFS = [{'kind': 'law', 'mid': 'MU', 'name': 'Kodeks cywilny', 'label': 'art. %d' % n, 'x': 'Art. %d. Tekst przepisu.' % n} for n in (84, 86, 88)]
+LONG = 'Ewa kupiła od Tomasza używany samochód za czterdzieści tysięcy złotych, a do zakupu przekonał ją Karol, kolega Tomasza, który wiedział, że licznik był cofnięty. Tomasz słyszał zapewnienia Karola i nic nie powiedział. Po czternastu miesiącach od zakupu mechanik ustalił prawdziwy przebieg, a Ewa po tygodniu wysłała Tomaszowi pismo. Czy uchyliła się skutecznie od skutków umowy?'
+ANS3 = 'Tak. Podstęp osoby trzeciej obciąża Tomasza, bo o nim wiedział i milczał, art. 86. Termin z art. 88 biegnie od wykrycia błędu. Pismo wysłane tydzień po ustaleniu mechanika jest w terminie.'
 def ok(n, c, e=''):
     print(('PASS ' if c else 'FAIL ') + n + (' | ' + str(e)[:300] if e != '' else '')); RES.append(bool(c))
 
@@ -36,6 +42,17 @@ async def main():
             if m == 'bad400' and 'thinking' in body: await r.fulfill(status=400, headers=hdr, json={'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'thinking: unsupported'}}); return
             if m == '429once':
                 mode['msg'] = 'ok'; await r.fulfill(status=429, headers={**hdr, 'retry-after': '0'}, json={'type': 'error', 'error': {'type': 'rate_limit_error', 'message': 'slow down'}}); return
+            sysm = body.get('system', ''); u = body['messages'][0]['content'] if isinstance(body['messages'][0]['content'], str) else ''
+            if 'surowym egzaminatorem' in sysm:
+                n = len(re.findall(r'^\d+\. Pytanie:', u, re.M))
+                out = [{'i': i + 1, 'res': 'tak', 'sup': i != 0, 'one': False, 'amb': False, 'leak': False, 'why': 'ok' if i else 'zły przepis'} for i in range(n)]
+                await r.fulfill(headers=hdr, json={'content': [{'type': 'text', 'text': json.dumps({'items': out})}], 'stop_reason': 'end_turn', 'usage': {'input_tokens': 1, 'output_tokens': 1}}); return
+            if 'POZIOM: TRUDNE' in sysm:
+                n = int(re.search(r'Liczba pytań: (\d+)', u).group(1))
+                good = [{'q': LONG.replace('samochód', 'samochód nr %d' % i), 'a': ANS3, 'ty': 'kaz', 'b': 'Liczenie roku od zakupu – termin biegnie od wykrycia błędu.', 'src': ['@1', '@2']} for i in range(n - 2)]
+                bad = [{'q': 'Jan podpisał umowę pod wpływem błędu. Czy może się uchylić?', 'a': ANS3, 'ty': 'kaz', 'b': 'Pułapka opisana dokładnie.', 'src': ['@0']},
+                       {'q': LONG.replace('samochód', 'skuter'), 'a': 'Tak. Zgodnie z art. 99 termin wynosi dwa lata. Pismo zdążyło. Uchylenie skuteczne.', 'ty': 'kaz', 'b': 'Pułapka opisana dokładnie.', 'src': ['@2']}]
+                await r.fulfill(headers=hdr, json={'content': [{'type': 'text', 'text': json.dumps({'items': good + bad}, ensure_ascii=False)}], 'stop_reason': 'end_turn', 'usage': {'input_tokens': 1, 'output_tokens': 1}}); return
             await r.fulfill(headers=hdr, json={'content': [{'type': 'thinking', 'thinking': 'myślę…'}, {'type': 'text', 'text': 'z Claude'}, {'type': 'text', 'text': ' – dalej'}], 'stop_reason': 'end_turn', 'usage': {'input_tokens': 100, 'output_tokens': 20}})
         await ctx.route('https://api.groq.com/**', on_groq)
         await ctx.route('https://api.anthropic.com/**', on_claude)
@@ -105,6 +122,39 @@ async def main():
         n = len(claude)
         await page.evaluate("chat(quizSys('notes', 3, false), 'Liczba pytań: 2', null, {think:true, out:4500})")
         ok('a hard batch goes to Claude with high effort', len(claude) == n + 1 and claude[-1]['body']['output_config']['effort'] == 'high')
+
+        # ---- v.60: 11 hard ones through Claude = one batch of 16 (medium) + one check (high); what was dropped can be seen
+        L = {'id': 'Lw', 'course': 'Prawo cywilne', 'startedAt': 1765000000000, 'status': 'done', 'notes': '## N\n- x', 'topic': 'Wady', 'transcript': [{'t': 0, 'text': 'x'}],
+             'study': {'v': 1, 'state': 'done', 'topics': [{'title': 'Wady', 'slides': [], 'win': None, 'ck': [], 'done': True, 'md': MD}], 'refs': REFS}}
+        await page.evaluate("async L => { CFG.courses = {'Prawo cywilne':{}}; LECT.push(L); await DB.put(L); sortLect(); }", L)
+        n0 = len(claude)
+        await page.evaluate("(() => { const a = {kind:'lecture', id:'Lw'}; QPICK_LV[qKey(a)] = 3; QPICK_N[qKey(a)] = 11; go('quiz', a); })()")
+        await page.wait_for_selector('[data-act=quizgen]')
+        ok('hard-level note on Claude: time for 11, no daily limit', 'dziennego' not in await page.evaluate("lvNote(3, 11)") and '3–5 min na 11 pytań' in await page.evaluate("lvNote(3, 11)"), await page.evaluate("lvNote(3, 11)"))
+        mins = await page.evaluate("[3, 5, 8, 10, 12, 16, 20, 30].map(n => lvMinutes(n))")
+        ok('…and the time grows with the number asked', all(b2[0] >= a2[0] and b2[1] >= a2[1] for a2, b2 in zip(mins, mins[1:])) and mins[-1][1] > mins[3][1] > mins[0][1], mins)
+        await page.evaluate("makeQuiz({kind:'lecture', id:'Lw'})")
+        await page.wait_for_function("!document.querySelector('#msg') || !/Układam/.test(document.querySelector('#msg').textContent)", timeout=20000); await page.wait_for_timeout(200)
+        calls = claude[n0:]; gens = [c['body'] for c in calls if 'POZIOM: TRUDNE' in c['body'].get('system', '')]; exams = [c['body'] for c in calls if 'surowym egzaminatorem' in c['body'].get('system', '')]
+        asks = [int(re.search(r'Liczba pytań: (\d+)', g['messages'][0]['content']).group(1)) for g in gens]
+        ok('one batch asking 16 (with margin), written at medium', asks == [16] and gens[0]['output_config']['effort'] == 'medium' and gens[0]['max_tokens'] == 16000, (asks, [g.get('output_config') for g in gens]))
+        ok('one check for the whole batch, at high', len(exams) == 1 and exams[0]['output_config']['effort'] == 'high', len(exams))
+        got = await page.evaluate("LECT.find(l => l.id === 'Lw').quiz.items.length")
+        ok('11 asked: 11 kept (13 passed the rules, 1 dropped by the examiner)', got == 11, got)
+        ok('rules ask for the provision in words when the material has no number', 'gdy materiał nie podaje numeru' in await page.evaluate("quizSys('notes', 3, false)"))
+        await page.wait_for_selector('[data-act=rejopen]')
+        ok('"Odrzucone przy sprawdzaniu: 3" button', 'Odrzucone przy sprawdzaniu: 3' in await page.inner_text('[data-act=rejopen]'))
+        await page.click('[data-act=rejopen]'); await page.wait_for_selector('.rej-list li')
+        t = await page.inner_text('.rej')
+        ok('…a tap lists each with its reason and the most common ones', 'kazus za krótki' in t and 'liczba albo przepis spoza materiału' in t and 'niepoparte źródłami' in t and 'Najczęściej:' in t and await page.locator('.rej-list li').count() == 3, t[:300])
+        if SHOTS: await page.locator('.rej').screenshot(path='/tmp/t59_rej.png')
+        ok('cases are justified in the list', await page.evaluate("[...document.querySelectorAll('.qcard summary span.kz')].length") == 11 and await page.evaluate("getComputedStyle(document.querySelector('.qcard summary span.kz')).textAlign") == 'justify')
+        ok('…and on the flashcard and in the other kinds', await page.evaluate("kzCls({ty:'kaz', q:'x'}, 'x')") == ' kz' and await page.evaluate("kzCls({lv:1, q:'krótkie'}, 'x')") == '')
+        ok('rejected list fits the phone width', await page.evaluate("document.documentElement.scrollWidth") <= 392)
+        await page.evaluate("CFG.claudeKey = ''")
+        ok('on Groq the hard ones stay in batches of 4', await page.evaluate("[lvBatch(3), lvAsk(3, 11)]") == [4, 4])
+        g = await page.evaluate("lvNote(3, 10)")
+        ok('Groq note: time and tokens for 10 (3–5 min, ~38 thousand)', '3–5 min na 10 pytań' in g and '38 tys. tokenów' in g, g)
 
         ok('no page errors, no CSP blocks', not errs and not csp, errs + csp)
         print('%d/%d passed' % (sum(RES), len(RES)))
