@@ -2933,7 +2933,10 @@ function exampleCopy(q){
   return Object.values(LV_EX).some(ex => { const b = ks(ex.q); let n = 0; for (const w of a) if (b.has(w)) n++; return n >= 6 && n / Math.max(a.size, b.size) > .5; });      // the same topic is fine, the same question is not
 }
 // The rules of the level, checked here. Returns '' when the question may stay, otherwise why not (for tests and the live check).
-function levelWhy(it, lv, srcText){
+// a case ends with a question, or with a task: "Przyporządkuj…", "Oceń…", "Rozstrzygnij…"
+const KAZ_TASK = /^(przyporządkuj|oceń|rozstrzygnij|wskaż|ustal|określ|zakwalifikuj|uzasadnij|rozważ)/i;
+const lastSentence = t => (String(t).trim().match(/[^.?!]+[.?!]*$/) || [''])[0].trim();
+function levelWhy(it, lv, srcText, marked){
   const fq = fold(it.q).trim();
   if (it.ty && !LV_TYPES[lv].includes(it.ty)) return 'typ z innego poziomu';
   if (exampleCopy(it.q)) return 'kopia przykładu';
@@ -2951,10 +2954,10 @@ function levelWhy(it, lv, srcText){
   if (!it.b || it.b.length < 10) return 'brak pułapki';
   if (it.ty === 'kaz'){
     if (words(it.q) < 45) return 'kazus za krótki';
-    if (!/\?\s*$/.test(it.q)) return 'kazus bez pytania';
+    if (!/\?\s*$/.test(it.q) && !KAZ_TASK.test(lastSentence(it.q))) return 'kazus bez pytania';
   }
   if (sentences(it.a) < (it.ty === 'kaz' ? 3 : 2)) return 'odpowiedź bez uzasadnienia';
-  if (it.ty === 'lacz' && (it.keys || []).length < 2) return 'łączenie z jednym źródłem';
+  if (it.ty === 'lacz' && marked && (it.keys || []).length < 2) return 'łączenie z jednym źródłem';   // plain notes have no markers to count
   const norm = numNorm(String(srcText || '') + ' ' + it.q);           // facts of the case may come from the question
   const badNum = numTokens(it.a).find(t => !numberOk(t, norm));
   if (badNum) return 'liczba albo przepis spoza materiału: ' + badNum;
@@ -2972,7 +2975,7 @@ function levelItems(out, map, lv, srcText, rej){
     const ty = String(x.ty || '').toLowerCase().trim();
     it.keys = keys; if (LV_TYPES[1].concat(LV_TYPES[2], LV_TYPES[3]).includes(ty)) it.ty = ty;
     if (lv === 3) it.b = strip(x.b).slice(0, 300);
-    const why = !it.q || !it.a ? 'puste' : levelWhy(it, lv, srcText);
+    const why = !it.q || !it.a ? 'puste' : levelWhy(it, lv, srcText, Object.keys(map || {}).length > 0);
     if (why){ rej && rej.push({lv, why, q:it.q, a:it.a, ty:it.ty}); continue; }
     const r = keys.slice(0, 3).map(k => map[k]);
     const lr = r.filter(Array.isArray), own = r.filter(z => !Array.isArray(z)).map(z => z.own);
@@ -3108,6 +3111,13 @@ function quizPick(arg){
   for (const x of [...QPICK[k]]) if (!ids.has(x)) QPICK[k].delete(x);
   return {sel:QPICK[k], opts};
 }
+// a statute for the cases, added from ISAP without leaving the flashcards; the articles matching the notes are picked on the device
+function qpLawHtml(arg, opts){
+  if (ISAP && ISAP.quiz === qKey(arg)) return '<div class="qp-law">' + isapForm() + '</div>';
+  const has = opts.some(o => o.g === 'law');
+  return '<div class="qp-law">' + (has ? '' : '<p class="help">Do kazusów dodaj ustawę, której dotyczy wykład. Aplikacja sama wybierze z niej przepisy pasujące do notatek, z aktualnego tekstu z ISAP.</p>') +
+    '<button class="btn sec sm" data-act="isapopen" data-c="' + esc(quizCourse(arg)) + '" data-q="' + esc(qKey(arg)) + '">' + icon('scale') + (has ? 'Dodaj kolejną ustawę' : 'Dodaj ustawę z ISAP') + '</button></div>';
+}
 function quizPickerHtml(arg, first){
   const {sel, opts} = quizPick(arg), n = quizN(arg), room = quizRoom(arg), max = Math.max(1, Math.min(QUIZ_MAX, room));
   if (!opts.length) return '';
@@ -3117,7 +3127,7 @@ function quizPickerHtml(arg, first){
     return '<div class="qp-group"><div class="qp-head"><span>' + lab + '</span>' + (rows.length > 1 ? '<button class="linkish" data-act="qpall" data-g="' + g + '">' + (all ? 'odznacz' : 'zaznacz') + ' wszystkie</button>' : '') + '</div>' +
       rows.map(o => '<label class="qp-row"><input type="checkbox" data-qp="' + esc(o.id) + '"' + (sel.has(o.id) ? ' checked' : '') + '><span class="qp-main"><span class="qp-name">' + esc(o.name) + '</span><span class="qp-meta">' + esc(o.meta) + '</span></span></label>').join('') + '</div>';
   }).join('');
-  return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Z czego zrobić fiszki?</h2><p class="help">Zaznacz źródła. Pytania powstaną tylko z nich, a przy każdej odpowiedzi będzie źródło. Z dużej książki biorę za każdym razem kolejne fragmenty, a gdy zaznaczysz też notatki – fragmenty pasujące do wykładu.</p>' + groups +
+  return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Z czego zrobić fiszki?</h2><p class="help">Zaznacz źródła. Pytania powstaną tylko z nich, a przy każdej odpowiedzi będzie źródło. Z dużej książki biorę za każdym razem kolejne fragmenty, a gdy zaznaczysz też notatki – fragmenty pasujące do wykładu.</p>' + groups + qpLawHtml(arg, opts) +
     '<div class="qp-foot">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), n, qpNotesOnly(sel))) + '</p>' +
       '<div class="qp-count"><div class="qp-count-l"><label for="qpn">Liczba pytań</label><span class="qp-hint" id="qpmax">' + qpMaxText(n, max, room) + '</span></div>' +
         '<div class="stepper"><button class="icon-btn" data-act="qpn" data-d="-1" aria-label="Mniej pytań"' + (n <= 1 ? ' disabled' : '') + '>−</button>' +
@@ -4255,7 +4265,9 @@ async function isapAdd(eli){
   ISAP.busy = true; ISAP.err = ''; ISAP.prog = 'Sprawdzam tekst w ISAP…'; ISAP.pct = 0; render();
   try {
     const rec = await isapDownload(eli, ISAP.course, a ? eliShort(a.title) : '', isapProg);
-    ISAP = null; render(); toast('Dodano: ' + rec.name + ' (' + rec.arts + ' art.)', 3500);
+    const qk = ISAP.quiz; ISAP = null;
+    if (qk && QPICK[qk]) QPICK[qk].add('M:' + rec.id);          // added from the flashcards: ticked at once
+    render(); toast('Dodano: ' + rec.name + ' (' + rec.arts + ' art.)' + (qk ? '. Zaznaczona jako źródło fiszek' : ''), 3500);
   } catch (e){ if (ISAP){ ISAP.busy = false; ISAP.err = e.message || String(e); render(); } }
 }
 async function isapUpdate(mid){
@@ -4902,7 +4914,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'matadd'){ if ((MAT_PENDING && MAT_PENDING.busy) || (ISAP && ISAP.busy)) return; MAT_PENDING = null; ISAP = null; MAT_ASK = {course:b.dataset.c, lid:b.dataset.lid || ''}; const f = $('#matf'); f.value = ''; f.click(); }
   else if (act === 'matkind' && MAT_PENDING){ MAT_PENDING.name = ($('#matname') || {}).value || MAT_PENDING.name; MAT_PENDING.kind = b.dataset.k; render(); }
   else if (act === 'matgo') runImport();
-  else if (act === 'isapopen'){ if (MAT_PENDING && MAT_PENDING.busy) return; MAT_PENDING = null; ISAP = {course:b.dataset.c, q:'', items:null}; render(); const q = $('#isapq'); if (q) q.focus(); }
+  else if (act === 'isapopen'){ if (MAT_PENDING && MAT_PENDING.busy) return; MAT_PENDING = null; ISAP = {course:b.dataset.c, q:'', items:null, quiz:b.dataset.q || ''}; render(); const q = $('#isapq'); if (q) q.focus(); }
   else if (act === 'isapgo') isapSearch();
   else if (act === 'isapadd') isapAdd(b.dataset.eli);
   else if (act === 'isapclose'){ if (!(ISAP && ISAP.busy)){ ISAP = null; render(); } }
@@ -5269,7 +5281,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-07.60';
+const APP_VERSION = '2026-12-07.61';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
