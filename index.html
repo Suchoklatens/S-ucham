@@ -584,6 +584,21 @@ div.sx-opt.dim{opacity:.5}
 .lv-filter button.on{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-ink);font-weight:600}
 .lv-filter button.on span{color:var(--pri-ink);opacity:.75}
 .lv-filter button:disabled{opacity:.45;cursor:default}
+/* answer length on the card (v.58) */
+.alen{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.alen-lab{font-size:14px;line-height:18px;font-weight:600;color:var(--ink)}
+.alen-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;border-radius:12px;background:var(--raised)}
+.alen-seg button{font:inherit;font-size:13.5px;line-height:18px;padding:8px 6px;border-radius:9px;border:0;background:transparent;color:var(--ink2);cursor:pointer}
+.alen-seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.fc-text.a-short{font-size:1.25em;font-weight:600}
+.a-text.a-short{font-size:17px;line-height:23px;font-weight:600;color:var(--ink)}
+.btn.a-more{align-self:flex-start;margin:10px 0 0;border:1px solid var(--line)}
+.a-more .ic{transition:transform .18s var(--ease)}
+.a-more.open .ic{transform:rotate(90deg)}
+.a-full{margin-top:8px;font-size:15px;line-height:22px;color:var(--ink2)}
+.a-full.a-full-big{font-size:16px;line-height:24px;color:var(--ink)}
+.a-src{margin-top:10px;padding:9px 11px;border-left:3px solid var(--line);background:var(--raised);border-radius:0 10px 10px 0;font-size:13.5px;line-height:19px;color:var(--ink2);text-align:left}
+.a-src-lab{display:block;font-size:12px;line-height:16px;font-weight:600;color:var(--ink3);margin-bottom:2px}
 .exam-note{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:20px;color:var(--ink2);border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;margin:10px 0 12px}
 .exam-note .ic{flex:none;margin-top:2px}
 
@@ -694,6 +709,9 @@ mark.find{background:var(--hit-mark);color:inherit;border-radius:3px;padding:0 2
 .mode-seg{margin:0 0 14px}
 .mode-seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .mode-seg svg{width:16px;height:16px}
+.mode-seg{gap:4px}
+.mode-seg button{padding-left:7px;padding-right:7px}
+.mode-seg button.ms-ic{flex:0 0 auto;padding:8px 10px}
 .eyebrow svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .spk{display:inline-block;font:500 12px/18px var(--sans);padding:0 7px;border-radius:6px;margin-right:6px;vertical-align:1px;background:var(--raised);color:var(--ink)}
 .spk.s0{background:rgba(47,111,209,.14);color:#245aa8}.spk.s1{background:rgba(29,158,117,.15);color:#13704f}.spk.s2{background:rgba(216,90,48,.15);color:#9b3c1b}
@@ -808,6 +826,6 @@ button:disabled{cursor:default}
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-07.57"></script>
+<script src="app.js?v=2026-12-07.58"></script>
 </body>
 </html>

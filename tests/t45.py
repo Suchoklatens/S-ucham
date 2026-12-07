@@ -39,7 +39,7 @@ async def main():
         await page.reload(); await page.wait_for_function('!!DB.db')
         await page.evaluate("go('quiz', {kind:'course', course:'K'})")
         tiles = await page.locator('.mode-tile b').all_inner_texts()
-        ok('flashcards screen: "Rodzaj fiszek" with five tiles above "Ucz się"', tiles == ['Fiszka do odwrócenia', 'Prawda czy fałsz', 'Wybierz odpowiedź', 'Wpisz odpowiedź', 'Połącz w pary'] and await page.evaluate("(() => { const m = document.querySelector('.modes'), u = document.querySelector('[data-act=studyon]'); return !!(m.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING); })()"), tiles)
+        ok('flashcards screen: "Rodzaj fiszek" with six tiles above "Ucz się" (v.58: "Mieszane")', tiles == ['Fiszka do odwrócenia', 'Prawda czy fałsz', 'Wybierz odpowiedź', 'Wpisz odpowiedź', 'Połącz w pary', 'Mieszane rodzaje'] and await page.evaluate("(() => { const m = document.querySelector('.modes'), u = document.querySelector('[data-act=studyon]'); return !!(m.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING); })()"), tiles)
         await page.click('.mode-tile[data-m=match]')
         ok('a tile picks the kind (radio, remembered)', await page.get_attribute('.mode-tile[data-m=match]', 'aria-checked') == 'true' and await page.evaluate("CFG.studyMode") == 'match')
         await page.click('[data-act=studyon]'); await page.wait_for_timeout(200)
@@ -48,8 +48,8 @@ async def main():
         ok('changed during learning: the tile follows', await page.get_attribute('.mode-tile[data-m=flip]', 'aria-checked') == 'true')
         await page.click('[data-act=studyon]')
         modes = await page.locator('.mode-seg button').all_inner_texts()
-        ok('five kinds to choose from, "Fiszka" by default', modes == ['Fiszka', 'Prawda?', 'Wybór', 'Wpisz', 'Pary'] and await page.inner_text('.mode-seg button.on') == 'Fiszka', modes)
-        ok('all five fit on a phone screen', await page.evaluate("(() => { const s = document.querySelector('.mode-seg'); return s.scrollWidth <= s.clientWidth + 1; })()"))
+        ok('six kinds to choose from, "Fiszka" by default', modes == ['Fiszka', 'Prawda?', 'Wybór', 'Wpisz', 'Pary', ''] and await page.inner_text('.mode-seg button.on') == 'Fiszka', modes)
+        ok('all six fit on a phone screen', await page.evaluate("(() => { const s = document.querySelector('.mode-seg'); return s.scrollWidth <= s.clientWidth + 1; })()"))
 
         # ---- true / false
         await page.click('[data-act=smode][data-m=tf]')

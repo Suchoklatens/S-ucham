@@ -1334,6 +1334,7 @@ const ICONS = {
   trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   lock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   brain:'<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/>',
+  shuffle:'<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
   layers:'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
   upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   volume:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
@@ -2049,7 +2050,7 @@ function flashCard(meta, it, qi, cap, round){
     '<div class="fc' + (up ? ' flipped' : '') + '" data-act="flip" role="button" tabindex="0" aria-pressed="' + up + '" aria-label="Karta – stuknij, żeby odwrócić">' +
       '<div class="fc-in">' +
         '<div class="fc-face fc-front" aria-hidden="' + up + '"><span class="fc-tag">Pytanie' + lvTag(it) + '</span><div class="fc-text">' + esc(it.q) + '</div><span class="fc-hint">' + icon('redo') + 'Stuknij, żeby odwrócić</span></div>' +
-        '<div class="fc-face fc-back" aria-hidden="' + !up + '"><span class="fc-tag">Odpowiedź' + lvTag(it) + '</span><div class="fc-text">' + esc(it.a) + '</div>' + quizSrcHtml(it) + trapHtml(it) + '</div>' +
+        '<div class="fc-face fc-back" aria-hidden="' + !up + '"><span class="fc-tag">Odpowiedź' + lvTag(it) + '</span>' + ansHtml(it, true) + quizSrcHtml(it) + trapHtml(it) + '</div>' +
       '</div></div>' +
     '<div class="fc-grade' + (up ? ' on' : '') + '" data-q="' + qi + '"' + (round ? ' data-round="1"' : '') + '>' + gradeButtons(it, qi, cap, round) + '</div></div>';
 }
@@ -2128,9 +2129,22 @@ function lvFilter(q, flt){
   return '<div class="lv-filter" role="tablist" aria-label="Poziom">' + [[0, 'Wszystkie', q.items.length], [1, 'Łatwe', cnt(1)], [2, 'Średnie', cnt(2)], [3, 'Trudne', cnt(3)]].map(([k, lab, n]) =>
     '<button role="tab" aria-selected="' + (k === flt) + '"' + (k === flt ? ' class="on"' : '') + ' data-act="qflt" data-v="' + k + '"' + (k && !n ? ' disabled' : '') + '>' + lab + ' <span>' + n + '</span></button>').join('') + '</div>';
 }
-const MODES = [['flip', 'Fiszka', 'Fiszka do odwrócenia'], ['tf', 'Prawda?', 'Prawda czy fałsz'], ['mc', 'Wybór', 'Wybierz odpowiedź'], ['type', 'Wpisz', 'Wpisz odpowiedź'], ['match', 'Pary', 'Połącz w pary']];
+const MODES = [['flip', 'Fiszka', 'Fiszka do odwrócenia'], ['tf', 'Prawda?', 'Prawda czy fałsz'], ['mc', 'Wybór', 'Wybierz odpowiedź'], ['type', 'Wpisz', 'Wpisz odpowiedź'], ['match', 'Pary', 'Połącz w pary'], ['mix', 'Mieszane', 'Mieszane rodzaje']];
 const studyMode = () => MODES.some(m => m[0] === CFG.studyMode) ? CFG.studyMode : 'flip';
 const refKey = r => qKey(r.arg) + ':' + r.qi;
+// "Mieszane": each card draws its kind once (a new render keeps it). Not pairs; typing only for short answers;
+// a case only as a flashcard, a choice or true/false; a question without the material for other kinds is a flashcard.
+function mixKind(r){
+  const key = refKey(r);
+  if (STUDY.mix && STUDY.mix.key === key) return STUDY.mix.m;
+  const it = r.it; let pool = ['flip', 'tf', 'mc', 'type'];
+  if (!hasX(it)) pool = ['flip'];
+  else { if (words(it.x.k) > 4 || it.ty === 'kaz') pool = pool.filter(k => k !== 'type'); }
+  const m = pool[Math.floor(Math.random() * pool.length)];
+  STUDY.mix = {key, m}; return m;
+}
+// the kind of the card on screen (in "Mieszane" the drawn one)
+const curKind = () => { const m = studyMode(); return m === 'mix' && STUDY.mix ? STUDY.mix.m : m; };
 const hasX = it => !!(it && it.x && it.x.k && Array.isArray(it.x.w) && it.x.w.length >= 2 && it.x.t && it.x.f);
 const EXTRA = {busy:false, fail:''};
 const SYS_QUIZ_PLUS = `Dostajesz pytania z odpowiedziami do nauki przed egzaminem z prawa. Dla każdego przygotuj materiał do innych rodzajów ćwiczeń:
@@ -2198,23 +2212,46 @@ function viewFor(r){
   }
   return STUDY.view;
 }
-const MODE_DESC = {flip:'Odwróć kartę i oceń się sam', tf:'Zdanie prawdziwe albo z jedną pułapką', mc:'Jedna z czterech krótkich odpowiedzi', type:'Pojęcie albo nazwa, literówki wybaczone', match:'Do pięciu pytań naraz'};
-const MODE_IC = {flip:'redo', tf:'check', mc:'list', type:'edit', match:'link'};
+const MODE_DESC = {flip:'Odwróć kartę i oceń się sam', tf:'Zdanie prawdziwe albo z jedną pułapką', mc:'Jedna z czterech krótkich odpowiedzi', type:'Pojęcie albo nazwa, literówki wybaczone', match:'Do pięciu pytań naraz', mix:'Każda karta losuje rodzaj'};
+const MODE_IC = {flip:'redo', tf:'check', mc:'list', type:'edit', match:'link', mix:'shuffle'};
+// how much of the answer a card shows: the short answer (the rest on a tap), the full one, or the full one with its source
+const ANS_LEN = [['short', 'Krótka'], ['full', 'Pełna'], ['src', 'Z podstawą']];
+const ansLen = () => ANS_LEN.some(x => x[0] === CFG.ansLen) ? CFG.ansLen : 'full';
+const firstSentence = t => (String(t).match(/^[\s\S]*?[.!?](\s|$)/) || [t])[0].trim();
+function shortAns(it){ return it.x && it.x.k ? it.x.k : it.lv === 3 ? firstSentence(it.a) : ''; }
+function srcExcerpt(it){
+  const r = quizRefs(it)[0]; if (!r || !r.r.x) return '';
+  const t = String(r.r.x).replace(/\s+/g, ' ').trim();
+  return '<div class="a-src"><span class="a-src-lab">' + esc(r.r.label || r.r.name) + '</span>' + esc(t.length > 300 ? t.slice(0, 300).replace(/\s+\S*$/, '') + '…' : t) + '</div>';
+}
+// the answer of a card in the chosen length; big = the flashcard's back (larger type)
+function ansHtml(it, big, withK){
+  const L = ansLen(), k = shortAns(it), cls = big ? 'fc-text' : 'a-text';
+  if (L === 'short' && k && fold(k) !== fold(it.a))
+    return '<div class="' + cls + ' a-short">' + esc(k) + '</div><button class="btn sec sm a-more" data-act="afull">' + icon('next') + '<span>Pokaż pełną odpowiedź</span></button><div class="a-full ' + (big ? 'a-full-big' : '') + '" hidden>' + esc(it.a) + '</div>';
+  const head = withK && it.x && it.x.k ? '<b>' + esc(it.x.k) + '</b>' : '';
+  return head + (big ? '<div class="fc-text">' + esc(it.a) + '</div>' : '<p>' + esc(it.a) + '</p>') + (L === 'src' ? srcExcerpt(it) : '');
+}
 // the same choice before learning, on the flashcards screen: tiles with a line of description
 function modePanel(){
-  const m = studyMode();
+  const m = studyMode(), al = ansLen();
   return '<section class="panel modes" aria-label="Rodzaj fiszek"><h2 class="panel-title">Rodzaj fiszek</h2><div class="mode-tiles" role="radiogroup">' +
     MODES.map(([k, lab, full]) => '<button class="mode-tile' + (k === m ? ' on' : '') + '" role="radio" aria-checked="' + (k === m) + '" data-act="smode" data-m="' + k + '">' +
-      '<span class="mt-ic">' + icon(ICONS[MODE_IC[k]] ? MODE_IC[k] : 'cap') + '</span><span class="mt-txt"><b>' + esc(full) + '</b><small>' + esc(MODE_DESC[k]) + '</small></span></button>').join('') + '</div></section>';
+      '<span class="mt-ic">' + icon(ICONS[MODE_IC[k]] ? MODE_IC[k] : 'cap') + '</span><span class="mt-txt"><b>' + esc(full) + '</b><small>' + esc(MODE_DESC[k]) + '</small></span></button>').join('') + '</div>' +
+    '<div class="alen"><span class="alen-lab">Odpowiedź na karcie</span><div class="alen-seg" role="radiogroup" aria-label="Odpowiedź na karcie">' + ANS_LEN.map(([k, lab]) => '<button role="radio" aria-checked="' + (k === al) + '"' + (k === al ? ' class="on"' : '') + ' data-act="alen" data-v="' + k + '">' + lab + '</button>').join('') + '</div></div></section>';
 }
 function modeBar(){
   const m = studyMode();
-  return '<div class="mode-seg" role="tablist" aria-label="Rodzaj fiszek">' + MODES.map(([k, lab, full]) => '<button role="tab" aria-selected="' + (k === m) + '" aria-label="' + full + '" title="' + full + '"' + (k === m ? ' class="on"' : '') + ' data-act="smode" data-m="' + k + '">' + lab + '</button>').join('') + '</div>';
+  return '<div class="mode-seg" role="tablist" aria-label="Rodzaj fiszek">' + MODES.map(([k, lab, full]) => '<button role="tab" aria-selected="' + (k === m) + '" aria-label="' + full + '" title="' + full + '" class="' + (k === m ? 'on' : '') + (k === 'mix' ? ' ms-ic' : '') + '" data-act="smode" data-m="' + k + '">' + (k === 'mix' ? icon('shuffle') : lab) + '</button>').join('') + '</div>';      // "Mieszane" as an icon: six fit on a phone
 }
 // the card for the chosen kind; refs = what is up next ({arg, qi, it, cap}), the first one is shown, pairs take five
 function studyCard(meta, refs, round){
   const r = refs[0]; let m = studyMode();
   STUDY.cur = r ? {arg:r.arg, qi:r.qi, round:!!round} : null;
+  if (m === 'mix'){
+    m = r ? mixKind(r) : 'flip';
+    if (r && !EXTRA.busy && !EXTRA.fail && refs.slice(0, 20).some(x => !hasX(x.it))) ensureExtras(refs.slice(0, 20));     // the next cards get the other kinds
+  }
   const pairable = x => !(x.it.ty === 'kaz' || x.it.q.length > 140);   // a case is too long to pair: shown as "Wybór"
   if (m === 'match'){ const pr = refs.filter(pairable); if (pr.length < 2 || !pairable(r)) m = 'mc'; else refs = pr; }
   if (m !== 'flip'){
@@ -2251,7 +2288,7 @@ function answerCard(meta, r, round, m){
   }
   if (A){
     body += '<div class="sx-res ' + (A.ok ? 'ok' : 'bad') + '">' + icon(A.ok ? 'check' : 'x') + (A.ok ? 'Dobrze' : m === 'tf' ? 'Nie – to zdanie jest ' + (v.tf ? 'prawdziwe' : 'fałszywe') : 'Źle') + '</div>' +
-      '<div class="sx-ans">' + (m !== 'tf' ? '<b>' + esc(x.k) + '</b>' : '') + '<p>' + esc(it.a) + '</p>' + quizSrcHtml(it) + trapHtml(it) + '</div>' +
+      '<div class="sx-ans">' + ansHtml(it, false, m !== 'tf') + quizSrcHtml(it) + trapHtml(it) + '</div>' +
       (m === 'type' && A.pick !== 'dunno' ? '<button class="btn sec sx-over" data-act="sover">' + (A.ok ? icon('redo') + 'Jednak źle – wlicz do powtórki' : icon('check') + 'Miałem rację – zalicz') + '</button>' : '') +
       '<button class="btn pri wide sx-next" data-act="snext" data-g="' + (A.ok ? 3 : 1) + '"' + (round ? ' data-round="1"' : '') + '>Dalej</button>';
   }
@@ -2264,7 +2301,7 @@ function curRef(){
 }
 function studyAnswer(v){
   const r = curRef(); if (!r || !hasX(r.it)) return;
-  const vw = viewFor(r), m = studyMode(); let ok, typed = '';
+  const vw = viewFor(r), m = curKind(); let ok, typed = '';
   if (m === 'tf') ok = (v === '1') === vw.tf;
   else if (m === 'mc') ok = vw.order[+v] === 0;
   else if (v === 'dunno') ok = false;
@@ -2276,7 +2313,7 @@ function studyAnswer(v){
 async function studyNext(b){
   const g = +b.dataset.g, r = curRef(); if (!r) return;
   if (!await cardExit(b, g)) return;
-  const m = studyMode(), over = !!(STUDY.ans && STUDY.ans.over);
+  const m = curKind(), over = !!(STUDY.ans && STUDY.ans.over);
   STUDY.ans = null; STUDY.view = null;
   if (over){ const A = achData(); A.ev.over = (A.ev.over || 0) + 1; }
   if (b.dataset.round){ againAnswer(g); achAnswer(m, 1, null); return; }
@@ -4711,7 +4748,9 @@ document.addEventListener('click', async ev => {
     rows.forEach(o => all ? sel.delete(o.id) : sel.add(o.id)); render();
   }
   else if (act === 'qsrc') openOwnSource(QSRC[+b.dataset.i]);
-  else if (act === 'smode'){ haptic(); CFG.studyMode = b.dataset.m; saveCfg(); STUDY.view = STUDY.ans = STUDY.set = null; STUDY.show = false; EXTRA.fail = ''; const y = window.scrollY; RENDER_STILL = true; render(); window.scrollTo(0, y); }
+  else if (act === 'alen'){ if (!ANS_LEN.some(x => x[0] === b.dataset.v)) return; CFG.ansLen = b.dataset.v; saveCfg(); haptic(); const y = window.scrollY; RENDER_STILL = true; render(); window.scrollTo(0, y); }
+  else if (act === 'afull'){ const f = b.parentNode.querySelector('.a-full'); if (f){ f.hidden = !f.hidden; b.classList.toggle('open', !f.hidden); b.querySelector('span').textContent = f.hidden ? 'Pokaż pełną odpowiedź' : 'Schowaj pełną odpowiedź'; } }
+  else if (act === 'smode'){ haptic(); CFG.studyMode = b.dataset.m; saveCfg(); STUDY.view = STUDY.ans = STUDY.set = STUDY.mix = null; STUDY.show = false; EXTRA.fail = ''; const y = window.scrollY; RENDER_STILL = true; render(); window.scrollTo(0, y); }
   else if (act === 'sretry'){ EXTRA.fail = ''; RENDER_STILL = true; render(); }
   else if (act === 'sans') studyAnswer(b.dataset.v);
   else if (act === 'sover'){ if (STUDY.ans){ STUDY.ans.ok = !STUDY.ans.ok; STUDY.ans.over = STUDY.ans.ok; RENDER_STILL = true; render(); } }
@@ -5131,7 +5170,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-07.57';
+const APP_VERSION = '2026-12-07.58';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
