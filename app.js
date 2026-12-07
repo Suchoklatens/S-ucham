@@ -156,7 +156,63 @@ async function chat(system, user, onWait, opts){
   WORKING++;
   try { return await chatInner(system, user, onWait, opts); } finally { WORKING--; }
 }
+/* ---- Claude (Anthropic): notes and flashcards when a Claude key is set; transcription stays on Groq ---- */
+const CLAUDE_BASE = 'https://api.anthropic.com/v1';
+const CLAUDE_MODEL = 'claude-sonnet-5-5';
+const EFFORTS = ['low', 'medium', 'high'];
+const useClaude = () => !!(CFG.claudeKey && !(CFG.claudeDown && Date.now() < CFG.claudeDown));
+const claudeModel = () => CFG.claudeModel || CLAUDE_MODEL;
+// how much Claude works on an answer: live notes low (fast), study notes as set (medium by default), hard questions and their check high
+const studyEffort = () => CFG.studyEffort === 'high' ? 'high' : 'medium';
+const limName = () => useClaude() ? 'Claude' : 'Groq';
+const effortFor = opts => { const e = opts && opts.effort; if (EFFORTS.includes(e)) return e; return opts && opts.think ? 'high' : 'medium'; };
+async function claudeApi(path, body){
+  let r;
+  try { r = await fetch(CLAUDE_BASE + path, {method:body ? 'POST' : 'GET', headers:{'x-api-key':CFG.claudeKey, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true', ...(body ? {'Content-Type':'application/json'} : {})}, body:body ? JSON.stringify(body) : undefined}); }
+  catch { const e = new Error('Brak połączenia z Claude API (sieć albo blokada w przeglądarce).'); e.net = true; throw e; }
+  if (!r.ok){
+    let msg = ''; try { const j = await r.json(); msg = (j.error && (j.error.message || j.error.type)) || ''; } catch {}
+    const e = new Error('Błąd Claude API ' + r.status + (msg ? ': ' + String(msg).slice(0, 220) : '')); e.status = r.status; e.retryAfter = parseFloat(r.headers.get('retry-after')) || 0;
+    e.credit = /credit balance|billing|spend limit|usage limit/i.test(msg); throw e;
+  }
+  return r.json();
+}
+function claudeImg(u){
+  const m = String(u).match(/^data:(image\/(?:jpeg|png|gif|webp));base64,(.+)$/);
+  return m ? {type:'image', source:{type:'base64', media_type:m[1], data:m[2]}} : {type:'image', source:{type:'url', url:String(u)}};
+}
+async function chatClaude(system, user, onWait, opts){
+  const imgs = (opts && opts.images) || [], effort = effortFor(opts);
+  const content = imgs.length ? [...imgs.map(claudeImg), {type:'text', text:user}] : user;
+  const body = {model:claudeModel(), max_tokens:effort === 'high' ? 16000 : 8000, system, messages:[{role:'user', content}], thinking:{type:'adaptive'}, output_config:{effort}};
+  let tries = 0, j;
+  for (;;){
+    try { j = await claudeApi('/messages', body); break; }
+    catch (e){
+      if ((e.status === 429 || e.status === 529 || e.status >= 500) && ++tries <= 4){
+        const w = Math.max(e.retryAfter || 0, 4 * tries) + 1; onWait && onWait(Math.ceil(w)); await sleep(w * 1000); continue;
+      }
+      // a model that does not take these settings answers 400: once more, plainly
+      if (e.status === 400 && !e.credit && (body.thinking || body.output_config)){ delete body.thinking; delete body.output_config; continue; }
+      throw e;
+    }
+  }
+  LAST_MODEL = body.model; LAST_TOKENS = j.usage ? (j.usage.input_tokens || 0) + (j.usage.output_tokens || 0) : 0;
+  LAST_FINISH = j.stop_reason === 'max_tokens' ? 'length' : (j.stop_reason || '');
+  const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text || '').join('').trim();
+  return /^```[\w-]*\n[\s\S]*\n```$/.test(t) ? t.replace(/^```[\w-]*\n/, '').replace(/\n```$/, '').trim() : t;   // an answer wrapped whole in a code fence
+}
 async function chatInner(system, user, onWait, opts){
+  if (useClaude()){
+    try { return await chatClaude(system, user, onWait, opts); }
+    catch (e){
+      // a wrong key, an empty account or a long outage: Groq takes over (if there is a key), and the reason is said once
+      const hard = e.status === 401 || e.status === 403 || e.credit;
+      if (!CFG.sttKey || !(hard || e.net || e.status === 429 || e.status === 529 || e.status >= 500)) throw e;
+      if (hard){ CFG.claudeDown = Date.now() + 30 * 60000; saveCfg(); }
+      toast((e.status === 401 || e.status === 403 ? 'Klucz Claude nie działa' : e.credit ? 'Na koncie Claude skończyły się środki' : 'Claude chwilowo nie odpowiada') + '. Tym razem pisze model z Groq', 6000);
+    }
+  }
   const c = llmConf(), imgs = (opts && opts.images) || [], think = (opts && opts.think) || false;
   const content = imgs.length ? [{type:'text', text:user}, ...imgs.map(u => ({type:'image_url', image_url:{url:u}}))] : user;
   const body = {model:imgs.length ? opts.model : activeModel(c.model), messages:[{role:'system', content:system}, {role:'user', content}], temperature:0.2};
@@ -602,7 +658,7 @@ async function maybeNotes(force){
       if (!force){ const cut = Math.max(pending.lastIndexOf('. '), pending.lastIndexOf('? '), pending.lastIndexOf('! ')); if (cut > pending.length * 0.5) take = pending.slice(0, cut + 1); }
       const user = notesUser(L, take);
       let add;
-      try { add = await chat(notesSys(L), user); R.notesErr = ''; }
+      try { add = await chat(notesSys(L), user, null, {effort:'low'}); R.notesErr = ''; }
       catch (e){ R.notesErr = e.message; uiStatus(); R.notesHold = Date.now() + (e.daily ? 3600000 : Math.max((e.retryAfter || 0) * 1000, 15000)); if (force && (R.notesTries = (R.notesTries || 0) + 1) < 4){ await sleep(Math.max((e.retryAfter || 0) * 1000, 2500)); continue; } break; }
       const mark = trMark(L, L.notedChars || 0, take.length);
       L.notedChars = (L.notedChars || 0) + take.length; R.lastNotesAt = Date.now();
@@ -1822,7 +1878,7 @@ async function askNotes(kind, id, q){
   const out = () => $('#askout');
   if (out()){ out().className = 'ask-out mute'; out().textContent = 'Szukam w notatkach…'; }
   try {
-    const a = await chat(Q ? SYS_ASK_STUDY : SYS_ASK, 'Pytanie: ' + q.trim() + '\n\n' + (Q ? 'Notatka do nauki' : 'Notatki') + ':\n<<<\n' + condenseNotes(Q ? Q.src : src, 10000) + '\n>>>', sec => { if (out()) out().textContent = 'Szukam w notatkach… Czekam ' + sec + ' s na limit Groq'; });
+    const a = await chat(Q ? SYS_ASK_STUDY : SYS_ASK, 'Pytanie: ' + q.trim() + '\n\n' + (Q ? 'Notatka do nauki' : 'Notatki') + ':\n<<<\n' + condenseNotes(Q ? Q.src : src, 10000) + '\n>>>', sec => { if (out()) out().textContent = 'Szukam w notatkach… Czekam ' + sec + ' s na limit ' + limName(); });
     // source markers from the answer become "{@@lecture:index}", which askHtml turns into source buttons; unknown ones go
     const body = Q ? a.trim().replace(/\{\s*@([\d.]+)\s*\}/g, (m, k) => { const r = Q.map['@' + k]; return r ? '{@@' + r[0] + ':' + r[1] + '}' : ''; }).replace(/\{\?\}|\{W\}/g, '') : a.trim();
     ASK[key] = '**' + q.trim().replace(/\*/g, '') + '**\n\n' + body;
@@ -2992,7 +3048,7 @@ const LV_COST = {min:[1, 2], tok:15000};
 function lvNote(lv, n, notesOnly){
   const hard = lv === 3 ? n : lv === 'mix' ? lvPlan('mix', n).filter(x => x[0] === 3).reduce((a, x) => a + x[1], 0) : 0;
   const parts = [];
-  if (hard) { const b = Math.ceil(hard / LV_BATCH[3]); parts.push('Trudne układają się dłużej i każde sprawdza drugi model: ok. ' + b * LV_COST.min[0] + '–' + b * LV_COST.min[1] + ' min i ok. ' + Math.round(b * LV_COST.tok / 1000) + ' tys. tokenów' + (b > 1 ? ' na ' + hard + ' pytań' : '') + ' z dziennego limitu 200 tys.'); }
+  if (hard) { const b = Math.ceil(hard / LV_BATCH[3]); parts.push('Trudne układają się dłużej i każde sprawdza drugi model: ok. ' + b * LV_COST.min[0] + '–' + b * LV_COST.min[1] + ' min' + (useClaude() ? (b > 1 ? ' na ' + hard + ' pytań' : '') + '.' : ' i ok. ' + Math.round(b * LV_COST.tok / 1000) + ' tys. tokenów' + (b > 1 ? ' na ' + hard + ' pytań' : '') + ' z dziennego limitu 200 tys.')); }
   if (hard && notesOnly) parts.push('Trudne pytania wychodzą najlepiej z opracowania do nauki, podręcznika albo ustawy.');
   return parts.join(' ');
 }
@@ -3141,7 +3197,7 @@ async function makeQuiz(arg){
       const prev = [...kept, ...added];
       const avoid = prev.length ? '\n\nTe pytania już są, ułóż inne:\n' + prev.slice(lv === 3 ? -15 : -40).map(it => '- ' + it.q.slice(0, lv === 3 ? 90 : 140)).join('\n') : '';
       try {
-        const fresh = (await levelBatch(lv, ask, Q, avoid, sec => { msg.textContent = head + prog + '… Czekam ' + sec + ' s na limit Groq'; }, rej)).filter(it => !have.has(qk(it.q)) && have.add(qk(it.q)));
+        const fresh = (await levelBatch(lv, ask, Q, avoid, sec => { msg.textContent = head + prog + '… Czekam ' + sec + ' s na limit ' + limName(); }, rej)).filter(it => !have.has(qk(it.q)) && have.add(qk(it.q)));
         const use = fresh.slice(0, cnt - got); added.push(...use); got += use.length;
         if (!fresh.length && lv !== 3) break;
       } catch (e){ if (e.retry && tries < 4) continue; fail = e; break outer; }   // an unreadable reply: once more
@@ -3453,7 +3509,7 @@ async function readImport(){
   IMP.busy = true; IMP.err = ''; render();
   const user = 'Dzisiaj jest ' + todayYmd() + '.' + (IMP.text ? '\n\nTekst z notatnika:\n<<<\n' + IMP.text.slice(0, 8000) + '\n>>>' : '') + (IMP.images.length ? '\n\nZrzuty ekranu z notatnika są w załączniku.' : '');
   try {
-    const wait = sec => { const m = $('#impmsg'); if (m) m.textContent = 'Czekam ' + sec + ' s na limit Groq'; };
+    const wait = sec => { const m = $('#impmsg'); if (m) m.textContent = 'Czekam ' + sec + ' s na limit ' + limName(); };
     const out = await chat(SYS_IMPORT, user, wait, IMP.images.length ? {images:IMP.images, model:CFG.visionModel || 'qwen/qwen3.8-27b'} : null);
     IMP.items = importItems(parseJsonObj(out).items || []);
   } catch (e){ IMP.err = 'Nie udało się odczytać: ' + e.message; }
@@ -3917,7 +3973,7 @@ const fmtChars = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mln 
 function matMeta(m){
   if (m.ocr){
     const o = m.ocr, part = o.done + ' z ' + o.total;
-    if (o.state === 'run') return 'Odczytuję tekst ze slajdów: ' + part + (o.wait === 'rec' ? ' · wstrzymane na czas nagrywania' : typeof o.wait === 'number' ? ' · czekam na limit Groq (' + o.wait + ' s)' : '');
+    if (o.state === 'run') return 'Odczytuję tekst ze slajdów: ' + part + (o.wait === 'rec' ? ' · wstrzymane na czas nagrywania' : typeof o.wait === 'number' ? ' · czekam na limit ' + limName() + ' (' + o.wait + ' s)' : '');
     if (o.err === 'limit') return 'Wstrzymane na dzienny limit Groq: odczytano ' + part + ' slajdów. Dokończ jutro.';
     return (o.err ? 'Zatrzymane (' + o.err + ')' : 'Przerwane') + ': odczytano ' + part + ' slajdów.';
   }
@@ -4063,7 +4119,7 @@ async function runOcr(mid){
       m.ocr.wait = '';
       const n = m.ocr.todo[0];
       const img = await slideJpeg(doc, n);
-      const out = await chat(SYS_OCR, 'Slajd ' + n + ' z ' + m.pages + '.', sec => { m.ocr.wait = sec; ocrUi(m); }, {images:[img], model:ocrModel(), imgTok:ocrTok() - 300});
+      const out = await chat(SYS_OCR, 'Slajd ' + n + ' z ' + m.pages + '.', sec => { m.ocr.wait = sec; ocrUi(m); }, {images:[img], model:ocrModel(), imgTok:ocrTok() - 300, effort:'low'});
       m.ocr.wait = '';
       if (LAST_TOKENS) CFG.ocrTok = Math.round(CFG.ocrTok ? CFG.ocrTok * 0.7 + LAST_TOKENS * 0.3 : LAST_TOKENS);     // learn the real cost of a slide
       const c = ocrChunk(out, n);
@@ -4267,7 +4323,7 @@ function groupSlides(chunks){
 }
 async function groupSlidesAI(chunks){
   const list = chunks.map(c => c.slide + ': ' + c.text.replace(/\s+/g, ' ').slice(0, 110)).join('\n');
-  const out = await chat(SYS_GROUP, list.slice(0, 7000));
+  const out = await chat(SYS_GROUP, list.slice(0, 7000), null, {effort:'low'});
   const j = parseJsonObj(out), by = new Map(chunks.map(c => [c.slide, c]));
   return (j.topics || []).map(t => {
     const sl = (t.slides || []).map(Number).filter(n => by.has(n));
@@ -4461,7 +4517,7 @@ async function runStudy(L){
       const t = S.topics[i]; if (t.done) continue;
       S.cur = i; uiStudy(L);
       const req = await topicRequest(L, t);
-      const raw = await chat(SYS_STUDY, req.user, sec => { S.msg = 'Czekam ' + sec + ' s na limit Groq'; uiStudy(L, true); });
+      const raw = await chat(SYS_STUDY, req.user, sec => { S.msg = 'Czekam ' + sec + ' s na limit ' + limName(); uiStudy(L, true); }, {effort:studyEffort()});
       S.msg = '';
       const sp = splitEvents(raw); addAutoEvents(L, sp.events);
       t.md = finishTopic(cleanStudy(sp.notes), req, t, S.refs);
@@ -4588,6 +4644,7 @@ function vSettings(){
     '<label class="lbl" for="sttKey">Klucz</label><input id="sttKey" type="password" value="' + esc(CFG.sttKey) + '" placeholder="gsk_…" autocomplete="off" autocapitalize="off" spellcheck="false">' +
     '<label class="lbl" for="sttBase">Adres API</label><input id="sttBase" value="' + esc(CFG.sttBase) + '" autocapitalize="off" spellcheck="false" inputmode="url">' +
     '<div class="row-btns" style="margin-top:20px"><button class="btn pri" data-act="test">Zapisz i sprawdź</button></div><div id="testmsg" class="mute" style="margin-top:12px"></div></section>' +
+    claudePanel() +
     '<section class="panel"><h2 class="panel-title">Notatki i transkrypcja</h2>' +
     '<label class="lbl" for="sttModel">Model transkrypcji</label><input id="sttModel" list="sttList" value="' + esc(CFG.sttModel) + '" autocapitalize="off" spellcheck="false"><datalist id="sttList"></datalist>' +
     '<label class="lbl" for="llmModel">Model notatek</label><input id="llmModel" list="llmList" value="' + esc(CFG.llmModel) + '" autocapitalize="off" spellcheck="false"><datalist id="llmList"></datalist>' +
@@ -4604,6 +4661,24 @@ function vSettings(){
     '<section class="panel"><h2 class="panel-title">Wersja aplikacji</h2><p class="help" style="margin-top:0">' + esc(verLabel(APP_VERSION)) + '. Aplikacja aktualizuje się sama, gdy wrócisz do ekranu głównego albo zamkniesz ją i otworzysz ponownie.</p><div class="row-btns"><button class="btn sec sm" data-act="forceupd">' + icon('redo') + 'Sprawdź aktualizację</button></div></section>';
 }
 
+function claudePanel(){
+  const down = CFG.claudeKey && CFG.claudeDown && Date.now() < CFG.claudeDown;
+  return '<section class="panel"><h2 class="panel-title">Claude do notatek i fiszek</h2><p class="help" style="margin-top:0">Opcjonalnie. Z kluczem Claude notatki, opracowania i fiszki pisze Claude Sonnet 5.5, a transkrypcja dalej idzie przez Groq. Klucz tworzysz na console.anthropic.com, płacisz za zużycie. Zostaje tylko w tej przeglądarce i trafia wyłącznie do api.anthropic.com.</p>' +
+    '<label class="lbl" for="claudeKey">Klucz Claude</label><input id="claudeKey" type="password" value="' + esc(CFG.claudeKey || '') + '" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+    '<label class="lbl" for="seff">Opracowanie do nauki</label><select id="seff"><option value="medium"' + (studyEffort() === 'medium' ? ' selected' : '') + '>Staranne</option><option value="high"' + (studyEffort() === 'high' ? ' selected' : '') + '>Najstaranniejsze, ok. 2× drożej</option></select>' +
+    '<div class="row-btns" style="margin-top:20px"><button class="btn pri" data-act="testclaude">Zapisz i sprawdź</button></div><div id="claudemsg" class="' + (down ? 'err' : 'mute') + '" style="margin-top:12px">' + (down ? 'Claude był niedostępny (klucz albo środki na koncie), więc przez chwilę pisze Groq. „Zapisz i sprawdź” spróbuje od razu.' : '') + '</div></section>';
+}
+async function testClaude(){
+  readSettingsForm(); const m = $('#claudemsg'); if (!m) return;
+  if (!CFG.claudeKey){ m.className = 'mute'; m.textContent = 'Bez klucza Claude notatki i fiszki pisze model z Groq.'; return; }
+  m.className = 'mute'; m.textContent = 'Sprawdzam…';
+  try {
+    const j = await claudeApi('/models?limit=100'); const ids = (j.data || []).map(x => x.id);
+    CFG.claudeDown = 0; saveCfg();
+    m.className = !ids.length || ids.includes(claudeModel()) ? 'okc' : 'err';
+    m.textContent = !ids.length || ids.includes(claudeModel()) ? 'Działa. Notatki i fiszki pisze teraz Claude Sonnet 5.5.' : 'Klucz działa, ale model ' + claudeModel() + ' nie jest dostępny na tym koncie.';
+  } catch (e){ m.className = 'err'; m.textContent = e.status === 401 ? 'Klucz Claude jest nieprawidłowy.' : e.message; }
+}
 async function fillStorage(){
   const el = $('#stor'); if (!el) return;
   let audio = 0, photos = 0, lects = 0;
@@ -4628,6 +4703,8 @@ function readSettingsForm(){
   if (v('sttModel')) CFG.sttModel = v('sttModel'); if (v('llmModel')) CFG.llmModel = v('llmModel');
   if ($('#nstyle')) CFG.noteStyle = $('#nstyle').value;
   if ($('#gladiaKey')) CFG.gladiaKey = $('#gladiaKey').value.trim();
+  if ($('#claudeKey')){ const k = $('#claudeKey').value.trim(); if (k !== (CFG.claudeKey || '')) CFG.claudeDown = 0; CFG.claudeKey = k; }
+  if ($('#seff')) CFG.studyEffort = $('#seff').value;
   if ($('#every')) CFG.notesEveryMin = parseInt($('#every').value, 10) || 3; if ($('#amode')) CFG.audioMode = $('#amode').value;
   if ($('#llmSame')) CFG.llmSame = $('#llmSame').checked; if (v('llmBase') !== null){ if (!v('llmBase') || baseOk(v('llmBase'))) CFG.llmBase = v('llmBase').replace(/\/+$/, ''); else bad.push('llmBase'); } if (v('llmKey') !== null) CFG.llmKey = v('llmKey');
   if (CFG.audioMode !== 'auto') CFG.autoWav = false;
@@ -4659,7 +4736,7 @@ async function finishLecture(L, redo){
       if (rest.length > 6000){ const cut = Math.max(take.lastIndexOf('. '), take.lastIndexOf('? '), take.lastIndexOf('! ')); if (cut > 3000) take = take.slice(0, cut + 1); }
       const user = notesUser(L, take);
       const pct = Math.round(before / Math.max(1, full.length) * 100);
-      const sp = splitEvents(await chat(notesSys(L), user, sec => { msg.textContent = 'Piszę notatki… ' + pct + '%. Czekam ' + sec + ' s na limit Groq'; }));
+      const sp = splitEvents(await chat(notesSys(L), user, sec => { msg.textContent = 'Piszę notatki… ' + pct + '%. Czekam ' + sec + ' s na limit ' + limName(); }, {effort:'low'}));
       const add = cleanStudy(sp.notes); addAutoEvents(L, sp.events);
       L.notedChars = before + take.length; if (add && !/^BRAK\.?$/i.test(add.trim())) L.notes = (L.notes ? L.notes + '\n\n' : '') + trMark(L, before, take.length) + '\n' + add.trim();
       await DB.put(L);
@@ -4849,6 +4926,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'finish' && L) finishLecture(L, false);
   else if (act === 'redo' && L){ if (confirm('Napisać notatki od nowa z zapisanej transkrypcji?')) finishLecture(L, true); }
   else if (act === 'test') testConn();
+  else if (act === 'testclaude') testClaude();
   else if (act === 'savecfg'){ const bad = readSettingsForm(); if (bad.length){ const m = $('#testmsg'); if (m){ m.className = 'err'; m.textContent = BASE_MSG + '. Ten adres nie został zapisany.'; } toast(BASE_MSG, 4000); } else toast('Zapisane'); }
   else if (act === 'export'){
     const ok = await saveFile(new Blob([archiveJson()], {type:'application/json'}), 'slucham-archiwum-' + new Date().toISOString().slice(0, 10) + '.json');
@@ -5170,7 +5248,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-07.58';
+const APP_VERSION = '2026-12-07.59';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

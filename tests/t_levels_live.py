@@ -1,5 +1,6 @@
 # Manual check of the question levels on the real Groq model (v.57). Mocks only test the mechanics; this tells whether
 # easy, medium and hard questions really differ. Needs GROQ_API_KEY and the test server on :8766.
+# With CLAUDE_API_KEY set as well, the questions (and the blind classification) go through Claude Sonnet 5.5.
 #   GROQ_API_KEY=gsk_... python3 tests/t_levels_live.py [per_level]
 # Material: Kodeks cywilny art. 82-88 (wady oświadczenia woli) and 117-120 (przedawnienie), tests/fixtures/kc-wybrane.txt.
 # Prints per level: questions kept, rejected (and why), median length; then a blind classification: a separate request
@@ -9,8 +10,9 @@ import asyncio, json, os, sys, random, statistics
 from playwright.async_api import async_playwright
 import cspwait  # noqa: F401
 
-KEY = os.environ.get('GROQ_API_KEY')
-if not KEY: sys.exit('GROQ_API_KEY not set')
+KEY = os.environ.get('GROQ_API_KEY') or ''
+CKEY = os.environ.get('CLAUDE_API_KEY') or ''
+if not KEY and not CKEY: sys.exit('GROQ_API_KEY or CLAUDE_API_KEY not set')
 PER = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 URL = os.environ.get('LV_URL', 'http://localhost:8766/index.html')
 ONLY = [int(x) for x in os.environ.get('LV_ONLY', '1,2,3').split(',')]   # e.g. LV_ONLY=3 for the hard ones alone (no classification then)
@@ -32,7 +34,7 @@ async def main():
         page = await ctx.new_page(); errs = []
         page.on('pageerror', lambda e: errs.append(str(e)))
         await page.goto(URL)
-        await page.evaluate("k => { localStorage.clear(); localStorage.setItem('slucham_cfg', JSON.stringify({sttKey:k, keyOk:true, courses:{}})); }", KEY)
+        await page.evaluate("k => { localStorage.clear(); localStorage.setItem('slucham_cfg', JSON.stringify({sttKey:k[0], claudeKey:k[1], keyOk:true, courses:{}})); }", [KEY, CKEY])
         await page.reload(); await page.wait_for_function('!!DB.db')
         res = await page.evaluate("""async ([arts, per, only]) => {
           const map = Object.create(null), parts = [];
