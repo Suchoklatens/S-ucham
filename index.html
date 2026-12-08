@@ -964,6 +964,67 @@ html.rd-open,html.rd-open body{overflow:hidden;overscroll-behavior:none}
 .rd-th.t-dark{background:#121212;color:#DDD8CF}
 .rd-th.on{outline:2px solid var(--ink);outline-offset:1px}
 @media (prefers-reduced-motion: reduce){.rd,.rd-top,.rd-bot{transition:none}.rd-page.fade{animation:none}}
+/* lessons (v.71): flashcards that teach – kind of a new set, the lesson screen, explanation and exercise cards */
+.qk-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 12px}
+.qk-tile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:0;height:auto;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left;font:inherit;white-space:normal}
+.qk-tile svg{width:20px;height:20px;color:var(--ink2);margin-bottom:4px}
+.qk-tile b{font-size:15px;line-height:20px;font-weight:600}
+.qk-tile small{font-size:12.5px;line-height:17px;color:var(--ink2)}
+.qk-tile.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);background:var(--raised)}
+.set-ic.ln-ic{background:color-mix(in srgb,#f2c14e 22%,var(--card));color:color-mix(in srgb,#b8860b 80%,var(--ink))}
+.ln-dots{display:flex;gap:4px;margin:14px 2px 4px}
+.ln-dots i{flex:1;height:4px;border-radius:2px;background:var(--line);transition:background .3s var(--ease)}
+.ln-dots i.on{background:var(--ink2)}
+.ln-dots i.cur{background:color-mix(in srgb,var(--ink2) 45%,var(--line))}
+.ln-wrap .mini-h{display:flex;align-items:center;gap:6px}
+.ln-wrap .mini-h svg{width:15px;height:15px}
+.fc-wrap.ln-calm{animation:none}
+.ln-card{min-height:0;gap:14px}
+.ln-title{margin:0;font:600 23px/1.25 var(--serif);color:var(--ink)}
+.ln-part p,.ln-ex p{margin:2px 0 0;font-size:16px;line-height:24px;color:var(--ink)}
+.ln-lab{display:block;font-size:12.5px;line-height:16px;color:var(--ink3)}
+.ln-keys{font-weight:600}
+.ln-ex{background:var(--raised);border-radius:14px;padding:12px 14px}
+.ln-ex p{font-size:15px;line-height:22px}
+.ln-card .q-src{margin-top:0}
+.ln-btns{display:grid;grid-template-columns:1fr 1.25fr;gap:10px;margin-top:12px}
+.ln-btns .btn{width:100%;min-height:52px}
+.ln-sent{margin:0;font-size:19px;line-height:30px;color:var(--ink)}
+.ln-gap{display:inline-block;min-width:96px;margin:0 3px;padding:0 6px;border-bottom:2px solid var(--ink2);text-align:center;font-weight:600;line-height:26px}
+.ln-gap.ok{border-color:var(--ok);color:var(--ok)}
+.ln-gap.rev{border-color:var(--danger)}
+.ln-gap.bad{border-color:var(--danger);color:var(--danger);text-decoration:line-through}
+.ln-hint{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:14px;line-height:20px;color:var(--ink2)}
+.ln-hint svg{flex:none;width:16px;height:16px;margin-top:2px;color:color-mix(in srgb,#b8860b 80%,var(--ink))}
+.ln-bank{display:flex;flex-wrap:wrap;gap:8px}
+.ln-bank .sx-opt{min-height:44px;padding:8px 14px;font-size:15px}
+.ln-bank .sx-opt.ok{background:color-mix(in srgb,var(--ok) 14%,var(--card));border-color:var(--ok);font-weight:600;opacity:1}
+.ln-bank .sx-opt.bad{background:color-mix(in srgb,var(--danger) 10%,var(--card));border-color:var(--danger);text-decoration:line-through;opacity:.8}
+.ln-bank .sx-opt:disabled:not(.ok):not(.bad){opacity:.45}
+.ln-try,.ln-note{margin:0;font-size:14px;line-height:20px;color:var(--ink2)}
+.ln-try{color:color-mix(in srgb,var(--danger) 75%,var(--ink))}
+.ln-card .sx-res{margin-top:0}
+.ln-card .sx-next{margin-top:4px}
+.ln-list{display:flex;flex-direction:column;gap:8px}
+.ln-row{display:flex;align-items:center;gap:12px;width:100%;min-height:0;height:auto;padding:12px 14px;text-align:left;font:inherit;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--ink)}
+.ln-row>svg:last-child{flex:none;width:16px;height:16px;color:var(--ink3)}
+.ln-num{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--raised);font-size:14px;font-weight:600;color:var(--ink2)}
+.ln-row.done .ln-num{background:color-mix(in srgb,var(--ok) 18%,var(--card));color:var(--ok)}
+.ln-rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ln-rt b{font-size:15.5px;line-height:21px;font-weight:600}
+.ln-state{display:flex;align-items:center;gap:5px;font-size:13px;line-height:18px;color:var(--ink2)}
+.ln-state.ok{color:var(--ok)}
+.ln-state svg{width:14px;height:14px}
+.ln-spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--ink2);border-radius:50%;animation:btnspin .8s linear infinite}
+.ln-fin{text-align:center}
+.ln-fin h2{margin:6px 0 4px;font:600 22px/1.3 var(--serif)}
+.ln-fin p{margin:0 0 8px}
+.ln-fin-ic{display:grid;place-items:center;width:56px;height:56px;margin:4px auto 0;border-radius:50%;background:color-mix(in srgb,var(--ok) 16%,var(--card));color:var(--ok)}
+.ln-fin-ic svg{width:28px;height:28px}
+.ln-done{list-style:none;margin:6px 0 14px;padding:0;text-align:left;display:flex;flex-direction:column;gap:6px}
+.ln-done li{display:flex;gap:8px;align-items:flex-start;font-size:15px;line-height:21px}
+.ln-done svg{flex:none;width:16px;height:16px;margin-top:2px;color:var(--ok)}
+.ln-all{color:var(--ink2)}
 </style>
 </head>
 <body>
@@ -979,6 +1040,6 @@ html.rd-open,html.rd-open body{overflow:hidden;overscroll-behavior:none}
 <input type="file" id="deckf" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="notesf" hidden><!-- no accept: the iPhone greys out .md files it does not know as text; the app checks the file itself -->
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-08.70"></script>
+<script src="app.js?v=2026-12-08.71"></script>
 </body>
 </html>

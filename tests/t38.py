@@ -66,7 +66,7 @@ async def main():
         # ---- the picker on a subject without questions
         await page.evaluate("go('quiz', {kind:'course', course:'Prawo karne'})")
         txt = await page.inner_text('#qpick')
-        ok('picker: "Z czego zrobić fiszki?" with groups', all(x in txt for x in ['Z czego zrobić fiszki?', 'Notatki z zajęć', 'Prezentacje', 'Podręczniki', 'Ustawy', 'W1 Teorie kary', 'Podręcznik prawa karnego', 'Kodeks karny']), txt[:400])
+        ok('picker: "Nowy zestaw fiszek" with groups', all(x in txt for x in ['Nowy zestaw fiszek', 'Sprawdzające', 'Do nauki', 'Notatki z zajęć', 'Prezentacje', 'Podręczniki', 'Ustawy', 'W1 Teorie kary', 'Podręcznik prawa karnego', 'Kodeks karny']), txt[:400])
         checked = await page.evaluate("[...document.querySelectorAll('#qpick input:checked')].map(i => i.dataset.qp)")
         ok('by default all class notes of the subject are ticked, materials not', sorted(checked) == ['L:K1', 'L:K2'], checked)
         ok('one button: "Ułóż 15 pytań"', 'Ułóż 15 pytań' in await page.inner_text('#qpgo'))

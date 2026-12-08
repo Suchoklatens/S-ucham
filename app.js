@@ -1783,7 +1783,7 @@ const showTr = t => String(t || '').split(IMP_OPEN).join('[ważne]').split(IMP_C
 let VIEW = {name:'home', arg:null};
 const FILTER = {q:'', course:''};
 // how deep a screen is: going deeper slides the new one in from the right, going back from the left
-const viewDepth = (name, arg) => name === 'home' ? 0 : name === 'quiz' ? (arg && arg.kind === 'lecture' ? 3 : 2) : name === 'qset' ? (arg && arg.kind === 'lecture' && !arg.from ? 4 : 3) : name === 'lecture' || name === 'evform' || name === 'evimport' ? 2 : name === 'edit' ? 3 : 1;
+const viewDepth = (name, arg) => name === 'home' ? 0 : name === 'quiz' ? (arg && arg.kind === 'lecture' ? 3 : 2) : name === 'qset' || name === 'learn' ? (arg && arg.kind === 'lecture' && !arg.from ? 4 : 3) : name === 'lecture' || name === 'evform' || name === 'evimport' ? 2 : name === 'edit' ? 3 : 1;
 let NAV_ANIM = 'fade';     // set by go(): the next render plays the page entrance; plain re-renders do not
 function go(name, arg){
   hideBack();
@@ -1799,6 +1799,7 @@ function render(){
   else if (VIEW.name === 'edit') html = vEdit(LECT.find(l => l.id === VIEW.arg));
   else if (VIEW.name === 'quiz') html = vQuiz(VIEW.arg);
   else if (VIEW.name === 'qset') html = vSet(VIEW.arg);
+  else if (VIEW.name === 'learn') html = vLearn(VIEW.arg);
   else if (VIEW.name === 'review') html = vReview();
   else if (VIEW.name === 'course') html = vCourse(VIEW.arg);
   else if (VIEW.name === 'cal') html = vCal();
@@ -2739,14 +2740,14 @@ function vQuiz(arg){
   }
   const study = willStudyQuiz(arg);
   const body = q && q.items.length
-    ? exam + setsHtml(arg, q) +
+    ? exam + learnHtml(arg) + setsHtml(arg, q) +
       '<div class="row-btns set-new"><button class="btn sec" data-act="' + (quizOptions(arg).length ? 'qpopen' : 'quizgen') + '">' + icon('plus') + 'Nowy zestaw fiszek</button></div>' +
-      (QPICK_OPEN[qKey(arg)] ? quizPickerHtml(arg, false) : '') + modePanel() +
+      (QPICK_OPEN[qKey(arg)] ? quizPickerHtml(arg, false) : '') + (QPICK_OPEN[qKey(arg)] && QKIND[qKey(arg)] === 'learn' ? '' : modePanel()) +
       '<section class="panel set-algo"><h2 class="panel-title">Powtórka ze wszystkich zestawów</h2><p class="help">Pytania ze wszystkich zestawów ' + (arg.kind === 'course' ? 'tego przedmiotu' : 'tego wykładu') + ' wracają wtedy, gdy algorytm FSRS uzna, że czas je odświeżyć: im lepiej pamiętasz, tym później.</p>' +
       lvFilter(q, flt) + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (flt ? ' – ' + LV_NAME[flt].toLowerCase() : '') + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button>' + rejHtml(arg) + '</section>' +
       '<p class="help">' + (q.from === 'mix' ? 'Pytania powstały z wybranych źródeł. Stuknij źródło przy odpowiedzi, żeby zobaczyć cały fragment.' : q.from === 'study' ? 'Pytania powstały z opracowania do nauki. Stuknij źródło przy odpowiedzi, żeby zobaczyć fragment podręcznika, ustawy albo slajdu.' : 'Pytania powstały tylko z notatek z zajęć, więc mają te same ograniczenia co notatki.' + (study ? ' Jest już opracowanie do nauki: nowy zestaw ułoży pytania z niego, ze źródłami.' : '')) + '</p>' +
       '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word – wszystkie</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki – wszystkie</button></div>'
-    : (arg.kind === 'course' ? setsHtml(arg, null) : '') + (quizOptions(arg).length ? quizPickerHtml(arg, true) + modePanel() : '<section class="panel notice">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), quizN(arg), true)) + '</p><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Pytania zapiszą się jako zestaw fiszek, do którego zawsze możesz wrócić. Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>');
+    : learnHtml(arg) + (arg.kind === 'course' ? setsHtml(arg, null) : '') + (quizOptions(arg).length ? quizPickerHtml(arg, true) + (QKIND[qKey(arg)] === 'learn' ? '' : modePanel()) : '<section class="panel notice">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), quizN(arg), true)) + '</p><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Pytania zapiszą się jako zestaw fiszek, do którego zawsze możesz wrócić. Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>');
   return '<header class="top">' + backBtn + '</header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + body + '<div id="msg" class="mute" style="margin-top:12px"></div>';
 }
 /* ---------- sets of flashcards (v.67): each "Ułóż pytania" / "Nowy zestaw" is a set kept in the "Powtórka" archive ---------- */
@@ -3007,10 +3008,10 @@ async function flipCard(el){
 // The card leaves before the next one comes: known – it lifts away with confetti; not yet – it wobbles and drops back
 // into the pile, with a quiet grey note saying when it comes back. Without motion (system setting) it just changes.
 let CARD_LEAVING = false, RENDER_STILL = false;     // still: next card only, the rest of the screen does not fade in again
-async function cardExit(btn, g){
+async function cardExit(btn, g, o = {}){
   if (CARD_LEAVING) return false;
   haptic();
-  const card = $('.fc') || $('.sx-card'), grade = btn.closest('.fc-grade');
+  const card = o.card || $('.fc') || $('.sx-card'), grade = o.grade || btn.closest('.fc-grade');
   if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
   CARD_LEAVING = true; if (grade) grade.style.pointerEvents = 'none';
   try {
@@ -3019,7 +3020,7 @@ async function cardExit(btn, g){
       confetti(btn);
       a = card.animate([{transform:'none', opacity:1}, {transform:'translateY(-14px) scale(1.02)', opacity:1, offset:.3}, {transform:'translateY(-90px) scale(.96)', opacity:0}], {duration:420, easing:'cubic-bezier(.4,0,.2,1)', fill:'forwards'});
     } else {
-      backNote(card, btn.dataset.round ? 'Jeszcze raz na końcu' : 'Wróci na końcu nauki');
+      backNote(card, o.note || (btn.dataset.round ? 'Jeszcze raz na końcu' : 'Wróci na końcu nauki'));
       a = card.animate([
         {transform:'none', opacity:1},
         {transform:'translateX(-7px) rotate(-1.2deg)', opacity:1, offset:.14},
@@ -3935,7 +3936,7 @@ async function levelBatch(lv, ask, Q, avoid, onWait, rej){
   return items;
 }
 /* ---------- what the flashcards are made from: any mix of class notes, presentations, books and statutes ---------- */
-const QPICK = Object.create(null), QPICK_OPEN = Object.create(null), QPICK_N = Object.create(null), QPICK_LV = Object.create(null);
+const QPICK = Object.create(null), QPICK_OPEN = Object.create(null), QPICK_N = Object.create(null), QPICK_LV = Object.create(null), QKIND = Object.create(null);   // QKIND: 'test' (checking questions) or 'learn' (lessons), this session
 // measured on Groq's free plan (gpt-oss-120b): a batch of 4 hard questions with its check
 const LV_COST = {min:[1, 2], tok:15000};
 // minutes for n hard questions, growing with every question (per question: Groq ~15–30 s measured, Claude estimated)
@@ -4014,7 +4015,14 @@ function quizPickerHtml(arg, first){
     return '<div class="qp-group"><div class="qp-head"><span>' + lab + '</span>' + (rows.length > 1 ? '<button class="linkish" data-act="qpall" data-g="' + g + '">' + (all ? 'odznacz' : 'zaznacz') + ' wszystkie</button>' : '') + '</div>' +
       rows.map(o => '<label class="qp-row"><input type="checkbox" data-qp="' + esc(o.id) + '"' + (sel.has(o.id) ? ' checked' : '') + '><span class="qp-main"><span class="qp-name">' + esc(o.name) + '</span><span class="qp-meta">' + esc(o.meta) + '</span></span></label>').join('') + '</div>';
   }).join('');
-  return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Z czego zrobić fiszki?</h2><p class="help">Zaznacz źródła. Pytania powstaną tylko z nich, a przy każdej odpowiedzi będzie źródło. Z dużej książki biorę za każdym razem kolejne fragmenty, a gdy zaznaczysz też notatki – fragmenty pasujące do wykładu.</p>' + groups + qpLawHtml(arg, opts) +
+  const learn = QKIND[qKey(arg)] === 'learn';
+  const kindSeg = '<div class="qk-seg" role="radiogroup" aria-label="Rodzaj fiszek">' + [['test', 'cap', 'Sprawdzające', 'Pytania o to, co już umiesz'], ['learn', 'bulb', 'Do nauki', 'Krótkie lekcje, które tłumaczą notatki']].map(([k, ic, t, d]) =>
+    '<button role="radio" aria-checked="' + (learn === (k === 'learn')) + '" class="qk-tile' + (learn === (k === 'learn') ? ' on' : '') + '" data-act="qkind" data-k="' + k + '">' + icon(ic) + '<b>' + t + '</b><small>' + d + '</small></button>').join('') + '</div>';
+  if (learn) return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Nowy zestaw fiszek</h2>' + kindSeg + '<p class="help">Zaznacz źródła. Z nich powstaną lekcje po kilka pojęć: najpierw wyjaśnienie, potem łatwe ćwiczenie z podpowiedzią.</p>' + groups +
+    '<div class="qp-foot"><p class="qp-lvnote">Pierwszą lekcję przygotuję od razu, kolejne w trakcie nauki. Jedna lekcja kosztuje mniej więcej tyle, co jedna seria pytań.</p>' +
+      '<div class="qp-go">' + (first ? '' : '<button class="btn sec" data-act="qpclose">Anuluj</button>') + '<button class="btn pri" data-act="learngen" id="qpgo"' + (sel.size ? '' : ' disabled') + '>' + icon('bulb') + 'Ułóż lekcje</button></div>' +
+      '<p class="qp-note" id="qpcount">' + qpCount(sel) + '</p></div></section>';
+  return '<section class="panel qpick" id="qpick"><h2 class="panel-title">Nowy zestaw fiszek</h2>' + kindSeg + '<p class="help">Zaznacz źródła. Pytania powstaną tylko z nich, a przy każdej odpowiedzi będzie źródło. Z dużej książki biorę za każdym razem kolejne fragmenty, a gdy zaznaczysz też notatki – fragmenty pasujące do wykładu.</p>' + groups + qpLawHtml(arg, opts) +
     '<div class="qp-foot">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), n, qpNotesOnly(sel))) + '</p>' +
       '<div class="qp-count"><div class="qp-count-l"><label for="qpn">Liczba pytań</label><span class="qp-hint" id="qpmax">' + qpMaxText(n, max, room) + '</span></div>' +
         '<div class="stepper"><button class="icon-btn" data-act="qpn" data-d="-1" aria-label="Mniej pytań"' + (n <= 1 ? ' disabled' : '') + '>−</button>' +
@@ -4086,15 +4094,15 @@ async function quizMixSource(arg, sel){
   }
   return {src:parts.join('\n\n'), map, seen, from:mats.length ? 'mix' : lects.some(studyReady) ? 'study' : 'notes'};
 }
-async function makeQuiz(arg){
+async function makeQuiz(arg, over){   // over: {Q, n, plan, title} – the questions to check one lesson
   const T = quizTarget(arg), msg = $('#msg') || {};
-  const n = quizN(arg);
+  const n = over ? Math.max(1, Math.min(over.n, quizRoom(arg))) : quizN(arg);
   if (quizRoom(arg) <= 0){ msg.className = 'err'; msg.textContent = 'Masz już ' + QUIZ_MAX + ' pytań w zestawach – usuń stary zestaw, żeby zrobić miejsce.'; return; }
   const {sel, opts} = quizPick(arg);
-  if (opts.length && !sel.size){ msg.className = 'err'; msg.textContent = 'Zaznacz co najmniej jedno źródło.'; return; }
+  if (!over && opts.length && !sel.size){ msg.className = 'err'; msg.textContent = 'Zaznacz co najmniej jedno źródło.'; return; }
   const plain = !opts.length || (sel.size === 1 && arg.kind === 'lecture' && sel.has('L:' + arg.id)) ||
     (arg.kind === 'course' && [...sel].every(x => x.startsWith('L:')) && opts.filter(o => o.g === 'notes').every(o => sel.has(o.id)));
-  const Q = plain ? quizSource(arg) : await quizMixSource(arg, sel), study = Q.from === 'study', mix = Q.from === 'mix';
+  const Q = over ? over.Q : plain ? quizSource(arg) : await quizMixSource(arg, sel), study = Q.from === 'study', mix = Q.from === 'mix';
   // questions already there stay: new ones from other sources add up (at most 60; the oldest never answered make room)
   const kept = quizCount(T.store.quiz) ? T.store.quiz.items : [];
   if (!Q.src.trim()){ msg.textContent = 'Brak notatek, z których można ułożyć pytania.'; return; }
@@ -4102,7 +4110,7 @@ async function makeQuiz(arg){
   // all questions stay; duplicates of ones already there are dropped. Each level is asked for separately, in batches
   // (15 easy or medium, 5 hard ones – long answers and a second request), each told which questions it must not repeat.
   const qk = t => fold(t).replace(/[^a-z0-9]+/g, ' ').trim();
-  const have = new Set(kept.map(it => qk(it.q))), added = [], rej = [], lvSel = quizLv(arg), plan = lvPlan(lvSel, n), short = [];
+  const have = new Set(kept.map(it => qk(it.q))), added = [], rej = [], lvSel = over ? 'mix' : quizLv(arg), plan = over ? over.plan(n) : lvPlan(lvSel, n), short = [];
   const head = mix ? 'Układam pytania z wybranych źródeł' : study ? 'Układam pytania z opracowania do nauki' : 'Układam pytania';
   let fail = null;
   outer: for (const [lv, cnt] of plan){
@@ -4127,14 +4135,15 @@ async function makeQuiz(arg){
     const keep = [...kept], sets = kept.length ? qsets(T.store.quiz) : [];      // nothing is dropped: every question is in a set
     const room = Math.max(0, QUIZ_MAX - keep.length), use = added.slice(0, room);
     for (const it of use) it.id = newQid();
-    const title = setName(sets);
-    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:[...sel], n, lv:lvSel,
-      sets:[...sets, {id:newQid(), title, at:Date.now(), ids:use.map(it => it.id), runs:[]}]};
+    const title = over && over.title ? over.title.slice(0, 80) : setName(sets), sid = newQid();
+    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:over ? (kept.length && Array.isArray(T.store.quiz.pick) ? T.store.quiz.pick : []) : [...sel], n:over && kept.length ? T.store.quiz.n || n : n, lv:over && kept.length ? T.store.quiz.lv || lvSel : lvSel,
+      sets:[...sets, {id:sid, title, at:Date.now(), ids:use.map(it => it.id), runs:[]}]};
     const seen = Q.seen || (T.store.quiz && T.store.quiz.seen); if (seen && Object.keys(seen).length) nq.seen = seen;
     T.store.quiz = nq; QPICK_OPEN[qKey(arg)] = false; await T.save(); render();
     const hard = short.find(x => x[0] === 3);
     const why = use.length < n ? (fail ? ' Przerwane: ' + (fail.message || 'błąd') + '. Pozostałe ułożysz później („Nowe pytania”).' : hard ? ' Trudnych wyszło ' + hard[1] + ' z ' + hard[2] + ' – reszta nie przeszła sprawdzenia.' : ' Więcej różnych pytań z tych źródeł nie wyszło.') : '';
     toast('Nowy zestaw „' + title + '”: ' + use.length + (use.length < n ? ' z ' + n + ' ' + plural(n, 'pytania', 'pytań', 'pytań') : ' ' + plural(use.length, 'pytanie', 'pytania', 'pytań')) + '.' + why, 7000);
+    return sid;
   } catch (e){ const m = $('#msg'); if (m){ m.className = 'err'; m.textContent = 'Nie udało się: ' + (e instanceof SyntaxError ? 'odpowiedź modelu była nieczytelna. Spróbuj jeszcze raz.' : e.message); } }
 }
 // sources of an answer: [lecture id, index into that lecture's study refs]
@@ -4149,6 +4158,307 @@ function quizSrcHtml(it){
 function quizMd(arg){
   const T = quizTarget(arg), F = arg.set ? setFind(arg) : null;
   return '# Powtórka: ' + T.title + (F ? ' – ' + F.S.title : '') + '\n\n*' + T.sub + '*\n\n' + viewItems(arg).map((it, i) => { const rs = quizRefs(it); return '## ' + (i + 1) + '. ' + it.q + (it.lv ? ' *(' + LV_NAME[it.lv].toLowerCase() + ')*' : '') + '\n' + it.a + (it.b ? '\n\n**Pułapka:** ' + it.b : '') + (rs.length ? '\n\n*Źródło: ' + rs.map(x => refText(x.r)).join('; ') + '*' : ''); }).join('\n\n');
+}
+
+/* ---------- lessons (v.71): flashcards that teach instead of test ---------- */
+// "Nowy zestaw fiszek" → "Do nauki" cuts the chosen material into short lessons (3–6 ideas each). A lesson is made by the
+// model when it is first opened (the next one is prepared in the background meanwhile): a "Poznaj" card explains one idea
+// (in plain words, the definition from the notes, what to remember, an example, why, a memory hook), then easy exercises
+// with a hint (a gap to fill from a word bank, pairs). Nothing is graded and nothing goes to the review: "Nie rozumiem"
+// sends the card to the end of the lesson, where it comes back explained more simply. Stored per lecture or subject in
+// store.learn = {kits:[{id, title, at, from, lessons:[{id, title, src, map, cards, made, done, doneAt}]}]}.
+const LEARN_KITS = 30, LEARN_LESSONS = 24;
+const SYS_LEARN = `Jesteś korepetytorem studenta prawa. Z podanego materiału przygotuj jedną krótką lekcję, która ma go nauczyć tego, co jest w materiale. To nie jest sprawdzian: najpierw tłumaczysz, potem dajesz łatwe ćwiczenie, które utrwala to, co student przed chwilą przeczytał.
+
+Treść:
+- Wybierz od 3 do 6 najważniejszych pojęć, instytucji albo zasad z materiału, w kolejności z materiału. Lepiej mniej i dokładnie.
+- Twierdzenia prawne (definicje, przepisy, przesłanki, terminy, skutki, wyjątki) bierz wyłącznie z materiału. Niczego nie dopisuj z własnej wiedzy. Przykład i skojarzenie możesz wymyślić, ale nie mogą dodawać nowych reguł.
+- Jeśli po zdaniach w materiale stoją znaczniki źródeł w klamrach, np. {@3} albo {@2.7}, przy każdym pojęciu w polu "src" podaj znaczniki, z których wziąłeś jego treść, bez klamer (np. "@2.7"). Do tekstów znaczników nie przepisuj.
+- Pomiń części „Nie omówiono na zajęciach” i twierdzenia oznaczone {?}, chyba że materiał nie ma nic innego.
+
+Styl (student ma rozumieć od razu):
+- Pisz prostą polszczyzną, w drugiej osobie, krótkimi zdaniami, tak jak dobry korepetytor tłumaczy przy stole.
+- Każde zdanie ma wnosić nową informację. Bez wstępów („Przyjrzyjmy się”, „Warto wiedzieć”, „Pamiętaj, że”), bez zdań, które powtarzają poprzednie innymi słowami, bez podsumowań na końcu.
+- Nie używaj konstrukcji „to nie X, ale Y” ani „nie tylko X, ale także Y”, chyba że student naprawdę mógłby pomylić X z Y.
+- Nie wyliczaj na siłę trzech rzeczy. Wylicz tyle, ile jest w materiale.
+- Nie łącz zdań myślnikiem. Użyj kropki, przecinka albo dwukropka. Półpauza zostaje tylko w zakresach, np. „art. 84–88”.
+- Bez nadętych słów: „kluczowy”, „fundamentalny”, „istotną rolę odgrywa”, „stanowi”, „pełni funkcję”, „w kontekście”. Pisz „jest”, „ma”, „chroni”.
+- Bez pogrubień, wykrzykników i emoji.
+- Przykład ma być konkretny: osoba z imieniem, konkretna sytuacja, liczby, jeśli pasują (np. „Ania podpisuje umowę o pracę w sklepie…”).
+
+Pola pojęcia ("learn"):
+- "title": nazwa pojęcia, 1–6 słów.
+- "plain": 1–2 zdania po ludzku, o co chodzi. Bez żargonu; jeśli termin jest konieczny, od razu go wyjaśnij.
+- "def": definicja albo treść przepisu tak, jak jest w materiale, dosłownie albo prawie dosłownie. Pusty tekst, jeśli materiał jej nie ma.
+- "keys": 0–4 krótkie hasła do zapamiętania (cechy, przesłanki, elementy), każde do 6 słów. Tylko to, co materiał wymienia.
+- "ex": przykład z życia w 1–3 zdaniach, który pokazuje pojęcie w działaniu.
+- "why": 1–2 zdania, dlaczego tak jest albo do czego to służy. Tylko jeśli wynika z materiału, inaczej pusty tekst.
+- "hook": jedno zdanie skojarzenia, które pomaga zapamiętać (obraz, porównanie). Pusty tekst, jeśli nie ma dobrego.
+- "alt": to samo wyjaśnione jeszcze prościej i innym przykładem, dla kogoś, kto po pierwszym wyjaśnieniu nie zrozumiał. 2–3 zdania.
+- "src": lista znaczników.
+
+Luki ("gaps"), do każdego pojęcia jedna:
+- "c": numer pojęcia (od 1), którego dotyczy.
+- "text": jedno zdanie z treści pojęcia z dokładnie jedną luką zapisaną jako ___ (trzy podkreślniki). Luka zastępuje słowo albo krótkie wyrażenie, które naprawdę trzeba zapamiętać, a nie słowo oczywiste z kontekstu.
+- "ans": brakujące słowo albo wyrażenie (1–4 słowa) w formie pasującej do zdania.
+- "opts": 2 albo 3 błędne odpowiedzi w tej samej formie gramatycznej, wiarygodne (np. sąsiednie pojęcie z lekcji), ale jednoznacznie złe.
+- "hint": podpowiedź, która naprowadza, ale nie zdradza odpowiedzi.
+- "why": jedno zdanie, dlaczego to ta odpowiedź.
+
+Pary ("pairs"): jeśli w lekcji są co najmniej 3 rzeczy, które łączą się w pary (pojęcie i cecha, przepis i treść, instytucja i skutek), dodaj jedno ćwiczenie z 3–5 parami, każdy tekst do 8 słów. Jeśli nic się nie łączy, zostaw pustą listę.
+
+"title" lekcji: 2–6 słów, o czym jest.
+
+Zwróć wyłącznie JSON:
+{"title":"…","learn":[{"title":"…","plain":"…","def":"…","keys":["…"],"ex":"…","why":"…","hook":"…","alt":"…","src":["@1"]}],"gaps":[{"c":1,"text":"… ___ …","ans":"…","opts":["…","…"],"hint":"…","why":"…"}],"pairs":[{"hint":"…","items":[["…","…"]]}]}`;
+const learnOf = T => { const v = T && T.store.learn; return isObj(v) && Array.isArray(v.kits) ? v : null; };
+const kitName = kits => 'Nauka ' + (kits.reduce((m, k) => { const x = /^Nauka (\d+)$/.exec(k.title); return x ? Math.max(m, +x[1]) : m; }, 0) + 1);
+// the material cut into lessons: by its headings, small parts joined, long ones cut between paragraphs (about 1–3 thousand characters)
+function learnSplit(src){
+  const secs = []; let cur = null, h2 = '';
+  for (const l of String(src).split('\n')){
+    const m = /^(#{2,3})\s+(.*)$/.exec(l);
+    if (m){ const head = m[2].replace(/\{[^{}]*\}/g, '').trim(); if (m[1] === '##') h2 = head; cur = {head, ctx:m[1] === '###' ? h2 : '', lines:[l]}; secs.push(cur); }
+    else { if (!cur){ cur = {head:'', ctx:'', lines:[]}; secs.push(cur); } cur.lines.push(l); }
+  }
+  const out = []; let acc = null;
+  const close = () => { if (acc && acc.len) out.push(acc); acc = null; };
+  for (const s of secs){
+    const t = s.lines.join('\n').trim(), body = t.replace(/^#.*$/gm, '').trim();
+    if (body.length < 40){ if (acc){ acc.text += '\n\n' + t; } continue; }
+    if (acc && acc.len + body.length > 3200 && acc.len >= 900) close();
+    if (!acc) acc = {title:s.head || s.ctx || '', text:'', len:0};
+    acc.text += (acc.text ? '\n\n' : '') + (s.ctx && !acc.text.includes('## ' + s.ctx + '\n') && !t.startsWith('## ') ? '## ' + s.ctx + '\n' : '') + t; acc.len += body.length;
+  }
+  close();
+  const res = [];
+  for (const L of out){
+    if (L.text.length <= 4500){ res.push(L); continue; }
+    const paras = L.text.split(/\n{2,}/); let part = '', n = 1;
+    for (const p of paras){ if (part && part.length + p.length > 3000){ res.push({title:L.title + (L.title ? ' (cz. ' + n + ')' : ''), text:part}); n++; part = ''; } part += (part ? '\n\n' : '') + p; }
+    if (part) res.push({title:L.title + (L.title && n > 1 ? ' (cz. ' + n + ')' : ''), text:part});
+  }
+  return res.slice(0, LEARN_LESSONS);
+}
+const lnStrip = t => String(t || '').replace(/\{@[\d.]+\}|\{\?\}|\{W\}/g, '').replace(/\*\*/g, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+function lnRefs(o, src, map){
+  const keys = (Array.isArray(src) ? src : [src]).map(String).map(t => { const m = /(\d+(?:\.\d+)?)/.exec(t); return m ? '@' + m[1] : ''; }).filter(k => map[k]);
+  const r = [...new Set(keys)].slice(0, 3).map(k => map[k]), lr = r.filter(Array.isArray), own = r.filter(x => !Array.isArray(x)).map(x => x.own);
+  if (lr.length) o.r = lr; if (own.length) o.s = own;
+  return o;
+}
+// the model's lesson → cards in the order of learning: two ideas, their gaps, two more ideas, their gaps…, pairs at the end
+function learnBuild(out, map){
+  const a = out.indexOf('{'), b = out.lastIndexOf('}'); const j = JSON.parse(out.slice(a, b + 1));
+  const s = (x, n) => lnStrip(x).slice(0, n);
+  const learns = (Array.isArray(j.learn) ? j.learn : []).map(x => {
+    if (!isObj(x) || !s(x.title, 100) || !s(x.plain, 700)) return null;
+    const o = {t:'learn', title:s(x.title, 100), plain:s(x.plain, 700)};
+    for (const [k, n] of [['def', 900], ['ex', 600], ['why', 500], ['hook', 300], ['alt', 800]]){ const v = s(x[k], n); if (v) o[k] = v; }
+    const keys = (Array.isArray(x.keys) ? x.keys : []).map(k => s(k, 80)).filter(Boolean).slice(0, 5); if (keys.length) o.keys = keys;
+    return lnRefs(o, x.src, map);
+  }).filter(Boolean).slice(0, 8);
+  if (!learns.length) throw new Error('Model nie zwrócił lekcji.');
+  const gaps = (Array.isArray(j.gaps) ? j.gaps : []).map(x => {
+    if (!isObj(x)) return null;
+    const text = s(x.text, 400).replace(/_{3,}/g, '___'), ans = s(x.ans, 60);
+    if (!ans || text.split('___').length !== 2) return null;
+    const opts = [...new Set((Array.isArray(x.opts) ? x.opts : []).map(o => s(o, 60)).filter(o => o && fold(o) !== fold(ans)))].slice(0, 3);
+    if (opts.length < 1) return null;
+    const o = {t:'gap', text, ans, opts, c:Math.max(0, Math.min(learns.length - 1, (parseInt(x.c, 10) || 1) - 1))};
+    const h = s(x.hint, 200), w = s(x.why, 400); if (h) o.hint = h; if (w) o.why = w;
+    return o;
+  }).filter(Boolean);
+  const pairs = (Array.isArray(j.pairs) ? j.pairs : []).map(x => {
+    const items = (isObj(x) && Array.isArray(x.items) ? x.items : []).filter(p => Array.isArray(p) && s(p[0], 90) && s(p[1], 90)).map(p => [s(p[0], 90), s(p[1], 90)]).slice(0, 5);
+    if (items.length < 3 || new Set(items.map(p => fold(p[1]))).size !== items.length) return null;
+    const o = {t:'pairs', items}; const h = s(x.hint, 200); if (h) o.hint = h; return o;
+  }).filter(Boolean).slice(0, 1);
+  const cards = [];
+  for (let i = 0; i < learns.length; i += 2){
+    const grp = learns.slice(i, i + 2), at = cards.length;
+    grp.forEach(l => cards.push(l));
+    gaps.filter(g => g.c >= i && g.c < i + 2).forEach(g => cards.push({...g, c:at + (g.c - i)}));
+  }
+  cards.push(...pairs);
+  return {title:s(j.title, 80), cards};
+}
+const LN_BUSY = Object.create(null);
+const lnKey = (arg, id) => qKey(arg) + '#' + id;
+function lnFind(arg, kid, lid){
+  const T = quizTarget(arg), V = learnOf(T), K = V && V.kits.find(k => k.id === kid), Ls = K && lid ? K.lessons.find(x => x.id === lid) : null;
+  return K ? {T, V, K, Ls} : null;
+}
+// make one lesson (once; a second call waits for the first)
+function lnGen(arg, kid, lid){
+  const key = lnKey(arg, lid);
+  if (LN_BUSY[key]) return LN_BUSY[key];
+  const p = (async () => {
+    const F = lnFind(arg, kid, lid); if (!F || !F.Ls) throw new Error('Tej lekcji już nie ma.');
+    if (F.Ls.cards) return F.Ls;
+    const i = F.K.lessons.indexOf(F.Ls), before = F.K.lessons.slice(0, i).map(x => x.title).filter(Boolean);
+    const user = 'Lekcja ' + (i + 1) + ' z ' + F.K.lessons.length + '.' + (before.length ? ' Wcześniejsze lekcje: ' + before.join('; ') + '. Nie powtarzaj ich pojęć, chyba że materiał tej lekcji je rozwija.' : '') + '\n\nMateriał:\n' + F.Ls.src;
+    let res = null, err = null;
+    for (let t = 0; t < 2 && !res; t++){
+      const out = await chat(SYS_LEARN, user, sec => { const m = $('#lnmsg'); if (m) m.textContent = 'Czekam ' + sec + ' s na limit ' + limName() + '…'; }, {out:6000});
+      try { res = learnBuild(out, F.Ls.map || {}); } catch (e){ err = e; }
+    }
+    if (!res) throw err instanceof SyntaxError || !err ? new Error('odpowiedź modelu była nieczytelna. Spróbuj jeszcze raz.') : err;
+    const G = lnFind(arg, kid, lid); if (!G || !G.Ls) throw new Error('Tej lekcji już nie ma.');
+    G.Ls.cards = res.cards; if (res.title) G.Ls.title = res.title; G.Ls.made = Date.now();
+    await G.T.save();
+    return G.Ls;
+  })();
+  LN_BUSY[key] = p;
+  p.finally(() => { delete LN_BUSY[key]; if (VIEW.name === 'learn' && !LEARN.key) render(); }).catch(() => {});
+  return p;
+}
+// the next lesson not made yet is prepared while this one is being read
+function lnPrefetch(arg, kid, lid){
+  const F = lnFind(arg, kid, lid); if (!F) return;
+  const i = F.K.lessons.indexOf(F.Ls), nx = F.K.lessons.slice(i + 1).find(x => !x.cards);
+  if (nx && nx === F.K.lessons[i + 1]) lnGen(arg, kid, nx.id).catch(() => {});
+}
+async function learnMake(arg){
+  const T = quizTarget(arg), msg = $('#msg') || {};
+  const {sel, opts} = quizPick(arg);
+  if (opts.length && !sel.size){ msg.className = 'err'; msg.textContent = 'Zaznacz co najmniej jedno źródło.'; return; }
+  const plain = !opts.length || (sel.size === 1 && arg.kind === 'lecture' && sel.has('L:' + arg.id)) ||
+    (arg.kind === 'course' && [...sel].every(x => x.startsWith('L:')) && opts.filter(o => o.g === 'notes').every(o => sel.has(o.id)));
+  const Q = plain ? quizSource(arg) : await quizMixSource(arg, sel);
+  const parts = learnSplit(Q.src || '');
+  if (!parts.length){ msg.className = 'err'; msg.textContent = 'W wybranych źródłach nie ma tekstu, z którego da się zrobić lekcję.'; return; }
+  const V = learnOf(T) || (T.store.learn = {kits:[]});
+  const kit = {id:newQid(), title:kitName(V.kits), at:Date.now(), from:Q.from, lessons:parts.map((p, i) => {
+    const used = Object.create(null); (p.text.match(/\{@[\d.]+\}/g) || []).forEach(m => { const k = m.slice(1, -1); if (Q.map[k]) used[k] = Q.map[k]; });
+    return {id:newQid(), title:p.title || 'Lekcja ' + (i + 1), src:p.text.slice(0, 9000), map:used};
+  })};
+  V.kits.push(kit); if (V.kits.length > LEARN_KITS) V.kits.splice(0, V.kits.length - LEARN_KITS);
+  QPICK_OPEN[qKey(arg)] = false; QKIND[qKey(arg)] = 'test';
+  await T.save();
+  toast('„' + kit.title + '”: ' + kit.lessons.length + ' ' + plural(kit.lessons.length, 'lekcja', 'lekcje', 'lekcji') + '. Pierwszą już przygotowuję.', 5000);
+  lnGen(arg, kit.id, kit.lessons[0].id).catch(e => { const m = $('#lnmsg'); if (m){ m.className = 'err'; m.textContent = 'Nie udało się przygotować lekcji: ' + e.message; } });
+  go('learn', {...setPool(arg), kit:kit.id});   // after lnGen started: the list shows the first lesson as being prepared
+}
+// the archive card on the "Powtórka" screen
+function kitCard(arg, K, sub, from){
+  const n = K.lessons.length, d = K.lessons.filter(x => x.done).length;
+  return '<button class="set-card" data-act="learn"' + (arg.kind === 'lecture' ? ' data-kind="lecture" data-id="' + esc(arg.id) + '"' : ' data-kind="course" data-c="' + esc(arg.course) + '"') + ' data-k="' + esc(K.id) + '"' + (from ? ' data-from="' + esc(from) + '"' : '') + '>' +
+    '<span class="set-ic ln-ic">' + icon('bulb') + '</span><span class="set-txt">' + (sub ? '<small class="set-sub">' + esc(sub) + '</small>' : '') + '<b>' + esc(K.title) + '</b><small>' + n + ' ' + plural(n, 'lekcja', 'lekcje', 'lekcji') + ' · ' + (d ? 'ukończone ' + d : 'jeszcze nie zaczęta') + '</small>' +
+    '<span class="set-prog" aria-label="Ukończone: ' + d + ' z ' + n + '"><i style="width:' + pctOf(d, n) + '%"></i></span></span>' + icon('next') + '</button>';
+}
+function learnHtml(arg){
+  const own = (learnOf(quizTarget(arg)) || {kits:[]}).kits, out = [];
+  const cards = own.slice().reverse().map(K => kitCard(arg, K, '', ''));
+  if (arg.kind === 'course') for (const L of LECT.filter(L => L.course === arg.course && !isTalk(L))){ const V = learnOf({store:L}); if (V) cards.push(...V.kits.slice().reverse().map(K => kitCard({kind:'lecture', id:L.id}, K, L.topic || fmtDate(L.startedAt), arg.course))); }
+  if (cards.length) out.push('<div class="sec-head set-head"><h2>Lekcje do nauki</h2><span class="mute">' + cards.length + '</span></div><div class="set-list">' + cards.join('') + '</div>');
+  return out.join('');
+}
+
+/* the lesson being learnt */
+const LEARN = {key:'', kit:'', les:'', q:[], i:0, st:null, nope:0, fin:false};
+function lnStart(arg, kid, lid){
+  const F = lnFind(arg, kid, lid); if (!F || !F.Ls || !F.Ls.cards) return false;
+  Object.assign(LEARN, {key:lnKey(arg, lid), kit:kid, les:lid, q:F.Ls.cards.map((c, i) => ({i, alt:false, n:0})), i:0, st:null, nope:0, fin:false});
+  lnPrefetch(arg, kid, lid);
+  return true;
+}
+const lnPart = (lab, html) => html ? '<div class="ln-part"><span class="ln-lab">' + lab + '</span>' + html + '</div>' : '';
+function lnCardHtml(F, e){
+  const c = F.Ls.cards[e.i], st = LEARN.st || (LEARN.st = {});
+  const learns = F.Ls.cards.filter(x => x.t === 'learn'), li = learns.indexOf(c);
+  if (c.t === 'learn'){
+    return '<div class="fc-wrap ln-wrap"><div class="mini-h">' + icon('bulb') + (e.alt ? 'Jeszcze raz, prościej' : 'Poznaj · ' + (li + 1) + ' z ' + learns.length) + '</div>' +
+      '<div class="sx-card ln-card"><h2 class="ln-title">' + esc(c.title) + '</h2>' +
+      (e.alt && c.alt ? lnPart('Inaczej', '<p>' + esc(c.alt) + '</p>') : '') +
+      lnPart('Po ludzku', '<p>' + esc(c.plain) + '</p>') + lnPart('Z notatek', c.def && '<p>' + esc(c.def) + '</p>') +
+      lnPart('Zapamiętaj', c.keys && '<p class="ln-keys">' + c.keys.map(esc).join(' · ') + '</p>') +
+      (c.ex ? '<div class="ln-ex"><span class="ln-lab">Przykład</span><p>' + esc(c.ex) + '</p></div>' : '') +
+      lnPart('Dlaczego tak?', c.why && '<p>' + esc(c.why) + '</p>') + lnPart('Skojarzenie', c.hook && '<p>' + esc(c.hook) + '</p>') + quizSrcHtml(c) + '</div>' +
+      '<div class="ln-btns"><button class="btn sec" data-act="lnno">Nie rozumiem</button><button class="btn pri" data-act="lnok">' + icon('check') + 'Rozumiem</button></div></div>';
+  }
+  if (c.t === 'gap'){
+    if (!st.words) st.words = shuffle([c.ans, ...c.opts]);
+    st.picked = st.picked || [];
+    const [x, y] = c.text.split('___'), shown = st.done || st.reveal ? c.ans : st.picked[st.picked.length - 1] || '';
+    const gap = '<span class="ln-gap' + (st.done ? ' ok' : st.reveal ? ' rev' : shown ? ' bad' : '') + '">' + (shown ? esc(shown) : '&nbsp;') + '</span>';
+    const about = F.Ls.cards[c.c];
+    return '<div class="fc-wrap ln-wrap' + (st.calm ? ' ln-calm' : '') + '"><div class="mini-h">' + icon('edit') + 'Utrwal · uzupełnij lukę</div>' +
+      '<div class="sx-card ln-card' + (st.done ? ' is-ok' : st.reveal ? ' is-bad' : '') + '"><p class="ln-sent">' + esc(x) + gap + esc(y) + '</p>' +
+      (c.hint && !st.done && !st.reveal ? '<p class="ln-hint">' + icon('bulb') + '<span>' + esc(c.hint) + '</span></p>' : '') +
+      '<div class="ln-bank">' + st.words.map(w => '<button class="sx-opt ln-w' + ((st.done || st.reveal) && w === c.ans ? ' ok' : st.picked.includes(w) && w !== c.ans ? ' bad' : '') + '" data-act="lngap" data-w="' + esc(w) + '"' + (st.done || st.reveal || st.picked.includes(w) ? ' disabled' : '') + '>' + esc(w) + '</button>').join('') + '</div>' +
+      (st.done ? '<div class="sx-res ok">' + icon('check') + 'Tak.</div>' + (c.why ? '<p class="sx-ans">' + esc(c.why) + '</p>' : '')
+        : st.reveal ? '<div class="sx-res bad">Odpowiedź: ' + esc(c.ans) + '</div>' + (c.why ? '<p class="sx-ans">' + esc(c.why) + '</p>' : '') + '<p class="ln-note">Ta luka wróci na końcu lekcji.</p>'
+        : st.picked.length ? '<p class="ln-try">Jeszcze nie. ' + (about && about.t === 'learn' ? 'Przypomnij sobie: ' + esc(about.plain) : 'Spróbuj jeszcze raz.') + '</p>' : '') +
+      (st.done || st.reveal ? '<button class="btn pri wide sx-next" data-act="lnnext">Dalej</button>' : '') + '</div></div>';
+  }
+  // pairs: tap the left one, then its match on the right
+  if (!st.right) st.right = shuffle(c.items.map((p, k) => k));
+  st.ok = st.ok || [];
+  const all = st.ok.length === c.items.length;
+  return '<div class="fc-wrap ln-wrap' + (st.calm ? ' ln-calm' : '') + '"><div class="mini-h">' + icon('shuffle') + 'Utrwal · połącz w pary</div><div class="sx-card ln-card' + (all ? ' is-ok' : '') + '">' +
+    (c.hint ? '<p class="ln-hint">' + icon('bulb') + '<span>' + esc(c.hint) + '</span></p>' : '') +
+    '<div class="mx"><div class="mx-col">' + c.items.map((p, k) => '<button class="mx-q' + (st.ok.includes(k) ? ' ok' : st.sel === k ? ' sel' : st.miss === k ? ' bad' : '') + '" data-act="lnpl" data-i="' + k + '"' + (st.ok.includes(k) ? ' disabled' : '') + '>' + esc(p[0]) + '</button>').join('') + '</div>' +
+    '<div class="mx-col">' + st.right.map(k => '<button class="mx-a' + (st.ok.includes(k) ? ' ok' : '') + '" data-act="lnpr" data-i="' + k + '"' + (st.ok.includes(k) ? ' disabled' : '') + '>' + esc(c.items[k][1]) + '</button>').join('') + '</div></div>' +
+    (all ? '<div class="sx-res ok">' + icon('check') + 'Wszystkie pary.</div><button class="btn pri wide sx-next" data-act="lnnext">Dalej</button>'
+      : '<p class="ln-note">' + (st.miss !== undefined && st.miss !== null ? 'To nie ta para. Spróbuj jeszcze raz.' : st.sel !== undefined && st.sel !== null ? 'Teraz stuknij pasującą odpowiedź po prawej.' : 'Stuknij pojęcie po lewej, potem jego parę po prawej.') + '</p>') + '</div></div>';
+}
+function shuffle(a){ a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// the next card; at the end the lesson is marked as done
+async function lnNext(arg){
+  LEARN.i++; LEARN.st = null; RENDER_STILL = true;
+  if (LEARN.i >= LEARN.q.length){
+    LEARN.fin = true;
+    const F = lnFind(arg, LEARN.kit, LEARN.les); if (F && F.Ls){ F.Ls.done = true; F.Ls.doneAt = Date.now(); await F.T.save(); }
+  }
+  render();
+}
+function vLearn(arg){
+  const F = lnFind(arg, arg.kit), P = setPool(arg), from = arg.from ? {kind:'course', course:arg.from} : P;
+  const backTo = '<button class="back" data-act="quiz"' + (from.kind === 'course' ? ' data-kind="course" data-c="' + esc(from.course) + '"' : ' data-kind="lecture" data-id="' + esc(from.id) + '"') + '>' + icon('back') + 'Powtórka</button>';
+  if (!F) return '<header class="top">' + backTo + '</header><section class="panel notice"><p>Tych lekcji już nie ma.</p></section>';
+  const {T, K} = F, head = '<div class="eyebrow">' + esc(T.title) + '</div>';
+  const Ls = LEARN.key && LEARN.kit === K.id ? K.lessons.find(x => x.id === LEARN.les) : null;
+  if (Ls && Ls.cards){
+    const G = {...F, Ls}, i = K.lessons.indexOf(Ls);
+    const top = '<header class="top"><button class="back" data-act="lnstop">' + icon('back') + (LEARN.fin ? 'Lekcje' : 'Przerwij') + '</button></header>' + head + '<h1 class="page-title" style="margin-top:4px">' + esc(Ls.title) + '</h1>';
+    if (LEARN.fin){
+      const learnt = Ls.cards.filter(c => c.t === 'learn'), nx = K.lessons[i + 1];
+      return top + '<section class="panel ln-fin"><div class="ln-fin-ic">' + icon('check') + '</div><h2>Lekcja skończona</h2><p>' + (learnt.length === 1 ? 'Poznałeś jedno pojęcie:' : 'Poznałeś ' + learnt.length + ' ' + plural(learnt.length, 'pojęcie', 'pojęcia', 'pojęć') + ':') + '</p>' +
+        '<ul class="ln-done">' + learnt.map(c => '<li>' + icon('check') + '<span>' + esc(c.title) + '</span></li>').join('') + '</ul>' +
+        (LEARN.nope ? '<p class="help">Do ' + LEARN.nope + ' ' + plural(LEARN.nope, 'pojęcia', 'pojęć', 'pojęć') + ' wracałeś jeszcze raz. Jeśli coś nadal jest niejasne, zapytaj o to w „Zapytaj o ten wykład”.</p>' : '') +
+        '<div class="set-btns">' + (nx ? '<button class="btn pri wide" data-act="lnopen" data-l="' + esc(nx.id) + '">' + icon('next') + 'Następna lekcja: ' + esc(nx.title) + '</button>' : '<p class="ln-all">To była ostatnia lekcja z „' + esc(K.title) + '”.</p>') +
+        '<button class="btn ' + (nx ? 'sec' : 'pri') + ' wide" data-act="lncheck" data-l="' + esc(Ls.id) + '">' + icon('cap') + 'Sprawdź się z tej lekcji</button>' +
+        '<button class="btn ghost wide" data-act="lnopen" data-l="' + esc(Ls.id) + '">Jeszcze raz tę lekcję</button></div><div id="msg" class="mute" style="margin-top:10px"></div></section>';
+    }
+    const e = LEARN.q[LEARN.i];
+    const dots = '<div class="ln-dots" role="progressbar" aria-valuemin="0" aria-valuemax="' + LEARN.q.length + '" aria-valuenow="' + LEARN.i + '" aria-label="Postęp lekcji">' + LEARN.q.map((x, k) => '<i class="' + (k < LEARN.i ? 'on' : k === LEARN.i ? 'cur' : '') + '"></i>').join('') + '</div>';
+    return top + dots + lnCardHtml(G, e);
+  }
+  const n = K.lessons.length, d = K.lessons.filter(x => x.done).length, nextL = K.lessons.find(x => !x.done) || K.lessons[0];
+  const rows = K.lessons.map((x, k) => {
+    const busy = !!LN_BUSY[lnKey(arg, x.id)], cnt = x.cards ? x.cards.filter(c => c.t === 'learn').length : 0;
+    const state = x.done ? '<span class="ln-state ok">' + icon('check') + 'ukończona</span>' : busy ? '<span class="ln-state"><i class="ln-spin"></i>przygotowuję</span>' : x.cards ? '<span class="ln-state">' + cnt + ' ' + plural(cnt, 'pojęcie', 'pojęcia', 'pojęć') + '</span>' : '<span class="ln-state mute">przygotuję po otwarciu</span>';
+    return '<button class="ln-row' + (x.done ? ' done' : '') + '" data-act="lnopen" data-l="' + esc(x.id) + '"><span class="ln-num">' + (k + 1) + '</span><span class="ln-rt"><b>' + esc(x.title) + '</b>' + state + '</span>' + icon('next') + '</button>';
+  }).join('');
+  return '<header class="top">' + backTo + '</header>' + head + '<h1 class="page-title" style="margin-top:4px">' + esc(K.title) + '</h1>' +
+    '<p class="set-meta">' + n + ' ' + plural(n, 'lekcja', 'lekcje', 'lekcji') + ' · ukończone ' + d + ' · ' + esc(fmtDay(K.at || Date.now())) + '</p>' +
+    '<section class="panel set-start"><button class="btn pri wide" data-act="lnopen" data-l="' + esc(nextL.id) + '">' + icon('bulb') + (d === n ? 'Powtórz lekcję 1' : d ? 'Dalej: lekcja ' + (K.lessons.indexOf(nextL) + 1) : 'Zacznij lekcję 1') + '</button>' +
+    '<p class="help">Każda lekcja najpierw tłumaczy kilka pojęć, potem daje łatwe ćwiczenia z podpowiedzią. Nic tu nie jest oceniane. Sprawdzić się możesz na końcu lekcji.</p><p id="lnmsg" class="mute"></p></section>' +
+    '<div class="sec-head set-head"><h2>Lekcje</h2></div><div class="ln-list">' + rows + '</div>' +
+    '<div class="row-btns" style="margin-top:12px"><button class="btn ghost sm" data-act="lndel">Usuń lekcje</button></div>';
+}
+// open a lesson: made first if needed (the screen says so), then started
+async function lnOpen(arg, lid){
+  const F = lnFind(arg, arg.kit, lid); if (!F || !F.Ls) return;
+  if (!F.Ls.cards){
+    LEARN.key = ''; render();
+    const m = $('#lnmsg'); if (m){ m.className = 'mute'; m.textContent = 'Przygotowuję lekcję „' + F.Ls.title + '”… To zwykle zajmuje pół minuty.'; m.scrollIntoView({block:'center', behavior:'smooth'}); }
+    try { await lnGen(arg, arg.kit, lid); }
+    catch (e){ const m2 = $('#lnmsg'); if (m2){ m2.className = 'err'; m2.textContent = 'Nie udało się przygotować lekcji: ' + e.message; } return; }
+    if (VIEW.name !== 'learn' || VIEW.arg.kit !== arg.kit) return;
+  }
+  if (lnStart(arg, arg.kit, lid)){ NAV_ANIM = 'fwd'; render(); window.scrollTo(0, 0); }
 }
 
 /* ================= calendar ================= */
@@ -5731,7 +6041,7 @@ let PRESSED = null;
 document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
 // A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
 // because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
-const PRESS_SEL = '.lv-seg button,.lv-filter button,.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary,.rd-th,.rd-ti';
+const PRESS_SEL = '.lv-seg button,.lv-filter button,.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary,.rd-th,.rd-ti,.qk-tile,.ln-row,.ln-bank .sx-opt';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let PRESS = null;
 document.addEventListener('pointerdown', ev => {
@@ -5802,6 +6112,47 @@ document.addEventListener('click', async ev => {
   else if (act === 'etab' && L){ EDIT_TAB[L.id] = b.dataset.t; const a = $('#edit-study'), n = $('#edit-notes'); if (a) a.hidden = b.dataset.t !== 'study'; if (n) n.hidden = b.dataset.t !== 'notes'; document.querySelectorAll('[data-act=etab]').forEach(x => x.classList.toggle('on', x.dataset.t === b.dataset.t)); }
   else if (act === 'quiz'){ STUDY.on = false; go('quiz', b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}); }
   else if (act === 'quizgen'){ b.disabled = true; await makeQuiz(VIEW.arg); b.disabled = false; }
+  else if (act === 'qkind'){ QKIND[qKey(VIEW.arg)] = b.dataset.k === 'learn' ? 'learn' : 'test'; haptic(); RENDER_STILL = true; render(); }
+  else if (act === 'learngen'){ b.disabled = true; await learnMake(VIEW.arg); if (document.body.contains(b)) b.disabled = false; }
+  else if (act === 'learn'){ const a = b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}; a.kit = b.dataset.k; if (b.dataset.from) a.from = b.dataset.from; LEARN.key = ''; go('learn', a); }
+  else if (act === 'lnopen') await lnOpen(VIEW.arg, b.dataset.l);
+  else if (act === 'lnstop'){ LEARN.key = ''; LEARN.fin = false; NAV_ANIM = 'back'; render(); window.scrollTo(0, 0); }
+  else if (act === 'lnok'){ if (await cardExit(b, 3, {card:$('.ln-card'), grade:$('.ln-btns')})) await lnNext(VIEW.arg); }
+  else if (act === 'lnno'){
+    const e = LEARN.q[LEARN.i]; if (!e) return;
+    const again = e.n < 2; if (again) LEARN.q.push({i:e.i, alt:true, n:e.n + 1});
+    if (!e.n) LEARN.nope++;
+    if (await cardExit(b, 1, {card:$('.ln-card'), grade:$('.ln-btns'), note:again ? 'Wróci na końcu lekcji, prościej' : 'Na razie dalej'})) await lnNext(VIEW.arg);
+  }
+  else if (act === 'lngap'){
+    const F = lnFind(VIEW.arg, LEARN.kit, LEARN.les), e = LEARN.q[LEARN.i], c = F && F.Ls && e && F.Ls.cards[e.i], st = LEARN.st; if (!c || !st) return;
+    const w = b.dataset.w;
+    if (w === c.ans){ st.done = true; haptic(); }
+    else { st.picked.push(w); if (st.picked.length >= 2){ st.reveal = true; if (e.n < 1) LEARN.q.push({i:e.i, alt:false, n:e.n + 1}); } }
+    st.calm = true; RENDER_STILL = true; render();
+  }
+  else if (act === 'lnpl'){ const st = LEARN.st; if (!st) return; st.sel = +b.dataset.i; st.miss = null; st.calm = true; RENDER_STILL = true; render(); }
+  else if (act === 'lnpr'){
+    const st = LEARN.st; if (!st) return; const k = +b.dataset.i;
+    if (st.sel === null || st.sel === undefined){ st.miss = null; }
+    else if (k === st.sel){ st.ok.push(k); st.sel = null; st.miss = null; haptic(); }
+    else { st.miss = st.sel; st.sel = null; }
+    st.calm = true; RENDER_STILL = true; render();
+  }
+  else if (act === 'lnnext') await lnNext(VIEW.arg);
+  else if (act === 'lncheck'){
+    const F = lnFind(VIEW.arg, VIEW.arg.kit, b.dataset.l); if (!F || !F.Ls) return;
+    b.disabled = true; const P = setPool(VIEW.arg);
+    const sid = await makeQuiz(P, {Q:{src:F.Ls.src, map:F.Ls.map || {}, from:F.K.from || 'notes'}, n:8, plan:n => [[1, Math.ceil(n / 2)], [2, Math.floor(n / 2)]].filter(x => x[1] > 0), title:'Sprawdzian: ' + F.Ls.title});
+    if (document.body.contains(b)) b.disabled = false;
+    if (sid){ LEARN.key = ''; try { await loadFsrs(); } catch {} go('qset', {...P, set:sid}); }
+  }
+  else if (act === 'lndel'){
+    const F = lnFind(VIEW.arg, VIEW.arg.kit); if (!F) return;
+    if (!confirm('Usunąć „' + F.K.title + '”? ' + F.K.lessons.length + ' ' + plural(F.K.lessons.length, 'lekcja zniknie', 'lekcje znikną', 'lekcji zniknie') + '.')) return;
+    F.V.kits = F.V.kits.filter(k => k !== F.K); if (!F.V.kits.length) delete F.T.store.learn;
+    await F.T.save(); const a = VIEW.arg; LEARN.key = ''; go('quiz', a.from ? {kind:'course', course:a.from} : setPool(a)); toast('Lekcje usunięte', 3000);
+  }
   else if (act === 'qset'){
     const a = b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}; a.set = b.dataset.s; if (b.dataset.from) a.from = b.dataset.from;
     if (RUN.key !== setKey(a, a.set)) RUN.key = ''; SETUI.ren = ''; SETUI.sort = 'order'; try { await loadFsrs(); } catch {} go('qset', a);
@@ -6030,6 +6381,50 @@ function cFsrs(f){
   if (Object.values(o).some(v => v === undefined)) return undefined;
   putV(o, 'lr', cNum(f.lr)); return o;
 }
+// lessons in an archive copy (v.71): built from scratch like everything else
+const cOwnSrc = x => { if (!isObj(x) || !Object.hasOwn(MAT_KIND, x.kind) || !cStr(x.name, 200)) return undefined; const r = {kind:x.kind, name:cStr(x.name, 200), label:cStr(x.label, 120) || ''}; putV(r, 'mid', cId(x.mid)); putV(r, 'key', cStr(x.key, 160)); putV(r, 'x', cStr(x.x, 600)); return r; };
+const cLRef = x => Array.isArray(x) && x.length === 2 && cId(x[0]) && cInt(x[1], 0, 1999) !== undefined ? [x[0], x[1]] : undefined;
+const cTxt = (x, n) => cStr(x, n) || undefined;
+function cLCard(c){
+  if (!isObj(c)) return undefined;
+  const refs = o => { putV(o, 'r', cArr(c.r, 3, cLRef)); putV(o, 's', cArr(c.s, 3, cOwnSrc)); return o; };
+  if (c.t === 'learn'){
+    const title = cTxt(c.title, 100), plain = cTxt(c.plain, 700); if (!title || !plain) return undefined;
+    const o = {t:'learn', title, plain}; for (const [k, n] of [['def', 900], ['ex', 600], ['why', 500], ['hook', 300], ['alt', 800]]) putV(o, k, cTxt(c[k], n));
+    const keys = cArr(c.keys, 5, y => cTxt(y, 80)); if (keys && keys.length) o.keys = keys;
+    return refs(o);
+  }
+  if (c.t === 'gap'){
+    const text = cTxt(c.text, 400), ans = cTxt(c.ans, 60), opts = cArr(c.opts, 3, y => cTxt(y, 60));
+    if (!text || !ans || text.split('___').length !== 2 || !opts || !opts.length) return undefined;
+    const o = {t:'gap', text, ans, opts}; putV(o, 'c', cInt(c.c, 0, 39)); putV(o, 'hint', cTxt(c.hint, 200)); putV(o, 'why', cTxt(c.why, 400)); return o;
+  }
+  if (c.t === 'pairs'){
+    const items = cArr(c.items, 5, p => Array.isArray(p) && cTxt(p[0], 90) && cTxt(p[1], 90) ? [p[0].slice(0, 90), p[1].slice(0, 90)] : undefined);
+    if (!items || items.length < 3) return undefined;
+    const o = {t:'pairs', items}; putV(o, 'hint', cTxt(c.hint, 200)); return o;
+  }
+  return undefined;
+}
+function cleanLearn(v){
+  if (!isObj(v)) return undefined;
+  const kits = cArr(v.kits, LEARN_KITS, K => {
+    if (!isObj(K)) return undefined;
+    const id = cId(K.id), title = cTxt(K.title, 80); if (!id || !title) return undefined;
+    const lessons = cArr(K.lessons, LEARN_LESSONS, x => {
+      if (!isObj(x)) return undefined;
+      const lid = cId(x.id), lt = cTxt(x.title, 120), src = cTxt(x.src, 9000); if (!lid || !lt || !src) return undefined;
+      const o = {id:lid, title:lt, src};
+      if (isObj(x.map)){ const m = {}; for (const [k, val] of Object.entries(x.map).slice(0, 400)){ if (!/^@\d+(\.\d+)?$/.test(k)) continue; const r = cLRef(val); if (r) m[k] = r; else if (isObj(val) && cOwnSrc(val.own)) m[k] = {own:cOwnSrc(val.own)}; } o.map = m; }
+      const cards = cArr(x.cards, 40, cLCard); if (cards && cards.length) o.cards = cards;
+      putV(o, 'made', cNum(x.made)); if (x.done === true) o.done = true; putV(o, 'doneAt', cNum(x.doneAt));
+      return o;
+    });
+    if (!lessons || !lessons.length) return undefined;
+    const o = {id, title}; putV(o, 'at', cNum(K.at)); if (K.from === 'study' || K.from === 'notes' || K.from === 'mix') o.from = K.from; o.lessons = lessons; return o;
+  });
+  return kits && kits.length ? {kits} : undefined;
+}
 function cleanQuiz(q){
   if (!isObj(q)) return undefined;
   const items = cArr(q.items, QUIZ_MAX, it => {
@@ -6124,6 +6519,7 @@ function cleanLecture(x){
     else if (st === 'error' || st === 'busy') L.talkState = {state:'error', msg:cStr(x.talkState.msg, 300) || 'Rozpoznawanie przerwało zamknięcie aplikacji. Nagranie jest na urządzeniu.'};
   }
   putV(L, 'quiz', cleanQuiz(x.quiz));
+  putV(L, 'learn', cleanLearn(x.learn));
   putV(L, 'gaps', cArr(x.gaps, 500, g => isObj(g) && cNum(g.t) !== undefined && cNum(g.sec) !== undefined ? {t:g.t, sec:g.sec} : undefined));
   // parts keep their positions (part numbers point into this array)
   putV(L, 'parts', cArr(x.parts, 50, p => isObj(p) ? Object.assign({t0:cNum(p.t0) || 0}, typeof p.mime === 'string' && /^[\w\/;=.+ -]{1,60}$/.test(p.mime) ? {mime:p.mime} : {}) : null));
@@ -6142,6 +6538,7 @@ function cleanCourse(v){
   putV(o, 'hints', cStr(v.hints, 2000));
   if (v.style === 'nauka' || v.style === 'zwykle') o.style = v.style;
   putV(o, 'quiz', cleanQuiz(v.quiz));
+  putV(o, 'learn', cleanLearn(v.learn));
   return o;
 }
 function cleanArchive(j){
@@ -6283,7 +6680,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.70';
+const APP_VERSION = '2026-12-08.71';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
