@@ -54,6 +54,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Fiszki z wybranych źródeł: przed ułożeniem pytań zaznaczasz, z czego mają powstać – notatki z wybranych wykładów, konkretne prezentacje, podręcznik, ustawa, w dowolnym połączeniu. Przy każdej odpowiedzi jest źródło (slajd, strona, artykuł). Z dużej książki każde kolejne „Nowe pytania” biorą dalsze fragmenty, a razem z notatkami – fragmenty pasujące do wykładu. Nowe pytania dokładają się do istniejących (do 60).
 - Kilka prezentacji można wrzucić do przedmiotu naraz, a aplikacja sama dopasuje każdą do właściwego wykładu po tym, co na nim padło. Działa to też w trakcie nagrywania, po kilku minutach wykładu, i dla prezentacji dodanej już po zajęciach. Dołącza tylko wtedy, gdy wybór jest wyraźny. Prezentację dobraną źle można odłączyć i wtedy nie wróci sama do tego wykładu. Zanim wiadomo, która to prezentacja, podpowiedzi słów do rozpoznawania mowy pochodzą ze wszystkich nieprzypiętych prezentacji przedmiotu.
 - Same prezentacje, bez nagrania: przycisk „Notatki z prezentacji, bez nagrania” na ekranie głównym przyjmuje kilka PDF-ów naraz. Każda prezentacja trafia do archiwum jako osobny wpis w wybranym przedmiocie, a „Opracuj do nauki” robi z niej notatki: tematy ze slajdów zapisane pełnymi zdaniami, definicje i przesłanki z podręcznika i ustawy przedmiotu, jeśli są, i źródło przy każdym punkcie. Bez nagrania nie ma w nich części „z wykładu”, uwag o egzaminie ani terminów. Z takich notatek, albo prosto ze slajdów, robisz fiszki jak z każdego wykładu. Prezentację, która już leży w materiałach przedmiotu bez wykładu, zamienia we wpis przycisk „Opracuj” przy niej.
+- Gotowe notatki z pliku, bez AI: na ekranie przedmiotu „Wczytaj gotowe notatki do prezentacji (bez AI)” przyjmuje plik .md w formacie „Do nauki” (np. notatki napisane przez Claude w czacie). Każda część „# …” trafia do swojej prezentacji – aplikacja dobiera ją po numerze w nazwie („konwersatorium 3”), a potem po słowach – i staje się jej opracowaniem, tak jakby aplikacja napisała je sama: znacznik {P7} albo {slajd 7} zamienia się w przycisk „slajd 7”, który otwiera 7. slajd tej prezentacji, działają fiszki ze źródłami, „Zapytaj”, Word i skrypt. Notatki nie idą do żadnego modelu; aplikacja sprawdza tylko, czy liczby i numery artykułów są na wskazanych slajdach, i oznacza inne jako „do sprawdzenia”.
 - Prezentacje złożone z obrazów (slajdy wklejone jako zdjęcia) też się nadają: tekst slajdów jest odczytywany raz, przy dodawaniu, przez model Groq z obsługą obrazów. Przed startem aplikacja pokazuje, ile to potrwa i jaką część dziennego darmowego limitu zajmie. Przy dużej prezentacji ostrzega, że odczyt rozłoży się na kilka dni, sama wstrzymuje się na limicie i na czas nagrywania, a potem kończy jednym przyciskiem „Dokończ”. Zwykłe PDF-y z tekstem, nawet bardzo duże, czytane są na urządzeniu i nie zużywają limitów.
 - Definicje, przesłanki i liczby pochodzą tylko ze źródeł pisanych, a z wykładu to, co prowadzący podkreślił. Przy każdym punkcie jest źródło: strona, artykuł, slajd albo czas nagrania.
 - Liczby, których nie ma w materiałach, są oznaczone „do sprawdzenia”, a rozbieżności między nagraniem a ustawą opisane.
@@ -219,6 +220,27 @@ flowchart TD
 3. Każda prezentacja staje się wpisem w archiwum (oznaczonym „prezentacja”, a do czasu opracowania „do opracowania”) z przypiętymi slajdami. Wpis nie ma transkrypcji ani nagrania.
 4. „Opracuj do nauki” na wpisie układa tematy ze slajdów i dobiera do nich podręcznik i ustawę przedmiotu, tak jak przy nagranym wykładzie. Model dostaje osobną instrukcję: slajdy zapisać pełnymi zdaniami, rozwinięcia brać z podręcznika i ustawy, przy rozbieżności slajdu z ustawą podać wersję z ustawy, nic od siebie.
 5. Gotowe notatki działają jak każde opracowanie: fiszki ze źródłami, „Zapytaj”, Word i skrypt przedmiotu.
+
+</details>
+
+### Gotowe notatki z pliku
+
+<details>
+<summary><b>Format pliku</b></summary>
+
+```
+# Konwersatorium 1: tytuł        ← osobna część dla każdej prezentacji
+## Temat
+- punkt notatki {P4}            ← slajd 4 tej prezentacji ({slajd 4} też działa)
+> [!DEF] **pojęcie** – definicja {P5}
+> [!PRZ] Przesłanki {P6}
+> 1. …
+| tabela | … |
+{P7, P9}
+?? pytanie || odpowiedź {P4}
+```
+
+Ramki: DEF, PRZ, EX, SPR, EGZ, WYK. Najpierw dodaj prezentacje (PDF) do przedmiotu, potem wczytaj plik. Przed zapisem aplikacja pokazuje, która część trafi do której prezentacji, ostrzega o odwołaniach do slajdów, których prezentacja nie ma, i o zastąpieniu istniejącego opracowania. Z ekranu wpisu („Więcej” → „Wczytaj gotowe notatki”) plik z jedną częścią trafia od razu do jego prezentacji.
 
 </details>
 

@@ -1038,7 +1038,7 @@ function impPanel(L){
 // the flashcards and the subject screen work on it as on a recorded lecture; only the lecture part is missing.
 let DECK = null;          // the form on the home screen: {files:[{file, name, r, err}], course, busy, msg, err, ask}
 const DECK_MAX = 30;
-const deckName = n => String(n || '').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Prezentacja';
+const deckName = n => String(n || '').replace(/\.pdf$/i, '').replace(/\.(pptx?|key|odp)$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Prezentacja';
 function deckPick(){ const f = $('#deckf'); if (f){ f.value = ''; f.click(); } }
 function deckChosen(list){
   const pdf = list.filter(f => /pdf$/i.test(f.type || '') || /\.pdf$/i.test(f.name || ''));
@@ -1126,12 +1126,154 @@ async function deckCreate(D, pics){
 }
 // a presentation already in the subject's materials, not attached to any lecture: an entry of its own
 async function deckFromMat(mid){
-  const m = MATS.find(x => x.id === mid); if (!m || m.kind !== 'slides' || m.lid || !matReady(m)) return;
+  const L = await deckEntry(mid); if (L) go('lecture', L.id);
+}
+// a presentation of the subject that is not attached anywhere becomes an archive entry of its own
+async function deckEntry(mid){
+  const m = MATS.find(x => x.id === mid); if (!m || m.kind !== 'slides' || m.lid || !matReady(m)) return null;
   let id = 'L' + Date.now().toString(36); while (LECT.some(l => l.id === id)) id += 'x';
   const L = {id, course:m.course, topic:m.name, startedAt:Date.now(), endedAt:Date.now(), durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'done', source:'deck'};
   LECT.push(L); sortLect(); await DB.put(L);
   m.lid = L.id; delete m.auto; await DB.putIn('materials', m);
-  go('lecture', L.id);
+  return L;
+}
+
+/* ---------- ready notes from a file (v.64) ---------- */
+// Notes written elsewhere (e.g. by Claude in a chat) in the app's own "Do nauki" format are attached to the subject's presentations
+// and become their study notes as if the app had written them: source chips open the right slide, flashcards, "Zapytaj", Word all work.
+// Nothing is sent to any model. Format: "# " = one presentation, "## " = a topic, {P7} or {slajd 7} = slide 7 of that presentation.
+let NOTESIMP = null;      // {course, name, sections:[{title, topics, slides, pick, n}], busy, err, lid}
+const NOTES_MAX = 400000;
+function notesPick(course, lid){ NOTESIMP = {course, lid:lid || '', pending:true}; const f = $('#notesf'); if (f){ f.value = ''; f.click(); } }
+// "{slajd 7}", "{slajdy 7, 9}", "{s. 7}", "{P7, P9}" -> "{P7}{P9}"; other braces stay as they are
+function notesRefs(md){
+  return md.replace(/\{([^{}\n]{1,80})\}/g, (all, inner) => {
+    const s = inner.trim();
+    if (/^(slajd\w*|s\.|sl\.)\s*\d/i.test(s)) return (s.match(/\d+/g) || []).map(n => '{P' + (+n) + '}').join('');
+    if (/^P\d+(\s*[,;]\s*P?\d+)*$/i.test(s)) return (s.match(/\d+/g) || []).map(n => '{P' + (+n) + '}').join('');
+    return all;
+  });
+}
+function parseNotes(text){
+  const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/^﻿/, '').split('\n');
+  const sections = []; let sec = null, top = null, inCode = false;
+  const newSec = title => { sec = {title:title.slice(0, 200), topics:[]}; sections.push(sec); top = null; };
+  for (const line of lines){
+    if (/^```/.test(line.trim())){ inCode = !inCode; continue; }
+    if (inCode) continue;
+    let m;
+    if ((m = line.match(/^#\s+(.+?)\s*#*\s*$/))){ newSec(m[1].trim()); continue; }
+    if ((m = line.match(/^##\s+(.+?)\s*#*\s*$/))){ if (!sec) newSec(''); top = {title:m[1].replace(/\*+/g, '').trim().slice(0, 200), lines:[line]}; sec.topics.push(top); continue; }
+    if (top) top.lines.push(line);
+  }
+  return sections.map(s => {
+    const topics = s.topics.map(t => ({title:t.title, md:notesRefs(t.lines.join('\n').trim())})).filter(t => t.md.split('\n').length > 1).slice(0, 60);
+    const slides = new Set(); topics.forEach(t => (t.md.match(/\{P(\d+)\}/g) || []).forEach(x => slides.add(+x.slice(2, -1))));
+    return {title:s.title, topics, slides:[...slides].sort((a, b) => a - b)};
+  }).filter(s => s.topics.length);
+}
+const numIn = t => (fold(t).match(/(?:konwersatorium|wyklad|wykład|zajecia|cwiczenia|nr|cz\.?|czesc|lekcja|temat)\s*(?:nr\.?\s*)?(\d{1,3})\b/) || fold(t).match(/(?:^|[^\d.,])(\d{1,2})(?:[^\d.,]|$)/) || [])[1];
+// which presentation of the subject each part of the file is about: the number in the names first ("konwersatorium 3"),
+// then the words of the notes against the words of the slides; each presentation once
+async function notesMatch(course, sections, lid){
+  const decks = MATS.filter(m => m.kind === 'slides' && m.course === course && matReady(m));
+  const info = [];
+  for (const m of decks){ const ch = await matChunks([m.id]); info.push({m, n:numIn(m.name), keys:new Set(ch.flatMap(c => String(c.k || '').split(' ').filter(Boolean))), max:Math.max(0, ...ch.map(c => c.slide || 0))}); }
+  const pairs = [];
+  sections.forEach((s, si) => {
+    const sn = numIn(s.title), words = [...wordKeys(s.topics.map(t => t.title + ' ' + t.md).join(' '))];
+    info.forEach((d, di) => {
+      const hit = words.filter(k => d.keys.has(k)).length / Math.max(1, words.length);
+      const out = s.slides.filter(n => n > d.max).length;
+      pairs.push({si, di, v:(sn && d.n && sn === d.n ? 10 : 0) + hit - (out ? 0.3 + out / Math.max(1, s.slides.length) : 0)});
+    });
+  });
+  pairs.sort((a, b) => b.v - a.v);
+  const usedS = new Set(), usedD = new Set();
+  sections.forEach(s => { s.pick = ''; });
+  if (lid && sections.length === 1){ const m = decks.find(x => x.lid === lid); if (m) sections[0].pick = m.id; return decks; }
+  for (const p of pairs){
+    if (usedS.has(p.si) || usedD.has(p.di) || p.v < 0.15) continue;
+    usedS.add(p.si); usedD.add(p.di); sections[p.si].pick = info[p.di].m.id;
+  }
+  return decks;
+}
+async function notesChosen(file){
+  const P = NOTESIMP; if (!P) return;
+  if (!/\.(md|markdown|txt)$/i.test(file.name || '') && !/^text\//.test(file.type || '')){ NOTESIMP = null; toast('Wybierz plik tekstowy z notatkami (.md albo .txt)', 4000); return; }
+  if (file.size > NOTES_MAX){ NOTESIMP = null; toast('Ten plik jest za duży jak na notatki (ponad 400 kB)', 4000); return; }
+  const sections = parseNotes(await file.text());
+  P.pending = false; P.name = file.name; P.sections = sections; P.err = '';
+  if (!sections.length) P.err = 'W tym pliku nie znalazłem tematów. Każdy temat zaczyna się od linii „## Tytuł”, a części dla kolejnych prezentacji od „# Tytuł”.';
+  else await notesMatch(P.course, sections, P.lid);
+  if (VIEW.name !== 'course' || VIEW.arg !== P.course) go('course', P.course); else render();
+  const el = $('#notespanel'); if (el) el.scrollIntoView({block:'start', behavior:'smooth'});
+}
+const deckOwner = m => m && m.lid ? LECT.find(l => l.id === m.lid) : null;
+function notesPanel(c){
+  const P = NOTESIMP; if (!P || P.pending || P.course !== c) return '';
+  const decks = MATS.filter(m => m.kind === 'slides' && m.course === c && matReady(m)).sort((a, b) => a.added - b.added);
+  const head = '<section class="panel" id="notespanel"><h2 class="panel-title">' + icon('cap') + 'Gotowe notatki z pliku</h2>';
+  // names of one subject's decks often differ only at the end ("… konwersatorium 3"): the shared beginning is left out of the list
+  let pre = decks.length > 1 ? decks.map(d => d.name).reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); }) : '';
+  { const k = pre.trimEnd().lastIndexOf(' '); pre = pre.length >= 8 && k > 0 ? pre.slice(0, k + 1) : ''; }      // the last shared word stays: "…konwersatorium 3"
+  const short = d => pre && d.name.length > pre.length ? '…' + d.name.slice(pre.length) : d.name;
+  const close = '<div class="row-btns" style="margin-top:12px"><button class="btn sec" data-act="notescancel">Zamknij</button></div></section>';
+  if (P.err) return head + '<p class="err">' + esc(P.err) + '</p>' + notesHelp() + close;
+  if (!decks.length) return head + '<p>Najpierw dodaj do przedmiotu prezentacje, do których są te notatki („Dodaj PDF” wyżej albo „Notatki z prezentacji, bez nagrania” na ekranie głównym). Notatki odwołują się do ich slajdów.</p>' + close;
+  const rows = P.sections.map((s, i) => {
+    const m = MATS.find(x => x.id === s.pick), L = deckOwner(m);
+    const miss = m ? s.slides.filter(n => n > (m.pages || 0)).length : 0;
+    const warn = !m ? '' : (miss ? '<p class="help ocr-note">' + icon('alert') + miss + ' ' + plural(miss, 'odwołanie', 'odwołania', 'odwołań') + ' do slajdów, których ta prezentacja nie ma (ma ' + (m.pages || 0) + ') – te punkty zostaną bez źródła. Sprawdź, czy to właściwa prezentacja.</p>' : '') +
+      (L && L.study ? '<p class="help ocr-note">' + icon('alert') + 'Zastąpi obecne opracowanie „' + esc(L.topic || L.course) + '”.</p>' : '') +
+      (L && !isDeck(L) ? '<p class="help ocr-note">' + icon('info') + 'Ta prezentacja jest przypięta do nagranego wykładu – notatki trafią do niego.</p>' : '');
+    return '<div class="notes-sec"><div class="mat-name">' + esc(s.title || P.name) + '</div><div class="mat-meta">' + s.topics.length + ' ' + plural(s.topics.length, 'temat', 'tematy', 'tematów') + ' · ' + s.slides.length + ' ' + plural(s.slides.length, 'slajd', 'slajdy', 'slajdów') + ' w źródłach</div>' +
+      '<label class="lbl" for="np' + i + '">Prezentacja</label><select id="np' + i + '" data-np="' + i + '"><option value="">– pomiń tę część –</option>' +
+      decks.map(d => { const o = deckOwner(d); return '<option value="' + esc(d.id) + '"' + (d.id === s.pick ? ' selected' : '') + '>' + esc(short(d) + ' (' + (d.pages || 0) + ' sl.' + (o && !isDeck(o) ? ', wykład ' + fmtShort(o.startedAt) : '') + ')') + '</option>'; }).join('') + '</select>' +
+      (m ? '<div class="mat-meta notes-to">' + icon('slides') + esc(m.name) + ' · ' + (m.pages || 0) + ' ' + plural(m.pages || 0, 'slajd', 'slajdy', 'slajdów') + '</div>' : '') + warn + '</div>';
+  }).join('');
+  const n = P.sections.filter(s => s.pick).length, dup = new Set(P.sections.filter(s => s.pick).map(s => s.pick)).size !== n;
+  return head + '<p class="help" style="margin-top:0">' + esc(P.name) + ': ' + P.sections.length + ' ' + plural(P.sections.length, 'część', 'części', 'części') + '. Sprawdź, czy każda trafia do właściwej prezentacji. Notatki nie idą do AI – aplikacja tylko łączy źródła ze slajdami i zaznacza liczby, których na slajdach nie ma.</p>' +
+    rows + (dup ? '<p class="err">Dwie części wskazują tę samą prezentację – wybierz różne.</p>' : '') +
+    '<div class="row-btns" style="margin-top:14px"><button class="btn pri" data-act="notesgo"' + (n && !dup && !P.busy ? '' : ' disabled') + '>' + icon('check') + 'Dodaj notatki' + (n > 1 ? ' (' + n + ')' : '') + '</button><button class="btn ghost" data-act="notescancel"' + (P.busy ? ' disabled' : '') + '>Anuluj</button></div>' +
+    notesHelp() + '</section>';
+}
+function notesHelp(){
+  return '<details class="notes-help"><summary>' + icon('next') + 'Jak ma wyglądać plik</summary><pre>' + esc('# Konwersatorium 1: tytuł     ← osobna część dla każdej prezentacji\n## Temat\n- punkt notatki {P4}        ← slajd 4 tej prezentacji\n> [!DEF] **pojęcie** – definicja {P5}\n> [!PRZ] Przesłanki {P6}\n> 1. …\n| tabela | … |\n{P7, P9}\n?? pytanie || odpowiedź {P4}') + '</pre><p class="help">Zamiast {P4} może być {slajd 4}. Ramki: DEF, PRZ, EX, SPR, EGZ, WYK. Plik .md albo .txt.</p></details>';
+}
+// builds the study notes the same way "Opracuj do nauki" does after the model has answered (finishTopic), so they behave the same
+async function notesApply(){
+  const P = NOTESIMP; if (!P || P.busy) return;
+  const todo = P.sections.filter(s => s.pick); if (!todo.length) return;
+  const repl = todo.map(s => deckOwner(MATS.find(m => m.id === s.pick))).filter(L => L && L.study);
+  if (repl.length && !confirm('Zastąpić obecne opracowanie ' + (repl.length === 1 ? '„' + (repl[0].topic || repl[0].course) + '”' : 'w ' + repl.length + ' wpisach') + ' notatkami z pliku?')) return;
+  P.busy = true; render();
+  const done = []; let lost = 0, checks = 0;
+  try {
+    for (const s of todo){
+      const m = MATS.find(x => x.id === s.pick); if (!m) continue;
+      const L = deckOwner(m) || await deckEntry(m.id); if (!L) continue;
+      const bySlide = new Map((await matChunks([m.id])).map(c => [c.slide || c.page, c]));
+      const refs = [], topics = [];
+      for (const t of s.topics){
+        const src = {}, ns = [...new Set((t.md.match(/\{P(\d+)\}/g) || []).map(x => +x.slice(2, -1)))];
+        for (const n of ns){ const c = bySlide.get(n); if (c) src['P' + n] = {mid:m.id, key:c.key, kind:'slides', name:m.name, label:c.label || 'slajd ' + n, x:c.text}; else lost++; }
+        const req = {src, written:Object.values(src).map(r => r.x).join('\n'), deck:true};
+        const tt = {title:t.title, slides:ns.filter(n => bySlide.has(n)), win:null, ck:[], done:true, md:''};
+        tt.md = finishTopic(t.md, req, tt, refs);
+        checks += (tt.md.match(/\{\?\}/g) || []).length;
+        topics.push(tt);
+      }
+      if (!topics.length) continue;
+      L.study = {v:1, state:'done', topics, refs, startedAt:Date.now(), doneAt:Date.now()};
+      STUDY_TAB[L.id] = 'study'; delete PLANS[L.id];
+      await DB.put(L); done.push(L);
+    }
+  } catch (e){ P.busy = false; P.err = (e && e.message) || String(e); render(); return; }
+  NOTESIMP = null;
+  const tail = (lost ? ' ' + lost + ' ' + plural(lost, 'odwołanie', 'odwołania', 'odwołań') + ' do nieistniejących slajdów pominięte.' : '') + (checks ? ' Do sprawdzenia: ' + checks + '.' : '');
+  if (done.length === 1){ go('lecture', done[0].id); toast('Notatki dodane bez AI.' + tail, 5000); }
+  else { render(); toast('Notatki dodane bez AI do ' + done.length + ' ' + plural(done.length, 'wpisu', 'wpisów', 'wpisów') + '.' + tail, 5000); }
 }
 
 /* ================= markdown ================= */
@@ -1761,6 +1903,7 @@ function lectureTools(L, hasAudio, nQuiz, ask){
       (hint ? '<button class="menu-item" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + '<span>Dodaj materiały do notatek „Do nauki”<small>Podręcznik albo ustawa na ekranie przedmiotu, prezentacja pod przyciskiem „Slajdy”</small></span></button>' : '') +
       (L.study && L.study.state === 'done' ? item('studyredo', 'redo', 'Opracuj do nauki od nowa') : '') +
       (isDeck(L) ? '' : item('redo', 'redo', 'Napisz notatki od nowa')) +
+      (isDeck(L) || slidesFor(L) ? '<button class="menu-item" data-act="notesimp" data-c="' + esc(L.course) + '" data-lid="' + esc(L.id) + '">' + icon('upload') + '<span>Wczytaj gotowe notatki<small>Plik .md z notatkami do tej prezentacji, bez AI</small></span></button>' : '') +
       (isDeck(L) ? '<button class="menu-item" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + '<span>Podręcznik i ustawa<small>Dodasz je na ekranie przedmiotu – notatki będą pełniejsze</small></span></button>' : '') +
       (hasAudio ? item('delaudio', 'volume', 'Usuń nagranie') : '') +
       item('del', 'trash', talk ? 'Usuń rozmowę' : isDeck(L) ? 'Usuń z archiwum' : 'Usuń wykład', 'danger') + '</section>');
@@ -2017,7 +2160,7 @@ function vCourse(c){
     '<div class="eyebrow">Przedmiot</div><h1 class="page-title course-title">' + esc(c) + '</h1>' +
     '<div class="doc-meta course-meta">' + courseCount(ls) + (total ? ' · razem ' + fmtDur(total) : '') + '</div>' +
     '<div class="doc-actions course-actions"><button class="btn pri sm" data-act="script" data-c="' + esc(c) + '"' + none + '>' + icon('download') + 'Skrypt (Word)</button><button class="btn sec sm" data-act="quiz" data-kind="course" data-c="' + esc(c) + '"' + noQuiz + '>' + icon('cap') + (quizCount(cc.quiz) ? 'Powtórka (' + quizCount(cc.quiz) + ')' : 'Powtórka') + '</button></div>' +
-    matsPanel(c) +
+    matsPanel(c) + notesPanel(c) +
     '<section class="panel tight cstyle"><label class="lbl first" for="c-style">Styl notatek dla tego przedmiotu</label><select id="c-style" data-c="' + esc(c) + '"><option value="">Jak w ustawieniach (' + ((CFG.noteStyle || 'nauka') === 'nauka' ? 'tryb nauki' : 'zwykłe punkty') + ')</option><option value="nauka"' + (cc.style === 'nauka' ? ' selected' : '') + '>Tryb nauki</option><option value="zwykle"' + (cc.style === 'zwykle' ? ' selected' : '') + '>Zwykłe punkty</option></select></section>' +
     (usable.length ? askPanel('course', c, 'Zapytaj o cały przedmiot', 'np. Czym różni się zamiar bezpośredni od ewentualnego?', ASK['c:' + c]) : '') +
     (evs.length ? '<div class="sec-head"><h2>Terminy</h2></div><div class="list">' + evs.map(e => eventRow(e, true)).join('') + '</div>' : '') +
@@ -4166,7 +4309,8 @@ function matsPanel(c){
     '<p class="help" style="margin-top:0">Podręczniki, ustawy i prezentacje w PDF. Z nich powstają notatki „Do nauki”.</p>' +
     (ms.length ? '<div class="mat-list">' + ms.map(m => m.kind === 'slides' && !m.lid && matReady(m) ? matRow(m, '<button class="btn sec sm" data-act="deckfree" data-mid="' + esc(m.id) + '" aria-label="Notatki z prezentacji ' + esc(m.name) + ' bez nagrania">Opracuj</button><button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>') : matRow(m)).join('') + '</div>' : '') +
     (ms.some(m => m.kind === 'slides' && !m.lid && matReady(m)) ? '<p class="help ocr-note">' + icon('info') + 'Prezentacja bez wykładu: „Opracuj” zrobi z niej osobny wpis z notatkami do nauki, bez nagrania. Gdy nagrasz wykład, do którego pasuje, dołączę ją do niego sama.</p>' : '') +
-    (MAT_PENDING && !MAT_PENDING.lid ? matForm() : ISAP && ISAP.course === c ? isapForm() : '<div class="row-btns"><button class="btn sec" data-act="matadd" data-c="' + esc(c) + '">' + icon('plus') + 'Dodaj PDF</button><button class="btn sec" data-act="isapopen" data-c="' + esc(c) + '">' + icon('scale') + 'Ustawa z ISAP</button></div>') + '</section>';
+    (MAT_PENDING && !MAT_PENDING.lid ? matForm() : ISAP && ISAP.course === c ? isapForm() : '<div class="row-btns"><button class="btn sec" data-act="matadd" data-c="' + esc(c) + '">' + icon('plus') + 'Dodaj PDF</button><button class="btn sec" data-act="isapopen" data-c="' + esc(c) + '">' + icon('scale') + 'Ustawa z ISAP</button></div>') +
+    (MAT_PENDING || (ISAP && ISAP.course === c) ? '' : '<button class="btn ghost wide notes-pick" data-act="notesimp" data-c="' + esc(c) + '">' + icon('upload') + 'Wczytaj gotowe notatki do prezentacji (bez AI)</button>') + '</section>';
 }
 function slidesPanel(L){
   const s = slidesFor(L), free = freeSlides(L.course);
@@ -4654,7 +4798,9 @@ async function topicRequest(L, t){
   return {user, src, written, small:() => fit(STUDY_TOK), sys, deck};
 }
 // numbers, units and article numbers must appear in the written sources the topic was given
-const numNorm = s => fold(s).replace(/promil\w*/g, '‰').replace(/procent\w*/g, '%').replace(/dm\s*3/g, 'dm³').replace(/[\s ]+/g, '').replace(/,/g, '.');
+// the space after an article number is kept as "~", so "art. 31 ust. 3" is still article 31 once spaces are gone (and "art. 31a" is not)
+const ART_SPACE = new RegExp('(art\\.?\\s*\\d+[a-z]{0,3}' + SUP_RE + '*)[\\s\\u00a0]+', 'g');
+const numNorm = s => fold(s).replace(/promil\w*/g, '‰').replace(/procent\w*/g, '%').replace(/dm\s*3/g, 'dm³').replace(ART_SPACE, '$1~').replace(/[\s\u00a0]+/g, '').replace(/,/g, '.');
 function numTokens(t){
   const out = [];
   for (const m of t.matchAll(ARTS_RE)) out.push(m[0]);
@@ -4772,7 +4918,8 @@ function studyPanel(L){
     '<p class="help" style="margin:0 0 12px">Notatka gotowa do nauki: tematy ze slajdów, zapisane pełnymi zdaniami, ze źródłem przy każdym punkcie. Źródła: ' + esc(srcs.join(', ')) + '.' +
       (mats.length ? '' : ' Bez podręcznika i ustawy notatka powtórzy tylko to, co jest na slajdach – dodaj je na ekranie przedmiotu (ustawę także z ISAP), a definicje i przesłanki będą pełniejsze.') + '</p>' +
     '<div class="row-btns"><button class="btn pri" data-act="studyplan" data-id="' + esc(L.id) + '">' + icon('cap') + 'Opracuj do nauki</button>' +
-      (mats.length ? '' : '<button class="btn sec" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + 'Dodaj podręcznik lub ustawę</button>') + '</div></section>';
+      (mats.length ? '' : '<button class="btn sec" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + 'Dodaj podręcznik lub ustawę</button>') + '</div>' +
+    '<button class="btn ghost wide notes-pick" data-act="notesimp" data-c="' + esc(L.course) + '" data-lid="' + esc(L.id) + '">' + icon('upload') + 'Mam gotowe notatki – wczytaj z pliku (bez AI)</button></section>';
   return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2>' +
     '<p class="help" style="margin:0 0 12px">Notatka gotowa do nauki: układ ze slajdów, treść z materiałów, z wykładu tylko to, co wykładowca podkreślił. Źródła: ' + esc(srcs.join(', ')) + '.</p>' +
     '<button class="btn pri" data-act="studyplan" data-id="' + esc(L.id) + '">' + icon('cap') + 'Opracuj do nauki</button></section>';
@@ -5007,6 +5154,9 @@ document.addEventListener('click', async ev => {
   else if (act === 'deckdrop' && DECK && !DECK.busy){ DECK.course = (($('#deckcourse') || {}).value || DECK.course || '').trim(); DECK.files.splice(+b.dataset.i, 1); if (!DECK.files.length) DECK = null; else if (!DECK.files.some(f => f.r && f.r.need.length)) DECK.ask = false; render(); }
   else if (act === 'deckcancel'){ if (!(DECK && DECK.busy)){ DECK = null; render(); } }
   else if (act === 'deckfree') deckFromMat(b.dataset.mid);
+  else if (act === 'notesimp') notesPick(b.dataset.c, b.dataset.lid);
+  else if (act === 'notesgo') notesApply();
+  else if (act === 'notescancel'){ if (!(NOTESIMP && NOTESIMP.busy)){ NOTESIMP = null; render(); } }
   else if (act === 'audresume' && L) audRun(L, null);
   else if (act === 'ach'){ ACH_CAL.y = 0; go('ach'); }
   else if (act === 'achcal'){ const d = new Date(ACH_CAL.y, ACH_CAL.m + (+b.dataset.d), 1); ACH_CAL.y = d.getFullYear(); ACH_CAL.m = d.getMonth(); haptic(); const el = $('#achcal'); if (el) el.outerHTML = achCalHtml(achStats()); }
@@ -5164,6 +5314,8 @@ document.addEventListener('change', async ev => {
   if (ev.target.id === 'c-style'){ const c = ev.target.dataset.c; CFG.courses[c] = CFG.courses[c] || {}; if (ev.target.value) CFG.courses[c].style = ev.target.value; else delete CFG.courses[c].style; saveCfg(); toast('Styl zapisany. Nowe notatki z tego przedmiotu będą w tym stylu'); }
   if (ev.target.id === 'matf' && ev.target.files.length && MAT_ASK){ const f = ev.target.files[0]; MAT_PENDING = {file:f, course:MAT_ASK.course, lid:MAT_ASK.lid, name:f.name.replace(/\.pdf$/i, ''), kind:MAT_ASK.lid ? 'slides' : guessKind(f.name)}; MAT_ASK = null; render(); const mp = $('#matpanel'); if (mp) mp.scrollIntoView({block:'center'}); }
   if (ev.target.id === 'impimgf' && ev.target.files.length) addImportImages(ev.target.files);
+  if (ev.target.id === 'notesf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; notesChosen(f); }
+  if (ev.target.dataset && ev.target.dataset.np !== undefined && NOTESIMP && NOTESIMP.sections){ const s = NOTESIMP.sections[+ev.target.dataset.np]; if (s){ s.pick = ev.target.value; render(); } }
   if (ev.target.id === 'deckf' && ev.target.files.length){ const fs = [...ev.target.files]; ev.target.value = ''; deckChosen(fs); }
   if (ev.target.id === 'audf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; audChosen(f); }     // cleared: the same file can be picked again
   if (ev.target.classList && ev.target.classList.contains('imp-on') && IMP.items){ syncImportForm(); const n = IMP.items.filter(x => x.on).length; const bb = document.querySelector('[data-act=impadd]'); if (bb){ bb.textContent = 'Dodaj zaznaczone (' + n + ')'; bb.disabled = !n; } ev.target.closest('.imp-row').classList.toggle('off', !ev.target.checked); }
@@ -5466,7 +5618,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.63';
+const APP_VERSION = '2026-12-08.64';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

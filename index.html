@@ -507,6 +507,14 @@ div.sx-opt.dim{opacity:.5}
 .deck-list{margin-top:4px}
 .btn.deck-more{margin-top:8px}
 #deckpanel .ocr-est{margin-top:14px}
+.notes-sec{border-top:1px solid var(--line);padding:12px 0 4px}
+.notes-sec select{margin-top:2px}
+.notes-help{margin-top:12px}
+.notes-help summary{cursor:pointer;color:var(--ink2);font-size:14px}
+.notes-help pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/18px var(--mono);background:var(--raised);padding:10px 12px;border-radius:10px;margin:8px 0}
+.btn.notes-pick{margin-top:10px;color:var(--ink2)}
+.notes-to{margin-top:6px;display:flex;gap:6px;align-items:flex-start}
+.notes-to svg{width:14px;height:14px;flex:none;margin-top:3px}
 .aud-file{display:flex;flex-direction:column;gap:2px;margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--raised);font-size:15px;line-height:20px;word-break:break-word}
 .aud-file span{font-size:13px;line-height:18px;color:var(--ink3)}
 .aud-when{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
@@ -835,7 +843,8 @@ button:disabled{cursor:default}
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
 <input type="file" id="deckf" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="notesf" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-08.63"></script>
+<script src="app.js?v=2026-12-08.64"></script>
 </body>
 </html>
