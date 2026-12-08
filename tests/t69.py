@@ -16,14 +16,15 @@ for i in range(1, 15):
 TABLE = '## Porównanie\n| Instytucja | Przepis | Skutek |\n|---|---|---|\n' + '\n'.join('| Instytucja %d | art. %d KC | skutek prawny numer %d dla stron |' % (k, 80 + k, k) for k in range(1, 31))
 CALL = '> [!DEF] Długa definicja\n' + '\n'.join('> zdanie %d definicji, które jest dość długie, żeby zająć miejsce' % k for k in range(1, 30))
 LONG = '## Bardzo długi akapit\n' + PARA * 9
-NOTES = '\n\n'.join(SECS[:6] + [TABLE] + SECS[6:9] + [CALL, LONG] + SECS[9:]) + '\n\n## Koniec\n- ostatni punkt'
+BOX = '## Przesłanki\n> [!DEF] Pojęcie\n' + '\n'.join('> ' + PARA * 2 for _ in range(3))
+NOTES = '\n\n'.join(SECS[:2] + [BOX] + SECS[2:6] + [TABLE] + SECS[6:9] + [CALL, LONG] + SECS[9:]) + '\n\n## Koniec\n- ostatni punkt'
 TR = [{'t': i * 30, 'text': 'Fragment %d wykładu.' % i} for i in range(40)]
 
 ST = """(() => { if (!RD.pages) return null; const bodies = RD.pages.map(p => p.querySelector('.rd-body'));
   const over = bodies.map(b => { const l = b.lastElementChild; return l ? Math.round(l.getBoundingClientRect().bottom - b.getBoundingClientRect().top - b.clientHeight) : 0; });
   return {n:RD.pages.length, p:RD.p, open:RD.open, over, shown:RD.pages.filter(p => !p.hidden).length, cur:!RD.pages[RD.p].hidden,
     last:bodies.map(b => b.lastElementChild ? b.lastElementChild.tagName : ''), inp:document.getElementById('rdin').value, n2:document.getElementById('rdn').textContent,
-    sl:document.getElementById('rdsl').value, ui:document.getElementById('reader').classList.contains('ui'), num:RD.pages[RD.p].querySelector('.rd-num').textContent,
+    sl:document.getElementById('rdsl').value, ui:document.getElementById('reader').classList.contains('ui'), num:document.getElementById('rdnum').textContent,
     run:RD.pages[RD.p].querySelector('.rd-run').textContent, turn:!!RD.turn}; })()"""
 
 async def main():
@@ -60,6 +61,13 @@ async def main():
         ok('nothing lost: every paragraph and point in order, long paragraph split between words', txt[0] and txt[3] >= 2, txt)
         rows = await page.evaluate("[RD.pages.reduce((a, p) => a + p.querySelectorAll('.ntab tbody tr').length, 0), RD.pages.reduce((a, p) => a + p.querySelectorAll('.ntab thead').length, 0), RD.pages.reduce((a, p) => a + p.querySelectorAll('.ntab').length, 0), RD.pages.reduce((a, p) => a + p.querySelectorAll('.call.cont').length, 0)]")
         ok('long table split with its header repeated, long box continued', rows[0] == 30 and rows[2] >= 2 and rows[1] == rows[2] and rows[3] >= 1, rows)
+        bx = await page.evaluate("""(() => { const sq = t => t.replace(/\\s+/g, '');
+          const parts = RD.pages.flatMap(p => [...p.querySelectorAll('.rd-body > .call')].filter(c => c.textContent.includes('Pojęcie') || c.classList.contains('cont') && c.textContent.includes('Oświadczenie')));
+          const got = parts.map(c => [...c.children].filter(x => !x.matches('.call-lab')).map(x => sq(x.textContent)).join('')).join('');
+          const src = rdSource(LECT.find(l => l.id === 'Lr1'), 'notes').find(c => c.matches('.call') && c.textContent.includes('Pojęcie'));
+          const want = [...src.children].filter(x => !x.matches('.call-lab')).map(x => sq(x.textContent)).join('');
+          return {n:parts.length, same:got === want, splitLine:parts.some(c => c.querySelector(':scope > p.cont'))}; })()""")
+        ok('box with long lines: a line goes on on the next page (no big empty gap), nothing lost', bx['n'] >= 2 and bx['same'] and bx['splitLine'], bx)
         ok('first page: title, page number 1, no section on top', s['num'] == '1' and s['run'] == '' and await page.evaluate("!!RD.pages[0].querySelector('.rd-title h1')"))
 
         # tap the right edge: curl, then the next page; the bars hide
@@ -76,6 +84,15 @@ async def main():
         ok('tap in the middle: bars show', (await page.evaluate(ST))['ui'])
         await page.mouse.click(195, 450); await page.wait_for_timeout(300)
         ok('…and hide again', not (await page.evaluate(ST))['ui'])
+
+        ok('arrows next to the number: back is off on page 1', await page.evaluate("document.querySelector('.rd-nav [data-d=\"-1\"]').getAttribute('aria-disabled')") == 'true')
+        await page.click('.rd-nav [data-d="1"]'); await page.wait_for_timeout(250)
+        cm = await page.evaluate("!!RD.turn && !!document.querySelector('.rd-flap')")
+        await page.wait_for_timeout(700)
+        s = await page.evaluate(ST)
+        ok('right arrow: the page curls and turns, number follows', cm and s['p'] == 1 and s['num'] == '2' and not s['ui'], (cm, s['p'], s['num']))
+        await page.click('.rd-nav [data-d="-1"]'); await page.wait_for_timeout(950)
+        ok('left arrow: back', (await page.evaluate(ST))['p'] == 0)
 
         # drag with a finger: the curl follows, a short pull falls back, a longer one turns
         async def drag(x0, x1, y=600, steps=10, wait=900, pause=True):
@@ -111,13 +128,14 @@ async def main():
         await page.fill('#rdin', '999'); await page.press('#rdin', 'Enter'); await page.wait_for_timeout(400)
         s = await page.evaluate(ST); t = await page.text_content('#toast')
         ok('number past the end: last page and a note', s['p'] == s['n'] - 1 and 'stron' in t, (s['p'], t))
+        ok('next arrow off on the last page', await page.evaluate("document.querySelector('.rd-nav [data-d=\"1\"]').getAttribute('aria-disabled')") == 'true')
         await page.fill('#rdin', 'xyz'); await page.press('#rdin', 'Enter'); await page.wait_for_timeout(300)
         ok('letters: page stays, number restored', (await page.evaluate(ST))['inp'] == str(s['p'] + 1))
         await page.evaluate("(() => { const sl = document.getElementById('rdsl'); sl.value = 3; sl.dispatchEvent(new Event('input', {bubbles:true})); })()"); await page.wait_for_timeout(300)
         ok('slider moves to its page', (await page.evaluate(ST))['p'] == 2)
         await page.click('[data-act=rdtoc]'); await page.wait_for_timeout(200)
         toc = await page.evaluate("[...document.querySelectorAll('.rd-ti')].map(b => [b.querySelector('span').textContent, +b.dataset.p, b.classList.contains('on')])")
-        ok('contents: headings with pages, current one marked', len(toc) == 17 and toc[0][0] == 'Dział 1' and sum(1 for x in toc if x[2]) == 1, toc[:3])
+        ok('contents: headings with pages, current one marked', len(toc) == 18 and toc[0][0] == 'Dział 1' and sum(1 for x in toc if x[2]) == 1, toc[:3])
         d10 = next(x for x in toc if x[0] == 'Dział 10')
         await page.click('.rd-ti >> text=Dział 10'); await page.wait_for_timeout(400)
         hv = await page.evaluate("(() => { const h = [...RD.pages[RD.p].querySelectorAll('h2')].find(x => x.textContent === 'Dział 10'); return !!h; })()")

@@ -2144,16 +2144,21 @@ function rdSplitRows(el, body, alone){
   el.replaceWith(a);
   let k = 0;
   for (const u of ua){ (a.matches('.ntab-w') ? a.querySelector('tbody') : a).append(u); if (rdOver(body)){ u.remove(); break; } k++; }
-  if (k >= 2 && all.length - k === 1) k--;   // no single row alone at the top of the next page
-  if (k < (alone ? 1 : 2) || k >= all.length){ a.replaceWith(el); return null; }
-  ua.slice(k).forEach(u => u.remove());
-  const rest = el.cloneNode(true); unitsOf(rest).slice(0, k).forEach(u => u.remove());
+  let part = null;   // a box line that does not fit goes on on the next page, like a paragraph
+  if (a.matches('.call') && k < all.length){ const u = ua[k]; a.append(u); part = rdSplitText(u, body, alone || k ? 3 : 5); if (!part) u.remove(); }
+  if (!part){
+    if (k >= 2 && all.length - k === 1) k--;   // no single row alone at the top of the next page
+    if (k < (alone ? 1 : 2) || k >= all.length){ a.replaceWith(el); return null; }
+    ua.slice(k).forEach(u => u.remove());
+  }
+  const rest = el.cloneNode(true), ru = unitsOf(rest); ru.slice(0, k + (part ? 1 : 0)).forEach(u => u.remove());
+  if (part){ const next = ru[k + 1]; if (next) next.before(part); else rest.append(part); }
   if (rest.matches('.call')){ rest.classList.add('cont'); rest.querySelectorAll('.call-lab .jump').forEach(j => j.remove()); }
   return rest;
 }
 // a paragraph or a list item split between words (inline formatting and chips kept on the right side)
 function rdSplitText(el, body, minWords){
-  if (!el.matches('p, .li, .ol')) return null;
+  if (!el.matches('p, .li, .ol, .cl-ol')) return null;
   const texts = el2 => { const w = document.createTreeWalker(el2, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) out.push(w.currentNode); return out; };
   const marks = []; texts(el).forEach((n, ti) => { const re = /\s+/g; let m; while ((m = re.exec(n.nodeValue))) if (m.index > 0) marks.push([ti, m.index]); });
   if (marks.length < minWords + 2) return null;
@@ -2162,15 +2167,16 @@ function rdSplitText(el, body, minWords){
     for (let c = n; c && c !== x; c = c.parentNode){ const sib = head ? 'nextSibling' : 'previousSibling'; while (c[sib]) c[sib].remove(); }
     return x;
   };
-  const a = el.cloneNode(true); el.replaceWith(a);
+  let cur = el.cloneNode(true); el.replaceWith(cur);
+  const put = x => { cur.replaceWith(x); cur = x; };
   let lo = 0, hi = marks.length - 1, best = -1;
   while (lo <= hi){
-    const mid = (lo + hi) >> 1, t = cut(el.cloneNode(true), marks[mid], true);
-    body.replaceChild(t, body.lastElementChild);
+    const mid = (lo + hi) >> 1;
+    put(cut(el.cloneNode(true), marks[mid], true));
     if (rdOver(body)) hi = mid - 1; else { best = mid; lo = mid + 1; }
   }
-  if (best < minWords || best >= marks.length - 2){ body.replaceChild(el, body.lastElementChild); return null; }
-  body.replaceChild(cut(el.cloneNode(true), marks[best], true), body.lastElementChild);
+  if (best < minWords || best >= marks.length - 2){ put(el); return null; }
+  put(cut(el.cloneNode(true), marks[best], true));
   const rest = cut(el.cloneNode(true), marks[best], false);
   rest.classList.add('cont'); rest.removeAttribute('data-n');
   return rest;
@@ -2201,6 +2207,7 @@ function rdEl(){
   let r = $('#reader'); if (r) return r;
   document.body.insertAdjacentHTML('beforeend', '<div id="reader" class="rd" hidden lang="pl" role="dialog" aria-modal="true" aria-label="Czytnik notatek">' +
     '<div class="rd-stage" id="rdstage"></div>' +
+    '<div class="rd-nav"><button class="icon-btn" data-act="rdturn" data-d="-1" aria-label="Poprzednia strona">' + icon('back') + '</button><span id="rdnum"></span><button class="icon-btn" data-act="rdturn" data-d="1" aria-label="Następna strona">' + icon('next') + '</button></div>' +
     '<div class="rd-top"><button class="icon-btn" data-act="rdclose" aria-label="Zamknij czytnik">' + icon('x') + '</button><div class="rd-ttl" id="rdttl"></div>' +
       '<button class="icon-btn" data-act="rdtoc" aria-label="Spis treści" aria-expanded="false">' + icon('list') + '</button><button class="icon-btn rd-aab" data-act="rdaa" aria-label="Wygląd strony" aria-expanded="false">Aa</button></div>' +
     '<div class="rd-bot"><input type="range" id="rdsl" min="1" max="1" step="1" value="1" aria-label="Strona"><label class="rd-pg">Strona <input id="rdin" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" aria-label="Numer strony – wpisz i zatwierdź"> z <b id="rdn"></b></label></div>' +
@@ -2254,7 +2261,7 @@ function rdLayout(){
   const pages = [];
   const starts = rdPaginate(RD.src, () => {
     const pg = document.createElement('div'); pg.className = 'rd-page';
-    pg.innerHTML = '<div class="rd-run"></div><div class="rd-body md"></div><div class="rd-num"></div>';
+    pg.innerHTML = '<div class="rd-run"></div><div class="rd-body md"></div>';
     stage.append(pg); pages.push(pg); return pg.querySelector('.rd-body');
   });
   // section on top: the heading the page starts in (none on the first page)
@@ -2263,7 +2270,6 @@ function rdLayout(){
   pages.forEach((pg, i) => {
     const first = pg.querySelector('.rd-body').firstElementChild, own = first && first.matches('h2,h3') ? '' : head[starts[i]] || '';
     pg.querySelector('.rd-run').textContent = i ? own : '';
-    pg.querySelector('.rd-num').textContent = i + 1;
     pg.setAttribute('aria-label', 'Strona ' + (i + 1) + ' z ' + pages.length);
   });
   RD.pages = pages; RD.starts = starts; RD_DIM = stage.clientWidth + 'x' + stage.clientHeight;
@@ -2279,7 +2285,8 @@ function rdShow(p){
   const at = RD.at, end = RD.p + 1 < RD.starts.length ? RD.starts[RD.p + 1] : Infinity;
   if (!(at >= RD.starts[RD.p] && at < end)) RD.at = RD.starts[RD.p];   // a heading chosen in the contents stays the place to keep
   rdMarkSet(RD.key, RD.at);
-  $('#rdsl').value = RD.p + 1;
+  $('#rdsl').value = RD.p + 1; $('#rdnum').textContent = RD.p + 1;
+  document.querySelectorAll('#reader [data-act=rdturn]').forEach(b => { const off = b.dataset.d < 0 ? RD.p === 0 : RD.p === RD.pages.length - 1; b.classList.toggle('off', off); b.setAttribute('aria-disabled', String(off)); });
   const inp = $('#rdin'); if (document.activeElement !== inp) inp.value = RD.p + 1;
   if (!$('#rdtoc').hidden) rdTocFill();
 }
@@ -5880,6 +5887,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'stab' && L){ STUDY_TAB[L.id] = b.dataset.t; render(); }
   else if (act === 'read' && L) readerOpen(L);
   else if (act === 'rdclose') readerClose();
+  else if (act === 'rdturn'){ if (b.getAttribute('aria-disabled') !== 'true') rdFlip(+b.dataset.d); }
   else if (act === 'rdtoc') rdSheet($('#rdtoc').hidden ? 'rdtoc' : null);
   else if (act === 'rdaa') rdSheet($('#rdaa').hidden ? 'rdaa' : null);
   else if (act === 'rdfs'){ const i = RD_FS.indexOf(rdFs()), j = Math.max(0, Math.min(RD_FS.length - 1, i + (+b.dataset.d))); if (j !== i){ CFG.rdFs = RD_FS[j]; saveCfg(); rdLayout(); } }
@@ -6275,7 +6283,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.69';
+const APP_VERSION = '2026-12-08.70';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

@@ -901,10 +901,13 @@ html.rd-open,html.rd-open body{overflow:hidden;overscroll-behavior:none}
 .rd-page.turn{z-index:2}
 .rd-page.fade{animation:rd-fade .26s var(--ease)}
 @keyframes rd-fade{from{opacity:.2}to{opacity:1}}
-.rd-run,.rd-num{position:absolute;left:28px;right:28px;text-align:center;font:12px/16px var(--sans);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.rd-run{position:absolute;left:28px;right:28px;text-align:center;font:12px/16px var(--sans);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .rd-run{top:calc(env(safe-area-inset-top) + 16px)}
-.rd-num{bottom:calc(env(safe-area-inset-bottom) + 16px)}
-.rd-body{position:absolute;top:calc(env(safe-area-inset-top) + 46px);bottom:calc(env(safe-area-inset-bottom) + 46px);left:max(26px,env(safe-area-inset-left));right:max(26px,env(safe-area-inset-right));overflow:hidden;font-size:var(--rd-fs,17px);line-height:1.55}
+.rd-nav{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 2px);z-index:6;display:flex;align-items:center;justify-content:center;gap:14px;pointer-events:none;font:13px/16px var(--sans);color:var(--ink3);font-variant-numeric:tabular-nums}
+.rd-nav .icon-btn{margin:0;pointer-events:auto;color:var(--ink2)}
+.rd-nav .icon-btn.off{opacity:.25}
+#rdnum{min-width:28px;text-align:center}
+.rd-body{position:absolute;top:calc(env(safe-area-inset-top) + 46px);bottom:calc(env(safe-area-inset-bottom) + 54px);left:max(26px,env(safe-area-inset-left));right:max(26px,env(safe-area-inset-right));overflow:hidden;font-size:var(--rd-fs,17px);line-height:1.55}
 @media (min-width:640px){.rd-body{left:calc(50% - 290px);right:calc(50% - 290px)}}
 .rd-body>:first-child{margin-top:0}
 .rd-body p{margin:0 0 .6em}
@@ -915,6 +918,7 @@ html.rd-open,html.rd-open body{overflow:hidden;overscroll-behavior:none}
 .rd-body .li::before{top:calc(.775em - 2.5px)}
 .rd-body .li.cont::before,.rd-body .li.cont.imp::before{display:none}
 .rd-body .call{font-size:.95em}
+.rd-body .call.cont .call-lab::after{content:"(cd.)";margin-left:6px;color:var(--ink3)}
 .rd-body .call-lab,.rd-body .src-chip,.rd-body .jump,.rd-body .chk-chip,.rd-body .q-head,.rd-body .ntab{font-family:var(--sans)}
 .rd-body .ntab-w{overflow:hidden}
 .rd-body .ntab th,.rd-body .ntab td{min-width:0;overflow-wrap:anywhere;hyphens:auto}
@@ -975,6 +979,6 @@ html.rd-open,html.rd-open body{overflow:hidden;overscroll-behavior:none}
 <input type="file" id="deckf" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="notesf" hidden><!-- no accept: the iPhone greys out .md files it does not know as text; the app checks the file itself -->
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-08.69"></script>
+<script src="app.js?v=2026-12-08.70"></script>
 </body>
 </html>
