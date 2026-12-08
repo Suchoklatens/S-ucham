@@ -836,6 +836,57 @@ button:disabled{cursor:default}
   .btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary,.btn .ic,.back .ic,.entry>.ic,.ltool .ic,.menu-item .ic{transition:background-color .18s,color .18s,opacity .18s;transform:none!important;box-shadow:none}
   .btn.busy::before{animation-duration:1.6s}
 }
+
+/* zestawy fiszek (v.67) */
+.set-head{margin-top:20px}
+.set-list{display:flex;flex-direction:column;gap:8px}
+.set-card{display:flex;align-items:center;gap:12px;width:100%;min-height:0;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--ink);font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.set-card:active{background:var(--press-bg)}
+.set-card>svg:last-child{flex:none;width:16px;height:16px;color:var(--ink3)}
+.set-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:var(--raised);color:var(--ink2)}
+.set-ic svg{width:20px;height:20px}
+.set-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.set-txt b{font-size:16px;line-height:22px;font-weight:600}
+.set-txt small{font-size:13px;line-height:18px;color:var(--ink2)}
+.set-txt .set-sub{color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-prog,.set-bar{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:6px}
+.set-prog i,.set-bar i{display:block;height:100%;background:var(--ok);border-radius:2px}
+.set-new{margin:12px 0 0}
+.set-algo{margin-top:20px}
+.set-algo .help{margin:0 0 12px}
+.set-meta{margin:6px 0 0;font-size:13.5px;line-height:20px;color:var(--ink2)}
+.set-meta .linkish{font-size:13.5px}
+.set-ren{display:flex;gap:8px;align-items:center;margin:8px 0 0}
+.set-ren input{flex:1;min-width:0}
+.set-start{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.set-start .help{margin:0}
+.set-shuf{margin:2px 0 0}
+.set-modes .mode-seg{margin:6px 0 0}
+.set-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.set-tile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:10px;background:var(--raised);text-align:center}
+.set-tile b{font-size:18px;line-height:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.set-tile small{font-size:11.5px;line-height:15px;color:var(--ink2)}
+.set-runs{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+.set-run{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:13px;line-height:18px;color:var(--ink2)}
+.set-run b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.set-bar.sm{margin:0}
+.set-sort{display:flex;gap:4px}
+.set-sort button{font:inherit;font-size:13px;line-height:18px;min-height:0;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer}
+.set-sort button.on{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-ink)}
+.qcard>summary .qt{flex:1;min-width:0}
+.qs-badge{flex:none;align-self:center;font:500 12px/18px var(--mono);padding:1px 7px;border-radius:999px;background:var(--raised);color:var(--ink3);font-variant-numeric:tabular-nums}
+.qs-badge.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.qs-badge.bad{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.qs-line{margin:12px 0 0;font-size:12.5px;line-height:18px;color:var(--ink3)}
+.qs-dots{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle}
+.qs-dots i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.qs-dots i.bad{background:var(--danger)}
+.set-fin{text-align:center;margin-top:16px}
+.set-score{font-size:15px;color:var(--ink2)}
+.set-score b{font:500 44px/52px var(--serif);color:var(--ink)}
+.set-fin .set-bar{height:6px;margin:10px 0 12px}
+.set-fin p{margin:0 0 14px}
+.set-btns{display:flex;flex-direction:column;gap:8px}
 </style>
 </head>
 <body>
@@ -851,6 +902,6 @@ button:disabled{cursor:default}
 <input type="file" id="deckf" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="notesf" hidden><!-- no accept: the iPhone greys out .md files it does not know as text; the app checks the file itself -->
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-08.66"></script>
+<script src="app.js?v=2026-12-08.67"></script>
 </body>
 </html>

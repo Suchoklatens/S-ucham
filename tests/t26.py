@@ -172,6 +172,7 @@ async def main():
         ok('quiz marked as from the study notes', q['from'] == 'study' and len(q['items']) == 3)
         ok('answers keep their sources, unknown ones dropped', q['items'][0].get('r') == [['Lst', 0]] and q['items'][1].get('r') == [['Lst', 1], ['Lst', 0]] and 'r' not in q['items'][2], [i.get('r') for i in q['items']])
         ok('no markers left in the text', not any('{' in i['a'] or '@' in i['a'] for i in q['items']) and q['items'][0]['a'] == 'Życie, zdrowie i mienie.', [i['a'] for i in q['items']])
+        await page.click('.set-card >> nth=0'); await page.wait_for_selector('.qcard')      # v.67: the questions are in the set
         chips = [await c.text_content() for c in await page.locator('.qlist .q-src .src-chip').all()]
         ok('source chips under the answers', chips[:3] == ['s. 212–213', 'art. 46', 's. 212–213'], chips)
         await page.click('.qlist details >> nth=1'); await page.click('.qlist details >> nth=1 >> .src-chip >> nth=0'); await page.wait_for_timeout(200)

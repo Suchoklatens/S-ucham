@@ -147,8 +147,8 @@ async def main():
         chips = await page.locator('.lv-filter button').all_inner_texts()
         ok('filter: all and per level with counts', chips == ['Wszystkie 10', 'Łatwe 3', 'Średnie 4', 'Trudne 3'], chips)
         await page.click('[data-act=qflt][data-v="3"]'); await page.wait_for_timeout(150)
-        ok('filter "Trudne": only hard ones listed, "Ucz się – trudne"', await page.locator('.qcard').count() == 3 and 'trudne' in await page.inner_text('[data-act=studyon]'), await page.inner_text('[data-act=studyon]'))
-        ok('labels in the list: three bars for hard', await page.locator('.qcard .lv-bars.l3').count() == 3)
+        ok('filter "Trudne": "Ucz się – trudne" (v.67: the list is in the set)', await page.locator('.set-card').count() >= 1 and 'trudne' in await page.inner_text('[data-act=studyon]'), await page.inner_text('[data-act=studyon]'))
+        ok('labels in the set list: three bars for hard', await page.evaluate("(() => { const q = LECT.find(l => l.id === 'Lw').quiz; return (vSet({kind:'lecture', id:'Lw', set:q.sets[q.sets.length - 1].id}).match(/lv-bars l3/g) || []).length; })()") == 3)
         await page.evaluate("CFG.studyMode = 'flip'; saveCfg()")
         await page.click('[data-act=studyon]'); await page.wait_for_selector('.fc')
         ok('learning the filtered deck: "tylko trudne", level label on the card', 'tylko trudne' in await page.inner_text('.mini-h') and await page.locator('.fc-front .lv-bars.l3').count() == 1, await page.inner_text('.mini-h'))
@@ -170,7 +170,7 @@ async def main():
         # ---- old questions without a level still work
         await page.evaluate("(async () => { const L = LECT.find(l => l.id === 'Lw'); L.quiz.items.push({q:'Stare pytanie?', a:'Stara odpowiedź.'}); await DB.put(L); render(); })()")
         await page.wait_for_timeout(150)
-        ok('old question: listed under "Wszystkie", no label', await page.locator('.qcard').count() == 11 and '11' in (await page.locator('.lv-filter button').first.inner_text()))
+        ok('old question: counted under "Wszystkie", gets a set of its own', await page.locator('.set-card').count() == 2 and '11' in (await page.locator('.lv-filter button').first.inner_text()))
 
         # ---- backup and exports
         r = await page.evaluate("""(() => { const q = cleanQuiz({lv:'mix', items:[{q:'a', a:'b', lv:3, ty:'kaz', b:'pułapka'}, {q:'c', a:'d', lv:1, ty:'kaz', b:'x'}, {q:'e', a:'f', lv:7, ty:'def'}]});

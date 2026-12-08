@@ -48,7 +48,7 @@ async def main():
         await page.click('[data-act=saveedit]'); await page.wait_for_timeout(300)
         print('edited title:', await page.inner_text('.doc-title'), '| note:', 'poprawiony ręcznie' in await page.inner_text('.paper'))
         # ---- 4. quiz for the lecture
-        await page.click('[data-act=quiz]'); await page.click('[data-act=quizgen]'); await page.wait_for_selector('.qcard', timeout=30000)
+        await page.click('[data-act=quiz]'); await page.click('[data-act=quizgen]'); await page.wait_for_selector('.set-card', timeout=30000); await page.click('.set-card >> nth=0'); await page.wait_for_selector('.qcard')
         print('quiz cards:', await page.locator('.qcard').count())
         await page.click('.qcard summary'); print('answer revealed:', await page.locator('.qcard[open] .qa').inner_text())
         async with page.expect_download() as dl: await page.click('[data-act=quizdocx]')
@@ -59,15 +59,15 @@ async def main():
         await page.evaluate("async L => { for (const l of L){ await DB.put(l); LECT.push(l); } sortLect(); }", [
           {'id':'Lx1','course':'Prawo cywilne','topic':'Wady oświadczenia woli','startedAt':now-10*86400e3,'durationSec':5400,'status':'done','transcript':[{'t':0,'text':'błąd istotny i podstęp'}],'notes':'## Błąd\n- **Błąd istotny** – uzasadnia przekonanie, że gdyby składający nie działał pod wpływem błędu, nie złożyłby oświadczenia','summary':'','notedChars':999},
           {'id':'Lx2','course':'Prawo cywilne','topic':'Przedawnienie','startedAt':now-9*86400e3,'durationSec':5100,'status':'done','transcript':[{'t':0,'text':'terminy przedawnienia roszczeń'}],'notes':'## Przedawnienie\n- termin podstawowy sześć lat','summary':'','notedChars':999}])
-        await page.click('.back[data-act=open]'); await page.click('.back[data-act=home]'); await page.wait_for_timeout(300)
+        await page.click('header [data-act=quiz]'); await page.click('.back[data-act=open]'); await page.click('.back[data-act=home]'); await page.wait_for_timeout(300)      # v.67: from the set
         print('backup reminder shown:', 'Nie masz jeszcze kopii' in await page.inner_text('#app'))
         await page.fill('#q', 'BLAD istotny'); await page.wait_for_timeout(200)
         print('search hits:', await page.locator('#arch .entry').count(), '| count:', await page.inner_text('#acount'), '| snippet:', await page.inner_html('.entry-snip'))
         await page.fill('#q', ''); await page.click('.chip[data-c="Prawo cywilne"]'); await page.wait_for_timeout(200)
         print('subject filter:', await page.locator('#arch .entry').count(), 'lectures, course review button:', await page.locator('.quiz-course').count())
-        await page.click('.quiz-course'); await page.click('[data-act=quiz][data-kind=course]'); await page.click('[data-act=quizgen]'); await page.wait_for_selector('.qcard', timeout=30000)
+        await page.click('.quiz-course'); await page.click('[data-act=quiz][data-kind=course]'); await page.click('[data-act=quizgen]'); await page.wait_for_selector('.set-card', timeout=30000); await page.click('.set-card >> nth=0'); await page.wait_for_selector('.qcard')
         print('course quiz cards:', await page.locator('.qcard').count(), '| stored in settings:', await page.evaluate("!!(CFG.courses['Prawo cywilne']||{}).quiz"))
-        await page.click('.back'); await page.click('.back[data-act=home]')
+        await page.click('.back'); await page.click('.back'); await page.click('.back[data-act=home]')      # v.67: set -> subject's Powtórka -> subject
         async with page.expect_download() as dl: await page.click('[data-act=exportfull]')
         await dl.value; await page.wait_for_timeout(300)
         print('backup reminder after export:', 'Nie masz jeszcze kopii' in await page.inner_text('#app'), '| lastBackupAt set:', await page.evaluate("!!JSON.parse(localStorage.slucham_cfg).lastBackupAt"))

@@ -85,10 +85,11 @@ async def main():
         q = await page.evaluate("CFG.courses['Prawo karne'].quiz")
         ok('questions keep their source on the card', all(it.get('s') and it['s'][0]['kind'] == 'slides' and it['s'][0]['name'] == 'W1 Teorie kary' for it in q['items'][:3]), q['items'][:2])
         ok('choice remembered with the questions', q.get('pick') == ['M:' + await page.evaluate("MATS.find(m => m.name === 'W1 Teorie kary').id")] and q.get('from') == 'mix', [q.get('pick'), q.get('from')])
+        await page.click('.set-card >> nth=0'); await page.wait_for_selector('.qcard')      # v.67: the questions are in the set
         await page.click('.qcard summary'); await page.click('.qcard[open] [data-act=qsrc]'); await page.wait_for_selector('#srcpanel:not([hidden])')
         sp = await page.inner_text('#srcpanel')
         ok('source chip opens the slide', 'W1 Teorie kary' in sp and re.search(r'odpłat|prewencj|odpłatą', sp), sp[:200])
-        await page.click('[data-act=srcclose]')
+        await page.click('[data-act=srcclose]'); await page.click('header [data-act=quiz]'); await page.wait_for_timeout(300)      # v.67: back from the set
 
         # ---- a book alone: the next stretch each time
         await page.click('[data-act=qpopen]'); await page.wait_for_selector('#qpick')
@@ -137,6 +138,8 @@ async def main():
         # ---- material removed later: the card keeps a short excerpt
         await page.evaluate("(async () => { await deleteMaterial(MATS.find(m => m.name === 'W1 Teorie kary').id); go('quiz', {kind:'course', course:'Prawo karne'}); })()")
         await page.wait_for_timeout(300)
+        await page.evaluate("(() => { const q = CFG.courses['Prawo karne'].quiz, S = q.sets.find(S => S.ids.some(id => q.items.some(i => i.id === id && (i.s || []).some(r => r.name === 'W1 Teorie kary')))); go('qset', {kind:'course', course:'Prawo karne', set:S.id}); })()")
+        await page.wait_for_selector('.qcard')      # v.67: the set that holds the slide questions
         await page.evaluate("document.querySelectorAll('.qcard').forEach(d => d.open = true)")
         chip = page.locator('.qcard [data-act=qsrc][aria-label*="W1 Teorie kary"]').first
         await chip.click(); await page.wait_for_selector('#srcpanel:not([hidden])')
@@ -147,8 +150,8 @@ async def main():
         # ---- how many questions: typed, 1–60, made in batches of 15
         await page.evaluate("go('quiz', {kind:'lecture', id:'K2'})"); await page.wait_for_selector('#qpn')
         ok('count field instead of a fixed number (lecture: 10)', await page.input_value('#qpn') == '10' and 'Ułóż 10 pytań' in await page.inner_text('#qpgo'))
-        await page.fill('#qpn', '1000000'); await page.wait_for_timeout(100)
-        ok('a million becomes 60, with a note', await page.input_value('#qpn') == '60' and 'Maksymalnie 60' in await page.inner_text('#qpmax') and 'Ułóż 60 pytań' in await page.inner_text('#qpgo'), [await page.input_value('#qpn'), await page.inner_text('#qpmax')])
+        await page.fill('#qpn', '999'); await page.wait_for_timeout(100)      # the field takes 3 digits
+        ok('999 becomes 150 (v.67), with a note', await page.input_value('#qpn') == '150' and 'Maksymalnie 150' in await page.inner_text('#qpmax') and 'Ułóż 150 pytań' in await page.inner_text('#qpgo'), [await page.input_value('#qpn'), await page.inner_text('#qpmax')])
         ok('"+" switched off at the top', await page.is_disabled('[data-act=qpn][data-d="1"]'))
         await page.fill('#qpn', 'abc'); await page.locator('#qpn').blur(); await page.wait_for_timeout(100)
         ok('letters and empty: back to 1 when leaving the field', await page.input_value('#qpn') == '1' and await page.is_disabled('[data-act=qpn][data-d="-1"]'), await page.input_value('#qpn'))
@@ -164,10 +167,10 @@ async def main():
         q39 = await page.evaluate("LECT.find(l => l.id === 'K2').quiz")
         ok('all 39 saved, the number remembered', len(q39['items']) == 39 and q39.get('n') == 39, [len(q39['items']), q39.get('n')])
         await page.click('[data-act=qpopen]'); await page.wait_for_selector('#qpn')
-        ok('next time: same number, limit = what still fits', await page.input_value('#qpn') == '39' and await page.get_attribute('#qpn', 'data-max') == '60', [await page.input_value('#qpn'), await page.get_attribute('#qpn', 'data-max')])
+        ok('next time: same number, limit = what still fits (150 - 39)', await page.input_value('#qpn') == '39' and await page.get_attribute('#qpn', 'data-max') == '111' and 'tyle jeszcze się zmieści' in await page.inner_text('#qpmax'), [await page.input_value('#qpn'), await page.get_attribute('#qpn', 'data-max')])
         await page.evaluate("(async () => { const L = LECT.find(l => l.id === 'K2'); L.quiz.items.forEach((it, i) => { if (i < 50) it.due = Date.now() + 864e5; }); await DB.put(L); render(); })()")
         await page.evaluate("render()"); await page.wait_for_timeout(200)
-        ok('with 39 answered questions: at most 21 more', await page.get_attribute('#qpn', 'data-max') == '21' and await page.input_value('#qpn') == '21' and 'tyle jeszcze się zmieści' in await page.inner_text('#qpmax'), [await page.get_attribute('#qpn', 'data-max'), await page.input_value('#qpn')])
+        ok('v.67: answered or not, every question in a set counts – still 111', await page.get_attribute('#qpn', 'data-max') == '111' and await page.input_value('#qpn') == '39', [await page.get_attribute('#qpn', 'data-max'), await page.input_value('#qpn')])
         await page.click('[data-act=qpclose]')
         rt = await roundtrip(page); ok('archive import keeps sources, choice and reading position', rt == [], rt)
         bad = await page.evaluate("cleanQuiz({from:'mix', pick:['M:ok1', 'X:bad', 'L:__proto__x', 5], seen:{'__proto__':3, ok1:2, bad:-1}, items:[{q:'a', a:'b', s:[{kind:'evil', name:'x'}, {kind:'book', name:'B', label:'s. 3', mid:'ok1', key:'k', x:'t'}]}]})")

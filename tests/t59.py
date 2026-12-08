@@ -148,6 +148,7 @@ async def main():
         t = await page.inner_text('.rej')
         ok('…a tap lists each with its reason and the most common ones', 'kazus za krótki' in t and 'liczba albo przepis spoza materiału' in t and 'niepoparte źródłami' in t and 'Najczęściej:' in t and await page.locator('.rej-list li').count() == 3, t[:300])
         if SHOTS: await page.locator('.rej').screenshot(path='/tmp/t59_rej.png')
+        await page.click('.set-card >> nth=0'); await page.wait_for_selector('.qcard')      # v.67: the questions are in the set
         ok('cases are justified in the list', await page.evaluate("[...document.querySelectorAll('.qcard summary span.kz')].length") == 11 and await page.evaluate("getComputedStyle(document.querySelector('.qcard summary span.kz')).textAlign") == 'justify')
         ok('…and on the flashcard and in the other kinds', await page.evaluate("kzCls({ty:'kaz', q:'x'}, 'x')") == ' kz' and await page.evaluate("kzCls({lv:1, q:'krótkie'}, 'x')") == '')
         ok('rejected list fits the phone width', await page.evaluate("document.documentElement.scrollWidth") <= 390)

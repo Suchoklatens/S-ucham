@@ -1783,7 +1783,7 @@ const showTr = t => String(t || '').split(IMP_OPEN).join('[ważne]').split(IMP_C
 let VIEW = {name:'home', arg:null};
 const FILTER = {q:'', course:''};
 // how deep a screen is: going deeper slides the new one in from the right, going back from the left
-const viewDepth = (name, arg) => name === 'home' ? 0 : name === 'quiz' ? (arg && arg.kind === 'lecture' ? 3 : 2) : name === 'lecture' || name === 'evform' || name === 'evimport' ? 2 : name === 'edit' ? 3 : 1;
+const viewDepth = (name, arg) => name === 'home' ? 0 : name === 'quiz' ? (arg && arg.kind === 'lecture' ? 3 : 2) : name === 'qset' ? (arg && arg.kind === 'lecture' && !arg.from ? 4 : 3) : name === 'lecture' || name === 'evform' || name === 'evimport' ? 2 : name === 'edit' ? 3 : 1;
 let NAV_ANIM = 'fade';     // set by go(): the next render plays the page entrance; plain re-renders do not
 function go(name, arg){
   hideBack();
@@ -1798,6 +1798,7 @@ function render(){
   else if (VIEW.name === 'lecture') html = vLecture(LECT.find(l => l.id === VIEW.arg));
   else if (VIEW.name === 'edit') html = vEdit(LECT.find(l => l.id === VIEW.arg));
   else if (VIEW.name === 'quiz') html = vQuiz(VIEW.arg);
+  else if (VIEW.name === 'qset') html = vSet(VIEW.arg);
   else if (VIEW.name === 'review') html = vReview();
   else if (VIEW.name === 'course') html = vCourse(VIEW.arg);
   else if (VIEW.name === 'cal') html = vCal();
@@ -1811,7 +1812,7 @@ function render(){
   if (VIEW.name === 'lecture') loadPhotos(VIEW.arg);
   if (VIEW.name === 'settings') fillStorage();
   if (VIEW.name === 'home') fillAutoTerms();
-  if (VIEW.name === 'quiz' || VIEW.name === 'review') loadFsrs().catch(() => {});
+  if (VIEW.name === 'quiz' || VIEW.name === 'review' || VIEW.name === 'qset') loadFsrs().catch(() => {});
   if (VIEW.name !== 'rec') achSoon();     // new badges are checked after anything that changes the archive (the screen is drawn again then)
   uiPlayer();
 }
@@ -2394,13 +2395,157 @@ function vQuiz(arg){
   }
   const study = willStudyQuiz(arg);
   const body = q && q.items.length
-    ? exam + modePanel() + lvFilter(q, flt) + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (flt ? ' – ' + LV_NAME[flt].toLowerCase() : '') + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button>' + rejHtml(arg) + '<div class="qlist">' + q.items.map((it, i) => inF(it) ? '<details class="qcard"><summary><span class="qn">' + (i + 1) + '</span><span' + kzCls(it, '') + '>' + esc(it.q) + lvTag(it) + '</span></summary><div class="qa">' + esc(it.a) + quizSrcHtml(it) + trapHtml(it) + '</div></details>' : '').join('') + '</div>' +
-      '<p class="help">' + (q.from === 'mix' ? 'Pytania powstały z wybranych źródeł. Stuknij źródło przy odpowiedzi, żeby zobaczyć cały fragment.' : q.from === 'study' ? 'Pytania powstały z opracowania do nauki. Stuknij źródło przy odpowiedzi, żeby zobaczyć fragment podręcznika, ustawy albo slajdu.' : 'Stuknij pytanie, żeby zobaczyć odpowiedź. Pytania powstały tylko z notatek z zajęć, więc mają te same ograniczenia co notatki.' + (study ? ' Jest już opracowanie do nauki: „Nowe pytania” ułożą pytania z niego, ze źródłami.' : '')) + ' Kolejne powtórki układa algorytm FSRS: im lepiej pamiętasz, tym później pytanie wraca.</p>' +
-      '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki</button><button class="btn ghost sm" data-act="' + (quizOptions(arg).length ? 'qpopen' : 'quizgen') + '">' + icon('redo') + 'Nowe pytania</button></div>' +
-      (QPICK_OPEN[qKey(arg)] ? quizPickerHtml(arg, false) : '')
-    : quizOptions(arg).length ? quizPickerHtml(arg, true) + modePanel() : '<section class="panel notice">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), quizN(arg), true)) + '</p><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>';
+    ? exam + setsHtml(arg, q) +
+      '<div class="row-btns set-new"><button class="btn sec" data-act="' + (quizOptions(arg).length ? 'qpopen' : 'quizgen') + '">' + icon('plus') + 'Nowy zestaw fiszek</button></div>' +
+      (QPICK_OPEN[qKey(arg)] ? quizPickerHtml(arg, false) : '') + modePanel() +
+      '<section class="panel set-algo"><h2 class="panel-title">Powtórka ze wszystkich zestawów</h2><p class="help">Pytania ze wszystkich zestawów ' + (arg.kind === 'course' ? 'tego przedmiotu' : 'tego wykładu') + ' wracają wtedy, gdy algorytm FSRS uzna, że czas je odświeżyć: im lepiej pamiętasz, tym później.</p>' +
+      lvFilter(q, flt) + '<button class="btn pri wide" data-act="studyon">' + icon('cap') + 'Ucz się' + (flt ? ' – ' + LV_NAME[flt].toLowerCase() : '') + (due.length ? ' · ' + due.length + ' do powtórki' : ' · wszystko powtórzone') + '</button>' + rejHtml(arg) + '</section>' +
+      '<p class="help">' + (q.from === 'mix' ? 'Pytania powstały z wybranych źródeł. Stuknij źródło przy odpowiedzi, żeby zobaczyć cały fragment.' : q.from === 'study' ? 'Pytania powstały z opracowania do nauki. Stuknij źródło przy odpowiedzi, żeby zobaczyć fragment podręcznika, ustawy albo slajdu.' : 'Pytania powstały tylko z notatek z zajęć, więc mają te same ograniczenia co notatki.' + (study ? ' Jest już opracowanie do nauki: nowy zestaw ułoży pytania z niego, ze źródłami.' : '')) + '</p>' +
+      '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word – wszystkie</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki – wszystkie</button></div>'
+    : (arg.kind === 'course' ? setsHtml(arg, null) : '') + (quizOptions(arg).length ? quizPickerHtml(arg, true) + modePanel() : '<section class="panel notice">' + lvSeg(arg) + '<p class="qp-lvnote" id="qplvnote">' + esc(lvNote(quizLv(arg), quizN(arg), true)) + '</p><p>Ułożę ' + (arg.kind === 'course' ? '15' : '10') + ' pytań z odpowiedziami na podstawie ' + (study ? (arg.kind === 'course' ? 'opracowań do nauki z tego przedmiotu (a gdzie ich nie ma – notatek z zajęć). Przy odpowiedziach będą źródła: strona podręcznika, artykuł, slajd.' : 'opracowania do nauki. Przy każdej odpowiedzi będzie źródło: strona podręcznika, artykuł albo slajd.') : (arg.kind === 'course' ? 'notatek ze wszystkich wykładów z tego przedmiotu.' : 'notatek z tego wykładu.')) + ' Pytania zapiszą się jako zestaw fiszek, do którego zawsze możesz wrócić. Zużywa to trochę dziennego limitu notatek.</p><div class="row-btns"><button class="btn pri" data-act="quizgen">' + icon('cap') + 'Ułóż pytania</button></div></section>');
   return '<header class="top">' + backBtn + '</header><div class="eyebrow">' + esc(T.sub) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(T.title) + '</h1>' + body + '<div id="msg" class="mute" style="margin-top:12px"></div>';
 }
+/* ---------- sets of flashcards (v.67): each "Ułóż pytania" / "Nowy zestaw" is a set kept in the "Powtórka" archive ---------- */
+// The questions stay in one pool per lecture or subject (FSRS, "Ucz się", the review of the day work as before); a set is a
+// named list of their ids with the results of each run. A question remembers its own answers: it.st = {n, k, t, h}
+// (answers, correct ones, last time, the last 10 as "1"/"0").
+const newQid = () => 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const RUN = {key:'', pool:'', set:'', ids:[], done:{}, fin:null};      // a run through one set: every question once
+const SETUI = {ren:'', sort:'order', shuf:true};
+const setPool = arg => arg.kind === 'lecture' ? {kind:'lecture', id:arg.id} : {kind:'course', course:arg.course};
+const setKey = (arg, sid) => qKey(arg) + '#' + sid;
+function setName(sets){
+  const n = sets.reduce((m, s) => { const x = /^Zestaw fiszek (\d+)$/.exec(s.title); return x ? Math.max(m, +x[1]) : m; }, 0);
+  return 'Zestaw fiszek ' + Math.max(n + 1, sets.length + 1);
+}
+// ids for the questions; questions without a set (made before v.67) become "Zestaw fiszek 1". True when something changed.
+function qsetsFix(q){
+  if (!quizCount(q)) return false;
+  let ch = false;
+  for (const it of q.items) if (!it.id){ it.id = newQid(); ch = true; }
+  if (!Array.isArray(q.sets)){ q.sets = []; ch = true; }
+  const has = new Set(q.items.map(it => it.id));
+  for (const s of q.sets){ const n = s.ids.length; s.ids = s.ids.filter(id => has.has(id)); if (s.ids.length !== n) ch = true; }
+  const n = q.sets.length; q.sets = q.sets.filter(s => s.ids.length); if (q.sets.length !== n) ch = true;
+  const inSet = new Set(q.sets.flatMap(s => s.ids)), loose = q.items.filter(it => !inSet.has(it.id));
+  if (loose.length){ q.sets.push({id:newQid(), title:setName(q.sets), at:q.sets.length ? Date.now() : q.at || Date.now(), ids:loose.map(it => it.id), runs:[]}); ch = true; }
+  return ch;
+}
+const qsets = q => { qsetsFix(q); return quizCount(q) ? q.sets : []; };
+function setItems(q, S){
+  const at = new Map(q.items.map((it, qi) => [it.id, qi]));
+  return S.ids.filter(id => at.has(id)).map(id => ({qi:at.get(id), it:q.items[at.get(id)]}));
+}
+function setFind(arg){
+  const T = quizTarget(arg), q = T && T.store.quiz;
+  const S = q && qsets(q).find(s => s.id === arg.set);
+  return S ? {T, q, S} : null;
+}
+function statAnswer(it, ok){
+  const s = isObj(it.st) ? it.st : (it.st = {n:0, k:0});
+  s.n = (s.n | 0) + 1; s.k = (s.k | 0) + (ok ? 1 : 0); s.t = Date.now(); s.h = ((s.h || '') + (ok ? '1' : '0')).slice(-10);
+}
+const lastOk = it => it.st && it.st.h ? it.st.h.slice(-1) === '1' : null;
+const pctOf = (k, n) => n ? Math.round(k * 100 / n) : 0;
+const agoTxt = t => { const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000); return d <= 0 ? 'dziś' : d === 1 ? 'wczoraj' : d + ' dni temu'; };
+// called by gradeCard: the answer counts for the question and, during a run, for the run
+function runAnswer(arg, T, it, ok){
+  statAnswer(it, ok);
+  if (!RUN.key || RUN.pool !== qKey(arg) || !it.id || !RUN.ids.includes(it.id) || Object.hasOwn(RUN.done, it.id)) return;
+  RUN.done[it.id] = ok;
+  const q = T.store.quiz, S = (q.sets || []).find(s => s.id === RUN.set); if (!S) return;
+  const live = new Set(q.items.map(x => x.id)), ids = RUN.ids.filter(id => live.has(id));
+  if (ids.some(id => !Object.hasOwn(RUN.done, id))) return;
+  const k = ids.filter(id => RUN.done[id]).length;
+  RUN.fin = {n:ids.length, k, at:Date.now()};
+  S.runs = [...(S.runs || []), {at:RUN.fin.at, n:ids.length, k}].slice(-30);
+}
+function runStart(arg, m){
+  const F = setFind(arg); if (!F) return false;
+  let list = setItems(F.q, F.S).map(x => x.it);
+  if (m === 'bad') list = list.filter(it => lastOk(it) === false);
+  else if (m === 'wrong' && RUN.key === setKey(arg, F.S.id)){ const w = new Set(RUN.ids.filter(id => RUN.done[id] === false)); list = list.filter(it => w.has(it.id)); }
+  if (!list.length) return false;
+  const ids = list.map(it => it.id);
+  if (SETUI.shuf) for (let i = ids.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  Object.assign(RUN, {key:setKey(arg, F.S.id), pool:qKey(arg), set:F.S.id, ids, done:{}, fin:null, m});
+  STUDY.view = STUDY.ans = STUDY.set = STUDY.mix = null; STUDY.again = []; STUDY.show = false;
+  return true;
+}
+const setArgAttrs = (arg, sid) => (arg.kind === 'lecture' ? ' data-kind="lecture" data-id="' + esc(arg.id) + '"' : ' data-kind="course" data-c="' + esc(arg.course) + '"') + ' data-s="' + esc(sid) + '"';
+// one card in the archive
+function setCard(arg, q, S, sub, from){
+  const list = setItems(q, S), n = list.length, runs = S.runs || [], last = runs[runs.length - 1], known = list.filter(x => isKnown(x.it)).length;
+  const res = last ? 'ostatnio ' + last.k + '/' + last.n + ' (' + pctOf(last.k, last.n) + '%)' : 'jeszcze nie rozwiązany';
+  return '<button class="set-card" data-act="qset"' + setArgAttrs(arg, S.id) + (from ? ' data-from="' + esc(from) + '"' : '') + '><span class="set-ic">' + icon('layers') + '</span><span class="set-txt">' +
+    (sub ? '<small class="set-sub">' + esc(sub) + '</small>' : '') + '<b>' + esc(S.title) + '</b><small>' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + ' · ' + res + '</small>' +
+    '<span class="set-prog" aria-label="Opanowane: ' + known + ' z ' + n + '"><i style="width:' + pctOf(known, n) + '%"></i></span></span>' + icon('next') + '</button>';
+}
+// the archive on the "Powtórka" screen: the sets of this lecture or subject; on the subject also those of its lectures
+function setsHtml(arg, q){
+  const own = q ? qsets(q) : [], out = [];
+  if (own.length) out.push('<div class="sec-head set-head"><h2>Zestawy fiszek</h2><span class="mute">' + own.length + '</span></div><div class="set-list">' + own.slice().reverse().map(S => setCard(arg, q, S, '', '')).join('') + '</div>');
+  if (arg.kind === 'course'){
+    const ls = LECT.filter(L => L.course === arg.course && !isTalk(L) && quizCount(L.quiz));
+    const cards = ls.flatMap(L => qsets(L.quiz).slice().reverse().map(S => setCard({kind:'lecture', id:L.id}, L.quiz, S, L.topic || fmtDate(L.startedAt), arg.course)));
+    if (cards.length) out.push('<div class="sec-head set-head"><h2>' + (own.length ? 'Z wykładów i prezentacji' : 'Zestawy fiszek z wykładów') + '</h2><span class="mute">' + cards.length + '</span></div><div class="set-list">' + cards.join('') + '</div>');
+  }
+  return out.join('');
+}
+const histDots = h => h ? '<span class="qs-dots" aria-label="Ostatnie odpowiedzi">' + [...h].map(c => '<i class="' + (c === '1' ? 'ok' : 'bad') + '"></i>').join('') + '</span>' : '';
+function qStatLine(it){
+  const s = it.st;
+  if (!s || !s.n) return '<p class="qs-line">Jeszcze bez odpowiedzi.</p>';
+  return '<p class="qs-line">Odpowiedzi: ' + s.n + ' · dobrze ' + s.k + ' (' + pctOf(s.k, s.n) + '%) · ostatnio ' + (lastOk(it) ? 'dobrze' : 'źle') + (s.t ? ', ' + agoTxt(s.t) : '') + histDots(s.h) + '</p>';
+}
+const qBadge = it => it.st && it.st.n ? '<span class="qs-badge ' + (lastOk(it) ? 'ok' : 'bad') + '">' + it.st.k + '/' + it.st.n + '</span>' : '<span class="qs-badge">nowe</span>';
+function vSet(arg){
+  const F = setFind(arg), P = setPool(arg), from = arg.from ? {kind:'course', course:arg.from} : P;
+  const backTo = '<button class="back" data-act="quiz"' + (from.kind === 'course' ? ' data-kind="course" data-c="' + esc(from.course) + '"' : ' data-kind="lecture" data-id="' + esc(from.id) + '"') + '>' + icon('back') + 'Powtórka</button>';
+  if (!F) return '<header class="top">' + backTo + '</header><section class="panel notice"><p>Tego zestawu już nie ma.</p></section>';
+  const {T, q, S} = F, key = setKey(arg, S.id), list = setItems(q, S), n = list.length, cap = quizCap(arg);
+  const head = '<div class="eyebrow">' + esc(T.title) + '</div><h1 class="page-title" style="margin-top:4px">' + esc(S.title) + '</h1>';
+  if (RUN.key === key){
+    const top = '<header class="top"><button class="back" data-act="setend">' + icon('back') + (RUN.fin ? 'Zestaw' : 'Przerwij') + '</button></header>' + head;
+    if (RUN.fin){
+      const f = RUN.fin, p = pctOf(f.k, f.n), wrong = list.filter(x => RUN.done[x.it.id] === false);
+      const say = p === 100 ? 'Wszystko dobrze.' : p >= 80 ? 'Bardzo dobrze.' : p >= 50 ? 'Nieźle – błędne warto powtórzyć.' : 'Te pytania trzeba jeszcze powtórzyć.';
+      return top + '<section class="panel set-fin"><div class="set-score"><b>' + f.k + '</b> z ' + f.n + ' <span>(' + p + '%)</span></div><div class="set-bar"><i style="width:' + p + '%"></i></div><p>' + say + '</p>' +
+        '<div class="set-btns">' + (wrong.length ? '<button class="btn pri wide" data-act="setrun" data-m="wrong">' + icon('redo') + 'Powtórz błędne (' + wrong.length + ')</button>' : '') +
+        '<button class="btn ' + (wrong.length ? 'sec' : 'pri') + ' wide" data-act="setrun" data-m="all">Jeszcze raz cały zestaw</button><button class="btn ghost wide" data-act="setend">Statystyki zestawu</button></div></section>' +
+        (wrong.length ? '<div class="sec-head"><h2>Błędne w tym podejściu</h2></div><div class="qlist">' + wrong.map(x => '<details class="qcard"><summary><span class="qn">' + (S.ids.indexOf(x.it.id) + 1) + '</span><span' + kzCls(x.it, '') + '>' + esc(x.it.q) + '</span></summary><div class="qa">' + esc(x.it.a) + quizSrcHtml(x.it) + trapHtml(x.it) + '</div></details>').join('') + '</div>' : '');
+    }
+    const rest = RUN.ids.filter(id => !Object.hasOwn(RUN.done, id)).map(id => list.find(x => x.it.id === id)).filter(Boolean);
+    if (!rest.length){ RUN.key = ''; return vSet(arg); }
+    const d = Object.keys(RUN.done).length, k = Object.values(RUN.done).filter(Boolean).length;
+    return top + studyCard('Pytanie ' + Math.min(d + 1, RUN.ids.length) + ' z ' + RUN.ids.length + ' · dobrze: ' + k, rest.map(x => ({arg:P, qi:x.qi, it:x.it, cap})));
+  }
+  const runs = S.runs || [], last = runs[runs.length - 1], best = runs.reduce((m, r) => Math.max(m, pctOf(r.k, r.n)), 0);
+  const known = list.filter(x => isKnown(x.it)).length, bad = list.filter(x => lastOk(x.it) === false).length;
+  const lvs = [1, 2, 3].map(l => [l, list.filter(x => x.it.lv === l).length]).filter(x => x[1]);
+  const meta = n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + (lvs.length ? ' · ' + lvs.map(([l, c]) => LV_NAME[l].toLowerCase() + ' ' + c).join(', ') : '') + ' · ' + esc(fmtDay(S.at || Date.now()));
+  const name = SETUI.ren === key
+    ? '<div class="set-ren"><input id="setname" type="text" maxlength="80" value="' + esc(S.title) + '" aria-label="Nazwa zestawu"><button class="btn pri sm" data-act="setrensave">Zapisz</button><button class="btn ghost sm" data-act="setrencancel">Anuluj</button></div>'
+    : '<p class="set-meta">' + meta + ' · <button class="linkish" data-act="setren">Zmień nazwę</button></p>';
+  const start = '<section class="panel set-start"><button class="btn pri wide" data-act="setrun" data-m="all">' + icon('cap') + 'Uruchom fiszki · ' + n + ' ' + plural(n, 'pytanie', 'pytania', 'pytań') + '</button>' +
+    (bad ? '<button class="btn sec wide" data-act="setrun" data-m="bad">Tylko te, które ostatnio były źle (' + bad + ')</button>' : '') +
+    '<div class="set-modes"><span class="alen-lab">Rodzaj fiszek</span>' + modeBar() + '</div>' +
+    '<label class="notes-clean set-shuf"><input type="checkbox" id="setshuf"' + (SETUI.shuf ? ' checked' : '') + '><span>Losowa kolejność pytań</span></label>' +
+    '<p class="help">Każde pytanie pojawi się raz; na końcu zobaczysz wynik. Odpowiedzi liczą się też do powtórek z algorytmu.</p></section>';
+  const stats = '<section class="panel set-stats"><h2 class="panel-title">Statystyki</h2><div class="set-tiles">' +
+    [[runs.length, plural(runs.length, 'rozwiązanie', 'rozwiązania', 'rozwiązań')], [last ? pctOf(last.k, last.n) + '%' : '–', 'ostatni wynik'], [runs.length ? best + '%' : '–', 'najlepszy wynik'], [known + '/' + n, 'opanowane']]
+      .map(([v, l]) => '<div class="set-tile"><b>' + v + '</b><small>' + l + '</small></div>').join('') + '</div>' +
+    (runs.length ? '<div class="set-runs">' + runs.slice(-8).reverse().map(r => '<div class="set-run"><span>' + esc(r.at ? fmtShort(r.at) : '') + '</span><span class="set-bar sm"><i style="width:' + pctOf(r.k, r.n) + '%"></i></span><b>' + r.k + '/' + r.n + '</b></div>').join('') + '</div>'
+      : '<p class="help">Wyniki pojawią się po pierwszym rozwiązaniu zestawu.</p>') + '</section>';
+  const rate = it => it.st && it.st.n ? it.st.k / it.st.n - (lastOk(it) ? 0 : 0.5) : 0.75;
+  const order = SETUI.sort === 'weak' ? list.slice().sort((a, b) => rate(a.it) - rate(b.it)) : list;
+  const qs = '<div class="sec-head set-head"><h2>Pytania</h2><div class="set-sort" role="radiogroup" aria-label="Kolejność">' + [['order', 'Po kolei'], ['weak', 'Najsłabsze']].map(([v, l]) => '<button role="radio" aria-checked="' + (SETUI.sort === v) + '"' + (SETUI.sort === v ? ' class="on"' : '') + ' data-act="setsort" data-v="' + v + '">' + l + '</button>').join('') + '</div></div>' +
+    '<div class="qlist">' + order.map(x => '<details class="qcard"><summary><span class="qn">' + (list.indexOf(x) + 1) + '</span><span class="qt"><span' + kzCls(x.it, '') + '>' + esc(x.it.q) + lvTag(x.it) + '</span></span>' + qBadge(x.it) + '</summary><div class="qa">' + esc(x.it.a) + quizSrcHtml(x.it) + trapHtml(x.it) + qStatLine(x.it) + '</div></details>').join('') + '</div>';
+  return '<header class="top">' + backTo + '</header>' + head + name + start + stats + qs +
+    '<div class="row-btns" style="margin-top:12px"><button class="btn sec sm" data-act="quizdocx">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="quizanki">' + icon('download') + 'Anki</button><button class="btn ghost sm" data-act="setdel">Usuń zestaw</button></div>';
+}
+// the questions of a view: a set on its screen, otherwise the whole pool
+const viewItems = arg => { const F = arg.set ? setFind(arg) : null; return F ? setItems(F.q, F.S).map(x => x.it) : quizTarget(arg).store.quiz.items; };
 // FSRS without minute steps: a question comes back after days, like in Fiszkoteka
 const STUDY = {on:false, show:false, again:[], cur:null, view:null, ans:null, set:null};   // again: questions answered „Do powtórki” in this sitting, asked once more at the end
 const BOX_DAYS = [0, 1, 3, 7, 14, 30];     // the old fixed intervals: only when the FSRS file cannot be loaded (first use without internet)
@@ -2482,7 +2627,7 @@ function gradeButtons(it, qi, cap, round){
   return GRADES.map(([g, lab, cls]) => {
     let when = '';
     if (round) when = g === 1 ? 'jeszcze raz na końcu' : 'na dziś wystarczy';
-    else if (g === 1) when = 'na końcu nauki i jutro';
+    else if (g === 1) when = VIEW.name === 'qset' ? 'wróci jutro' : 'na końcu nauki i jutro';
     else if (card) try { when = whenBack(capDue(dueAfter(+new Date(FSRS_LIB.s.next(card, now, g).card.due), g, now), cap), now, cap); } catch {}
     else when = 'wróci za kilka dni';
     return '<button class="btn fc-btn ' + cls + '" data-act="grade" data-g="' + g + '" data-q="' + qi + '"' + (round ? ' data-round="1"' : '') + '>' + lab + (when ? '<small>' + esc(when) + '</small>' : '') + '</button>';
@@ -2703,7 +2848,7 @@ function studyCard(meta, refs, round){
     const want = m === 'match' ? refs.slice(0, 5) : [r];
     if (want.some(x => !hasX(x.it))){
       if (!EXTRA.fail){
-        if (!EXTRA.busy) ensureExtras(refs.slice(0, 20)).then(() => { if (VIEW.name === 'quiz' || VIEW.name === 'review'){ RENDER_STILL = true; render(); } });
+        if (!EXTRA.busy) ensureExtras(refs.slice(0, 20)).then(() => { if (VIEW.name === 'quiz' || VIEW.name === 'review' || VIEW.name === 'qset'){ RENDER_STILL = true; render(); } });
         return modeBar() + '<div class="fc-wrap"><div class="mini-h">' + meta + '</div><div class="sx-card sx-load" role="status"><span class="sx-spin" aria-hidden="true"></span>Przygotowuję pytania do tego trybu…<small>Za pierwszym razem dla 20 najbliższych pytań; potem od razu.</small></div></div>';
       }
       if (!want.some(x => hasX(x.it))) return modeBar() + '<p class="help sx-fail">Tego trybu nie da się teraz przygotować (' + esc(EXTRA.fail) + '). <button class="linkish" data-act="sretry">Spróbuj jeszcze raz</button></p>' + flashCard(meta, r.it, r.qi, r.cap, round);
@@ -2866,6 +3011,7 @@ function gradeCard(arg, qi, g, quiet){
     it.box = ok ? Math.min(5, (it.box || 0) + 1) : 0;
     it.due = capDue(dueAfter(+now + BOX_DAYS[Math.max(1, it.box)] * 86400000, ok ? 3 : 1, now), quizCap(arg));
   }
+  runAnswer(arg, T, it, g >= 3);
   if (quiet) return T;
   T.save(); STUDY.show = false; render();
 }
@@ -3180,12 +3326,12 @@ function mergeAch(b){
 
 /* ---------- Anki: a text file Anki imports as notes (File → Import), with the deck, tags and a stable id ---------- */
 function ankiTxt(arg){
-  const T = quizTarget(arg), q = T.store.quiz, course = quizCourse(arg) || T.title;
+  const T = quizTarget(arg), course = quizCourse(arg) || T.title;
   const cell = t => esc(String(t || '').replace(/\t/g, ' ')).replace(/\r?\n/g, '<br>');
   const tag = t => String(t || '').trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_:-]/gu, '').slice(0, 60);
   const L = arg.kind === 'lecture' ? LECT.find(l => l.id === arg.id) : null;
   const tags = ['slucham', tag(course), L ? 'wyklad_' + new Date(L.startedAt).toISOString().slice(0, 10) : ''].filter(Boolean).join(' ');
-  const rows = q.items.map(it => {
+  const rows = viewItems(arg).map(it => {
     const rs = quizRefs(it);
     const back = cell(it.a) + (it.b ? '<br><br><b>Pułapka:</b> ' + cell(it.b) : '') + (rs.length ? '<br><br><small>Źródło: ' + rs.map(x => cell(refText(x.r))).join('; ') + '</small>' : '');
     const guid = 'slucham-' + (crc32(new TextEncoder().encode(course + '\n' + it.q)) >>> 0).toString(36);
@@ -3481,9 +3627,9 @@ const qpNotesOnly = sel => sel.size > 0 && [...sel].every(x => { if (!x.startsWi
 // the level chosen for new questions: this session's choice, the last one used for this deck, mixed
 const LV_OK = v => v === 1 || v === 2 || v === 3 || v === 'mix';
 function quizLv(arg){ const k = qKey(arg), T = quizTarget(arg), q = T && T.store.quiz, d = dbg().quizLv; return LV_OK(QPICK_LV[k]) ? QPICK_LV[k] : q && LV_OK(q.lv) ? q.lv : LV_OK(d) ? d : 'mix'; }
-const QUIZ_MAX = 60, QUIZ_BATCH = 15;
+const QUIZ_MAX = 150, QUIZ_BATCH = 15;      // 150 questions per lecture or subject, in sets
 // how many questions: typed by the user, 1–60, and never more than still fits (answered questions are kept)
-function quizRoom(arg){ const T = quizTarget(arg), q = T && T.store.quiz; return QUIZ_MAX - (quizCount(q) ? q.items.filter(it => it.f || it.due || it.box).length : 0); }
+function quizRoom(arg){ const T = quizTarget(arg), q = T && T.store.quiz; return QUIZ_MAX - quizCount(q); }      // questions in sets stay until their set is deleted
 function quizN(arg){
   const k = qKey(arg), T = quizTarget(arg), q = T && T.store.quiz, def = arg.kind === 'course' ? 15 : 10;
   const v = QPICK_N[k] != null ? QPICK_N[k] : q && q.n ? q.n : def;
@@ -3535,7 +3681,7 @@ function quizPickerHtml(arg, first){
     '</div></section>';
 }
 function qpMaxText(n, max, room, over){
-  if (room <= 0) return 'Masz już ' + QUIZ_MAX + ' pytań z postępem – więcej się nie zmieści';
+  if (room <= 0) return 'Masz już ' + QUIZ_MAX + ' pytań w zestawach – usuń stary zestaw, żeby zrobić miejsce';
   return (over ? '<b>Maksymalnie ' + max + '</b>' : 'Od 1 do ' + max) + (max < QUIZ_MAX ? ' – tyle jeszcze się zmieści' : '') +
     (n > QUIZ_BATCH ? '<br>partiami, ok.&nbsp;' + Math.ceil(n / QUIZ_BATCH) + '&nbsp;min' : '');
 }
@@ -3599,7 +3745,7 @@ async function quizMixSource(arg, sel){
 async function makeQuiz(arg){
   const T = quizTarget(arg), msg = $('#msg') || {};
   const n = quizN(arg);
-  if (quizRoom(arg) <= 0){ msg.className = 'err'; msg.textContent = 'Masz już ' + QUIZ_MAX + ' pytań z postępem nauki – więcej się nie zmieści.'; return; }
+  if (quizRoom(arg) <= 0){ msg.className = 'err'; msg.textContent = 'Masz już ' + QUIZ_MAX + ' pytań w zestawach – usuń stary zestaw, żeby zrobić miejsce.'; return; }
   const {sel, opts} = quizPick(arg);
   if (opts.length && !sel.size){ msg.className = 'err'; msg.textContent = 'Zaznacz co najmniej jedno źródło.'; return; }
   const plain = !opts.length || (sel.size === 1 && arg.kind === 'lecture' && sel.has('L:' + arg.id)) ||
@@ -3634,15 +3780,17 @@ async function makeQuiz(arg){
   window.LV_LAST = {rej, plan, key:qKey(arg)};                      // what was dropped and why (tests, the live check)
   try {
     if (!added.length) throw fail || new Error('Model nie zwrócił pytań. Spróbuj jeszcze raz.');
-    let keep = [...kept];
-    for (let i = 0; keep.length + added.length > 60 && i < keep.length; ){ const it = keep[i]; if (!(it.f || it.due || it.box)) keep.splice(i, 1); else i++; }
-    const room = Math.max(0, 60 - keep.length), use = added.slice(0, room);
-    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:[...sel], n, lv:lvSel};
+    const keep = [...kept], sets = kept.length ? qsets(T.store.quiz) : [];      // nothing is dropped: every question is in a set
+    const room = Math.max(0, QUIZ_MAX - keep.length), use = added.slice(0, room);
+    for (const it of use) it.id = newQid();
+    const title = setName(sets);
+    const nq = {at:Date.now(), from:kept.length && T.store.quiz.from !== Q.from ? 'mix' : Q.from, items:[...keep, ...use], pick:[...sel], n, lv:lvSel,
+      sets:[...sets, {id:newQid(), title, at:Date.now(), ids:use.map(it => it.id), runs:[]}]};
     const seen = Q.seen || (T.store.quiz && T.store.quiz.seen); if (seen && Object.keys(seen).length) nq.seen = seen;
     T.store.quiz = nq; QPICK_OPEN[qKey(arg)] = false; await T.save(); render();
     const hard = short.find(x => x[0] === 3);
     const why = use.length < n ? (fail ? ' Przerwane: ' + (fail.message || 'błąd') + '. Pozostałe ułożysz później („Nowe pytania”).' : hard ? ' Trudnych wyszło ' + hard[1] + ' z ' + hard[2] + ' – reszta nie przeszła sprawdzenia.' : ' Więcej różnych pytań z tych źródeł nie wyszło.') : '';
-    if (kept.length || why) toast((kept.length ? 'Dodano ' : 'Ułożyłem ') + use.length + (use.length < n ? ' z ' + n + ' ' + plural(n, 'pytania', 'pytań', 'pytań') : ' ' + plural(use.length, 'pytanie', 'pytania', 'pytań')) + '.' + (kept.length ? ' Razem: ' + nq.items.length + '.' : '') + why, 7000);
+    toast('Nowy zestaw „' + title + '”: ' + use.length + (use.length < n ? ' z ' + n + ' ' + plural(n, 'pytania', 'pytań', 'pytań') : ' ' + plural(use.length, 'pytanie', 'pytania', 'pytań')) + '.' + why, 7000);
   } catch (e){ const m = $('#msg'); if (m){ m.className = 'err'; m.textContent = 'Nie udało się: ' + (e instanceof SyntaxError ? 'odpowiedź modelu była nieczytelna. Spróbuj jeszcze raz.' : e.message); } }
 }
 // sources of an answer: [lecture id, index into that lecture's study refs]
@@ -3655,8 +3803,8 @@ function quizSrcHtml(it){
   return '<div class="q-src">' + rs.map(x => '<button class="src-chip k-' + x.r.kind + '" ' + (x.own ? 'data-act="qsrc" data-i="' + (QSRC.push(x.r) - 1) + '"' : 'data-act="src" data-id="' + esc(x.lid) + '" data-r="' + x.n + '"') + ' aria-label="Źródło: ' + esc(x.r.name + ', ' + x.r.label) + '">' + icon(MAT_KIND[x.r.kind].ic) + esc(REF_LAB(x.r)) + '</button>').join('') + '</div>';
 }
 function quizMd(arg){
-  const T = quizTarget(arg), q = T.store.quiz;
-  return '# Powtórka: ' + T.title + '\n\n*' + T.sub + '*\n\n' + q.items.map((it, i) => { const rs = quizRefs(it); return '## ' + (i + 1) + '. ' + it.q + (it.lv ? ' *(' + LV_NAME[it.lv].toLowerCase() + ')*' : '') + '\n' + it.a + (it.b ? '\n\n**Pułapka:** ' + it.b : '') + (rs.length ? '\n\n*Źródło: ' + rs.map(x => refText(x.r)).join('; ') + '*' : ''); }).join('\n\n');
+  const T = quizTarget(arg), F = arg.set ? setFind(arg) : null;
+  return '# Powtórka: ' + T.title + (F ? ' – ' + F.S.title : '') + '\n\n*' + T.sub + '*\n\n' + viewItems(arg).map((it, i) => { const rs = quizRefs(it); return '## ' + (i + 1) + '. ' + it.q + (it.lv ? ' *(' + LV_NAME[it.lv].toLowerCase() + ')*' : '') + '\n' + it.a + (it.b ? '\n\n**Pułapka:** ' + it.b : '') + (rs.length ? '\n\n*Źródło: ' + rs.map(x => refText(x.r)).join('; ') + '*' : ''); }).join('\n\n');
 }
 
 /* ================= calendar ================= */
@@ -5309,6 +5457,25 @@ document.addEventListener('click', async ev => {
   else if (act === 'etab' && L){ EDIT_TAB[L.id] = b.dataset.t; const a = $('#edit-study'), n = $('#edit-notes'); if (a) a.hidden = b.dataset.t !== 'study'; if (n) n.hidden = b.dataset.t !== 'notes'; document.querySelectorAll('[data-act=etab]').forEach(x => x.classList.toggle('on', x.dataset.t === b.dataset.t)); }
   else if (act === 'quiz'){ STUDY.on = false; go('quiz', b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}); }
   else if (act === 'quizgen'){ b.disabled = true; await makeQuiz(VIEW.arg); b.disabled = false; }
+  else if (act === 'qset'){
+    const a = b.dataset.kind === 'course' ? {kind:'course', course:b.dataset.c} : {kind:'lecture', id:b.dataset.id}; a.set = b.dataset.s; if (b.dataset.from) a.from = b.dataset.from;
+    if (RUN.key !== setKey(a, a.set)) RUN.key = ''; SETUI.ren = ''; SETUI.sort = 'order'; try { await loadFsrs(); } catch {} go('qset', a);
+  }
+  else if (act === 'setrun'){ try { await loadFsrs(); } catch {} if (runStart(VIEW.arg, b.dataset.m)){ NAV_ANIM = 'fwd'; render(); window.scrollTo(0, 0); } }
+  else if (act === 'setend'){ RUN.key = ''; RUN.fin = null; NAV_ANIM = 'back'; render(); window.scrollTo(0, 0); }
+  else if (act === 'setren'){ SETUI.ren = setKey(VIEW.arg, VIEW.arg.set); render(); const i = $('#setname'); if (i){ i.focus(); i.select(); } }
+  else if (act === 'setrencancel'){ SETUI.ren = ''; render(); }
+  else if (act === 'setrensave'){ const F = setFind(VIEW.arg), v = (($('#setname') || {}).value || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (F && v){ F.S.title = v; await F.T.save(); } SETUI.ren = ''; render(); }
+  else if (act === 'setsort'){ SETUI.sort = b.dataset.v === 'weak' ? 'weak' : 'order'; RENDER_STILL = true; render(); }
+  else if (act === 'setdel'){
+    const F = setFind(VIEW.arg); if (!F) return;
+    const n = F.S.ids.length;
+    if (!confirm('Usunąć „' + F.S.title + '”? ' + n + ' ' + plural(n, 'pytanie zniknie', 'pytania znikną', 'pytań zniknie') + ' także z powtórki.')) return;
+    const gone = new Set(F.S.ids);
+    F.q.items = F.q.items.filter(it => !gone.has(it.id)); F.q.sets = F.q.sets.filter(x => x !== F.S); STUDY.again = []; RUN.key = '';
+    if (!F.q.items.length) delete F.T.store.quiz;
+    await F.T.save(); const a = VIEW.arg; go('quiz', a.from ? {kind:'course', course:a.from} : setPool(a)); toast('Zestaw usunięty', 3000);
+  }
   else if (act === 'qpopen'){ QPICK_OPEN[qKey(VIEW.arg)] = !QPICK_OPEN[qKey(VIEW.arg)]; render(); const el = $('#qpick'); if (el) el.scrollIntoView({block:'start', behavior:'smooth'}); }
   else if (act === 'qplv'){ const v = b.dataset.v === 'mix' ? 'mix' : +b.dataset.v; if (!LV_OK(v)) return; QPICK_LV[qKey(VIEW.arg)] = v; haptic();
     document.querySelectorAll('[data-act=qplv]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
@@ -5332,8 +5499,8 @@ document.addEventListener('click', async ev => {
   else if (act === 'mq' || act === 'ma') matchTap(act === 'mq' ? 'q' : 'a', +b.dataset.i, b);
   else if (act === 'mnext') matchNext(b);
   else if (act === 'forceupd') forceUpdate(b);
-  else if (act === 'quizanki'){ const T = quizTarget(VIEW.arg); if (T && quizCount(T.store.quiz)) saveFile(new Blob([ankiTxt(VIEW.arg)], {type:'text/plain;charset=utf-8'}), ('Anki - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.txt'); }
-  else if (act === 'quizdocx'){ const T = quizTarget(VIEW.arg); saveFile(buildDocx(quizMd(VIEW.arg)), ('Powtórka - ' + T.title).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.docx'); }
+  else if (act === 'quizanki'){ const T = quizTarget(VIEW.arg); if (T && quizCount(T.store.quiz)) saveFile(new Blob([ankiTxt(VIEW.arg)], {type:'text/plain;charset=utf-8'}), ('Anki - ' + T.title + (VIEW.arg.set && setFind(VIEW.arg) ? ' - ' + setFind(VIEW.arg).S.title : '')).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.txt'); }
+  else if (act === 'quizdocx'){ const T = quizTarget(VIEW.arg); saveFile(buildDocx(quizMd(VIEW.arg)), ('Powtórka - ' + T.title + (VIEW.arg.set && setFind(VIEW.arg) ? ' - ' + setFind(VIEW.arg).S.title : '')).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.docx'); }
   else if (act === 'fcourse'){ FILTER.course = b.dataset.c; document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.c === FILTER.course)); $('#arch').innerHTML = archiveHtml(); }
   else if (act === 'snooze'){ CFG.backupSnooze = Date.now() + 3 * 86400000; saveCfg(); render(); }
   else if (act === 'skipq'){ if (R) R.dropQueue = true; }
@@ -5447,6 +5614,7 @@ document.addEventListener('change', async ev => {
   if (ev.target.id === 'notesf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; notesChosen(f); }
   if (ev.target.dataset && ev.target.dataset.np !== undefined && NOTESIMP && NOTESIMP.sections){ const s = NOTESIMP.sections[+ev.target.dataset.np]; if (s){ notesKeep(); s.pick = ev.target.value; render(); } }
   if (ev.target.id === 'notesclean' && NOTESIMP) NOTESIMP.clean = ev.target.checked;
+  if (ev.target.id === 'setshuf') SETUI.shuf = ev.target.checked;
   if (ev.target.id === 'deckf' && ev.target.files.length){ const fs = [...ev.target.files]; ev.target.value = ''; deckChosen(fs); }
   if (ev.target.id === 'audf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; audChosen(f); }     // cleared: the same file can be picked again
   if (ev.target.classList && ev.target.classList.contains('imp-on') && IMP.items){ syncImportForm(); const n = IMP.items.filter(x => x.on).length; const bb = document.querySelector('[data-act=impadd]'); if (bb){ bb.textContent = 'Dodaj zaznaczone (' + n + ')'; bb.disabled = !n; } ev.target.closest('.imp-row').classList.toggle('off', !ev.target.checked); }
@@ -5511,9 +5679,12 @@ function cFsrs(f){
 }
 function cleanQuiz(q){
   if (!isObj(q)) return undefined;
-  const items = cArr(q.items, 60, it => {
+  const items = cArr(q.items, QUIZ_MAX, it => {
     if (!isObj(it)) return undefined;
     const o = {q:cStr(it.q, 600), a:cStr(it.a, 2000)}; if (!o.q || !o.a) return undefined;
+    putV(o, 'id', cId(it.id));
+    if (isObj(it.st)){ const n = cInt(it.st.n, 0, 1e6), k = cInt(it.st.k, 0, 1e6);
+      if (n !== undefined && k !== undefined && k <= n){ const st = {n, k}; putV(st, 't', cNum(it.st.t)); if (typeof it.st.h === 'string' && /^[01]{1,10}$/.test(it.st.h)) st.h = it.st.h; o.st = st; } }
     putV(o, 'box', cInt(it.box, 0, 5)); putV(o, 'due', cNum(it.due));
     const lv = cInt(it.lv, 1, 3); if (lv){ o.lv = lv; if (LV_TYPES[lv].includes(it.ty)) o.ty = it.ty; if (lv === 3) putV(o, 'b', cStr(it.b, 300)); }
     putV(o, 'f', cFsrs(it.f));
@@ -5529,8 +5700,16 @@ function cleanQuiz(q){
   });
   if (!items) return undefined;
   const o = {}; putV(o, 'at', cNum(q.at)); if (q.from === 'study' || q.from === 'notes' || q.from === 'mix') o.from = q.from; o.items = items;
-  putV(o, 'n', cInt(q.n, 1, 60));
+  putV(o, 'n', cInt(q.n, 1, QUIZ_MAX));
   if (LV_OK(q.lv)) o.lv = q.lv;
+  putV(o, 'sets', cArr(q.sets, 100, x => {
+    if (!isObj(x)) return undefined;
+    const id = cId(x.id), title = cStr(x.title, 80), ids = cArr(x.ids, QUIZ_MAX, cId);
+    if (!id || !title || !ids || !ids.length) return undefined;
+    const r = {id, title}; putV(r, 'at', cNum(x.at)); r.ids = ids;
+    r.runs = cArr(x.runs, 30, y => { if (!isObj(y)) return undefined; const n = cInt(y.n, 1, 1000), k = cInt(y.k, 0, 1000); if (n === undefined || k === undefined || k > n) return undefined; const z = {at:cNum(y.at), n, k}; if (z.at === undefined) delete z.at; return z; }) || [];
+    return r;
+  }));
   putV(o, 'pick', cArr(q.pick, 200, x => typeof x === 'string' && /^[LM]:[\w-]{1,80}$/.test(x) ? x : undefined));
   if (isObj(q.seen)){ const sn = Object.create(null); let n = 0; for (const [k, v] of Object.entries(q.seen)) if (n < 200 && cId(k) && cInt(v, 0, 1e6) !== undefined){ sn[k] = v; n++; } if (n) o.seen = {...sn}; }
   return o;
@@ -5751,7 +5930,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.66';
+const APP_VERSION = '2026-12-08.67';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
@@ -5798,6 +5977,8 @@ document.addEventListener('visibilitychange', () => {
   for (const m of MATS) if (m.ocr && (m.ocr.state === 'run' || m.ocr.state === 'queue')){ m.ocr.state = 'paused'; m.ocr.wait = ''; DB.putIn('materials', m); }
   for (const m of MATS) if (/%[0-9a-f]{2}/i.test(m.name)){ const n = unpct(m.name); if (n !== m.name){ m.name = n.slice(0, 120); DB.putIn('materials', m); } }      // names saved URL-encoded before v.65
   for (const l of LECT) if (isDeck(l) && /%[0-9a-f]{2}/i.test(l.topic || '')){ const n = unpct(l.topic); if (n !== l.topic){ l.topic = n.slice(0, 200); DB.put(l); } }
+  for (const l of LECT) if (quizCount(l.quiz) && qsetsFix(l.quiz)) DB.put(l);       // v.67: questions get ids, old ones become "Zestaw fiszek 1"
+  if (Object.values(CFG.courses || {}).filter(c => isObj(c) && quizCount(c.quiz)).map(c => qsetsFix(c.quiz)).some(Boolean)) saveCfg();
   for (const l of LECT){
     if (normalizeEvents(l)) DB.put(l);
     if (l.study && l.study.state === 'running'){ l.study.state = 'paused'; l.study.msg = 'Opracowanie przerwało zamknięcie aplikacji. Gotowe tematy są zapisane.'; DB.put(l); }
