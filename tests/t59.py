@@ -70,7 +70,7 @@ async def main():
         ok('settings: Claude panel with key and study-notes choice (medium by default)', await page.locator('.panel-title', has_text='Claude do notatek i fiszek').count() == 1 and await page.input_value('#seff') == 'medium')
         await page.fill('#claudeKey', 'sk-ant-FAKE'); await page.click('[data-act=testclaude]'); await page.wait_for_selector('#claudemsg.okc')
         ok('"Zapisz i sprawdź": key saved, model found', 'Sonnet 5.5' in await page.inner_text('#claudemsg') and await page.evaluate("CFG.claudeKey") == 'sk-ant-FAKE')
-        ok("settings fit the phone width (panels already stick out ~1 px)", await page.evaluate("document.documentElement.scrollWidth") <= 392)
+        ok("settings fit the phone width, also during the slide-in", await page.evaluate("document.documentElement.scrollWidth") <= 390)
         if SHOTS: await page.locator('.panel', has_text='Claude do notatek').screenshot(path='/tmp/t59_settings.png')
         mode['models'] = ['claude-haiku-5-5']; await page.click('[data-act=testclaude]'); await page.wait_for_selector('#claudemsg.err')
         ok('…a key without Sonnet 5.5 says so', 'nie jest dostępny' in await page.inner_text('#claudemsg'))
@@ -92,7 +92,7 @@ async def main():
         await page.evaluate("chat('s', 'Slajd 1.', null, {images:['data:image/jpeg;base64,QUJD'], model:'qwen/x', effort:'low'})"); d3 = claude[-1]['body']
         ok('images go to Claude as base64 blocks', d3['messages'][0]['content'][0] == {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': 'QUJD'}} and d3['messages'][0]['content'][1]['type'] == 'text', d3['messages'][0]['content'][:1])
         src = open(os.path.join(os.path.dirname(__file__), '..', 'app.js'), encoding='utf-8').read()
-        ok('live notes and their rewrite ask for low effort, study notes for the setting', src.count("chat(notesSys(L), user, null, {effort:'low'})") == 1 and "{effort:'low'}));" in src and '{effort:studyEffort()}' in src)
+        ok('live notes and their rewrite ask for low effort, study notes for the setting', src.count("chat(notesSys(L), user, null, {effort:'low'})") == 1 and "{effort:'low'}));" in src and '{effort:studyEffort(), small:req.small}' in src)
         ok('hard-level note: no Groq daily limit with Claude', 'dziennego limitu' not in await page.evaluate("lvNote(3, 8)") and 'dziennego limitu' in await page.evaluate("(() => { const k = CFG.claudeKey; CFG.claudeKey = ''; const r = lvNote(3, 8); CFG.claudeKey = k; return r; })()"))
 
         # ---- trouble
@@ -150,7 +150,7 @@ async def main():
         if SHOTS: await page.locator('.rej').screenshot(path='/tmp/t59_rej.png')
         ok('cases are justified in the list', await page.evaluate("[...document.querySelectorAll('.qcard summary span.kz')].length") == 11 and await page.evaluate("getComputedStyle(document.querySelector('.qcard summary span.kz')).textAlign") == 'justify')
         ok('…and on the flashcard and in the other kinds', await page.evaluate("kzCls({ty:'kaz', q:'x'}, 'x')") == ' kz' and await page.evaluate("kzCls({lv:1, q:'krótkie'}, 'x')") == '')
-        ok('rejected list fits the phone width', await page.evaluate("document.documentElement.scrollWidth") <= 392)
+        ok('rejected list fits the phone width', await page.evaluate("document.documentElement.scrollWidth") <= 390)
         await page.evaluate("CFG.claudeKey = ''")
         ok('on Groq the hard ones stay in batches of 4', await page.evaluate("[lvBatch(3), lvAsk(3, 11)]") == [4, 4])
         g = await page.evaluate("lvNote(3, 10)")

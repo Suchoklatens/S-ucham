@@ -92,7 +92,7 @@ async def main():
         ok('progress shown: "Słuchacz" 4 / 5, "Pamięć słonia" Brąz', '4 / 5' in txt and 'Pamięć słonia' in txt and 'Brąz' in txt, txt[:400])
         ok('locked hidden tiles say ???', (await page.locator('.ach-tile.locked b').all_inner_texts()).count('???') == 5)
         ok('three levels: 3 marks per badge, 27 in total', await page.locator('.ach-row').first.locator('.pips i').count() == 3 and '27' in await page.inner_text('.sec-head .count'))
-        ok('frames follow the level: bronze rows t1, locked rows plain', await page.locator('.ach-row.t1').count() == 2 and await page.locator('.ach-row.locked').count() == 5)
+        ok('frames follow the level: bronze rows t1, locked rows plain', await page.locator('.ach-row.t1').count() == 2 + (st['best'] >= 3) and await page.locator('.ach-row.locked').count() == 5 - (st['best'] >= 3))   # the streak depends on the weekday: 3+ days is bronze
         row = page.locator('.ach-row[data-id=pamiec]')
         ok('description hidden at first', not await row.locator('.ar-more').is_visible())
         await row.click(); await page.wait_for_timeout(150)

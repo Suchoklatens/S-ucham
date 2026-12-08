@@ -49,7 +49,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 
 **Po wykładzie: notatki do nauki**
 - Do przedmiotu dodajesz podręcznik i ustawę w PDF, do wykładu prezentację. Ustawę można też pobrać prosto z ISAP: wpisujesz nazwę, a aplikacja bierze aktualny tekst ujednolicony (albo najnowszy jednolity) i potem sprawdza, czy nie ma nowszego. Aplikacja układa tematy ze slajdów i do każdego dobiera strony podręcznika, artykuły ustawy oraz właściwy kawałek nagrania.
-- Poziom pytań do wyboru przy układaniu: **łatwe** (definicje i pojedyncze fakty), **średnie** (komplet przesłanek, porównania instytucji, zasada i wyjątek), **trudne** (kazusy z mylącym szczegółem, pytania łączące kilka przepisów, pułapki) albo **mieszane**. Każdy poziom ma własne reguły, a aplikacja sprawdza pytania przed zapisaniem: zbyt krótkie kazusy, odpowiedzi z przepisami spoza materiału czy kopie przykładu odpadają. Trudne pytania sprawdza jeszcze drugi model jako egzaminator: sam rozwiązuje kazus i odrzuca pytania, na które wystarczy przepisać jedno zdanie, niejednoznaczne albo z błędem. Przy trudnych na odwrocie karty jest „Pułapka” – najczęstsza błędna odpowiedź. Trudne układają się dłużej i zużywają więcej dziennego limitu Groq; aplikacja pokazuje szacunek przed startem. Na ekranie fiszek filtr poziomów pozwala uczyć się np. samych trudnych.
+- Poziom pytań do wyboru przy układaniu: **łatwe** (definicje i pojedyncze fakty), **średnie** (komplet przesłanek, porównania instytucji, zasada i wyjątek), **trudne** (kazusy z mylącym szczegółem, pytania łączące kilka przepisów, pułapki) albo **mieszane**. Każdy poziom ma własne reguły, a aplikacja sprawdza pytania przed zapisaniem: zbyt krótkie kazusy, odpowiedzi z przepisami spoza materiału czy kopie przykładu odpadają. Trudne pytania sprawdza jeszcze drugi model jako egzaminator: sam rozwiązuje kazus i odrzuca pytania, na które wystarczy przepisać jedno zdanie, niejednoznaczne albo z błędem. Przy trudnych na odwrocie karty jest „Pułapka” – najczęstsza błędna odpowiedź. Trudne układają się dłużej i zużywają więcej tokenów (na Groq – dziennego limitu); aplikacja pokazuje szacunek przed startem. Na ekranie fiszek filtr poziomów pozwala uczyć się np. samych trudnych.
 - Sześć rodzajów fiszek do wyboru w trakcie nauki: fiszka do odwrócenia, prawda/fałsz, wybór jednej z czterech odpowiedzi, wpisywanie odpowiedzi (literówki wybaczane, a własną odpowiedź uznaną za złą można zaliczyć przyciskiem „Miałem rację – zalicz”) łączenie w pary i „Mieszane”, w którym każda karta losuje rodzaj. Dobra odpowiedź liczy się jak „Potrafię”, zła jak „Do powtórki”. Długość odpowiedzi na karcie do wyboru: krótka (reszta po stuknięciu), pełna albo pełna z fragmentem źródła pod spodem. Materiał do nowych rodzajów (krótka odpowiedź, błędne odpowiedzi, zdanie prawdziwe i fałszywe) model przygotowuje raz i zapisuje przy pytaniu.
 - Fiszki z wybranych źródeł: przed ułożeniem pytań zaznaczasz, z czego mają powstać – notatki z wybranych wykładów, konkretne prezentacje, podręcznik, ustawa, w dowolnym połączeniu. Przy każdej odpowiedzi jest źródło (slajd, strona, artykuł). Z dużej książki każde kolejne „Nowe pytania” biorą dalsze fragmenty, a razem z notatkami – fragmenty pasujące do wykładu. Nowe pytania dokładają się do istniejących (do 60).
 - Kilka prezentacji można wrzucić do przedmiotu naraz, a aplikacja sama dopasuje każdą do właściwego wykładu po tym, co na nim padło. Działa to też w trakcie nagrywania, po kilku minutach wykładu, i dla prezentacji dodanej już po zajęciach. Dołącza tylko wtedy, gdy wybór jest wyraźny. Prezentację dobraną źle można odłączyć i wtedy nie wróci sama do tego wykładu. Zanim wiadomo, która to prezentacja, podpowiedzi słów do rozpoznawania mowy pochodzą ze wszystkich nieprzypiętych prezentacji przedmiotu.
@@ -93,6 +93,13 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens-4-dark.png">
+    <img src="docs/screens-4-light.png" alt="Trzy ekrany aplikacji: panel „Nowe pytania” z wyborem źródeł i poziomu (łatwe, średnie, trudne, mieszane); lista fiszek z filtrem poziomów i rozwiniętym kazusem; odwrócona trudna fiszka z odpowiedzią, artykułami jako źródłem i blokiem „Pułapka”" width="100%">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screens-3-dark.png">
     <img src="docs/screens-3-light.png" alt="Trzy ekrany aplikacji: formularz wczytywania nagrania z dyktafonu z przedmiotem, datą i godziną; osiągnięcia z serią dni, kalendarzem miesiąca i złotą odznaką; kalendarz z terminami kolokwiów i egzaminów" width="100%">
   </picture>
@@ -122,7 +129,7 @@ Najlepiej sprawdzona jest na iPhonie w Safari i w Chrome na komputerze. Na Andro
 **2. Klucz Claude (opcjonalny, lepsze notatki i pytania)**
 1. Załóż konto na [console.anthropic.com](https://console.anthropic.com), doładuj je (płaci się za zużycie) i najlepiej ustaw miesięczny limit wydatków.
 2. Utwórz klucz API (zaczyna się od `sk-ant-`) i wklej go w ustawieniach aplikacji w panelu „Claude do notatek i fiszek”, potem „Zapisz i sprawdź”.
-3. Od tej chwili notatki, opracowania i fiszki pisze Claude Sonnet 5.5, a transkrypcja dalej idzie przez Groq. Gdy klucz przestanie działać albo skończą się środki, aplikacja sama przełącza się na Groq i mówi dlaczego.
+3. Od tej chwili notatki, opracowania i fiszki pisze Claude Sonnet 5.5, a transkrypcja dalej idzie przez Groq. Claude dostaje też dużo więcej materiału naraz niż darmowy Groq: całe notatki z wykładu zamiast skrótu, dłuższe fragmenty podręcznika i ustawy przy opracowaniu i fiszkach, więcej transkrypcji do każdego tematu. Gdy klucz przestanie działać albo skończą się środki, aplikacja sama przełącza się na Groq (z materiałem przyciętym do jego limitu) i mówi dlaczego.
 
 **3. Klucz Gladia (opcjonalny, do rozmów)**
 1. Załóż darmowe konto na [app.gladia.io](https://app.gladia.io) i skopiuj klucz API z panelu.
@@ -147,7 +154,7 @@ Nic, dopóki wystarczają dzienne limity darmowego planu Groq:
 | Notatki | `openai/gpt-oss-120b` | 200 tys. tokenów |
 | Zapas, gdy limit się skończy | `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` | po 200 tys. tokenów |
 
-Gdy jeden model wyczerpie limit, notatki pisze następny. Z kluczem Claude notatki i pytania pisze Claude Sonnet 5.5, płatny za zużycie (2 USD za milion tokenów wejścia i 10 USD za milion wyjścia): orientacyjnie kilkadziesiąt groszy za wykład z notatkami i opracowaniem. Claude pracuje z różną starannością zależnie od zadania: notatki na żywo szybko, opracowanie do nauki starannie (w ustawieniach można wybrać „Najstaranniejsze”, ok. 2× droższe), trudne pytania i ich sprawdzanie najstaranniej. Nagrania wczytane z plików zużywają ten sam limit transkrypcji co nagrania z aplikacji. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
+Gdy jeden model wyczerpie limit, notatki pisze następny. Z kluczem Claude notatki i pytania pisze Claude Sonnet 5.5, płatny za zużycie (2 USD za milion tokenów wejścia i 10 USD za milion wyjścia): orientacyjnie kilkadziesiąt groszy za wykład z notatkami i opracowaniem; więcej materiału w zapytaniu to lepsze odpowiedzi, ale też trochę wyższy koszt. Claude pracuje z różną starannością zależnie od zadania: notatki na żywo szybko, opracowanie do nauki starannie (w ustawieniach można wybrać „Najstaranniejsze”, ok. 2× droższe), trudne pytania i ich sprawdzanie najstaranniej. Nagrania wczytane z plików zużywają ten sam limit transkrypcji co nagrania z aplikacji. Rozpoznawanie osób w trybie rozmowy korzysta z Gladii, która daje 10 godzin miesięcznie za darmo. Limity ustala Groq i mogą się zmienić; aktualne są w [dokumentacji Groq](https://console.groq.com/docs/rate-limits).
 
 ## Jak to działa
 

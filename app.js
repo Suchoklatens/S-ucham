@@ -162,6 +162,9 @@ const CLAUDE_MODEL = 'claude-sonnet-5-5';
 const EFFORTS = ['low', 'medium', 'high'];
 const useClaude = () => !!(CFG.claudeKey && !(CFG.claudeDown && Date.now() < CFG.claudeDown));
 const claudeModel = () => CFG.claudeModel || CLAUDE_MODEL;
+// how much material goes into one request: Groq's free plan takes ~8 thousand tokens a minute, Claude far more.
+// A request built with the Claude size passes opts.small (the same request at the Groq size) for when Groq has to stand in.
+const room = (groq, claude) => useClaude() ? claude : groq;
 // how much Claude works on an answer: live notes low (fast), study notes as set (medium by default), hard questions and their check high
 const studyEffort = () => CFG.studyEffort === 'high' ? 'high' : 'medium';
 const limName = () => useClaude() ? 'Claude' : 'Groq';
@@ -211,6 +214,7 @@ async function chatInner(system, user, onWait, opts){
       if (!CFG.sttKey || !(hard || e.net || e.status === 429 || e.status === 529 || e.status >= 500)) throw e;
       if (hard){ CFG.claudeDown = Date.now() + 30 * 60000; saveCfg(); }
       toast((e.status === 401 || e.status === 403 ? 'Klucz Claude nie działa' : e.credit ? 'Na koncie Claude skończyły się środki' : 'Claude chwilowo nie odpowiada') + '. Tym razem pisze model z Groq', 6000);
+      if (opts && typeof opts.small === 'function') user = opts.small();     // the material cut to what Groq takes
     }
   }
   const c = llmConf(), imgs = (opts && opts.images) || [], think = (opts && opts.think) || false;
@@ -684,9 +688,10 @@ async function summarize(L){
   if (!L.notes || L.notes.length < 200) return;
   try {
     // one request must fit the free plan's per-minute token limit: condense long notes evenly, all sections kept
-    const ask = n => chat(isTalk(L) ? SYS_TALK_SUM : SYS_SUM, (isTalk(L) ? 'Rozmowa: ' + (L.topic || L.course) + '\nData rozmowy: ' : 'Przedmiot: ' + L.course + '\nData wykładu: ') + new Date(L.startedAt).toISOString().slice(0, 10) + ' (' + fmtDate(L.startedAt) + ')' + '\n\nNotatki' + (tidyNotes(L.notes).length > n ? ' (skrócone, każda sekcja zachowana)' : '') + ':\n"""\n' + condenseNotes(tidyNotes(L.notes), n) + '\n"""');
+    const build = n => (isTalk(L) ? 'Rozmowa: ' + (L.topic || L.course) + '\nData rozmowy: ' : 'Przedmiot: ' + L.course + '\nData wykładu: ') + new Date(L.startedAt).toISOString().slice(0, 10) + ' (' + fmtDate(L.startedAt) + ')' + '\n\nNotatki' + (tidyNotes(L.notes).length > n ? ' (skrócone, każda sekcja zachowana)' : '') + ':\n"""\n' + condenseNotes(tidyNotes(L.notes), n) + '\n"""';
+    const ask = n => chat(isTalk(L) ? SYS_TALK_SUM : SYS_SUM, build(n), null, {small:() => build(Math.min(n, 11000))});
     let out;
-    try { out = await ask(11000); }
+    try { out = await ask(room(11000, 40000)); }
     catch (e){ if (e.status === 413){ out = await ask(7000); } else throw e; }
     const TOPIC_RE = /^[\s#>*_-]*TEMAT[*_]*\s*[:：–-]\s*[*_]*\s*(.+)$/mi;
     const m = out.match(TOPIC_RE);
@@ -1878,7 +1883,8 @@ async function askNotes(kind, id, q){
   const out = () => $('#askout');
   if (out()){ out().className = 'ask-out mute'; out().textContent = 'Szukam w notatkach…'; }
   try {
-    const a = await chat(Q ? SYS_ASK_STUDY : SYS_ASK, 'Pytanie: ' + q.trim() + '\n\n' + (Q ? 'Notatka do nauki' : 'Notatki') + ':\n<<<\n' + condenseNotes(Q ? Q.src : src, 10000) + '\n>>>', sec => { if (out()) out().textContent = 'Szukam w notatkach… Czekam ' + sec + ' s na limit ' + limName(); });
+    const build = n => 'Pytanie: ' + q.trim() + '\n\n' + (Q ? 'Notatka do nauki' : 'Notatki') + ':\n<<<\n' + condenseNotes(Q ? Q.src : src, n) + '\n>>>';
+    const a = await chat(Q ? SYS_ASK_STUDY : SYS_ASK, build(room(10000, 40000)), sec => { if (out()) out().textContent = 'Szukam w notatkach… Czekam ' + sec + ' s na limit ' + limName(); }, {small:() => build(10000)});
     // source markers from the answer become "{@@lecture:index}", which askHtml turns into source buttons; unknown ones go
     const body = Q ? a.trim().replace(/\{\s*@([\d.]+)\s*\}/g, (m, k) => { const r = Q.map['@' + k]; return r ? '{@@' + r[0] + ':' + r[1] + '}' : ''; }).replace(/\{\?\}|\{W\}/g, '') : a.trim();
     ASK[key] = '**' + q.trim().replace(/\*/g, '') + '**\n\n' + body;
@@ -3007,14 +3013,19 @@ function srcFrag(Q, key){
 }
 async function examine(items, Q, onWait, rej){
   if (!items.length) return [];
-  const frags = new Map(), CAP = 6500, whole = Q.src.length <= 9000; let total = 0;
-  const ids = items.map(it => (it.keys || []).map(k => {
-    if (!frags.has(k)){ const t = srcFrag(Q, k).slice(0, 1600); if (!t || total + t.length > CAP) return null; total += t.length; frags.set(k, {n:frags.size + 1, t}); }
-    return frags.get(k).n;
-  }).filter(Boolean));
-  const fragText = whole ? Q.src.replace(/\{@[\d.]+\}/g, '') : frags.size ? [...frags.values()].map(f => '[' + f.n + '] ' + f.t).join('\n\n') : condenseNotes(Q.src, CAP);
-  const user = 'Materiał:\n"""\n' + fragText + '\n"""\n\n' + items.map((it, i) => (i + 1) + '. Pytanie: ' + it.q + '\nOdpowiedź wzorcowa: ' + it.a + (it.b ? '\nPułapka: ' + it.b : '') + (!whole && ids[i].length ? '\nFragmenty: ' + ids[i].join(', ') : '')).join('\n\n');
-  const out = await chat(SYS_QUIZ_CHECK, user, onWait, {think:true, out:4500});
+  // the whole material when it is short, otherwise the fragments behind the questions' markers (Claude: about three times more)
+  const build = (CAP, WHOLE, PER) => {
+    const frags = new Map(), whole = Q.src.length <= WHOLE; let total = 0;
+    const ids = items.map(it => (it.keys || []).map(k => {
+      if (!frags.has(k)){ const t = srcFrag(Q, k).slice(0, PER); if (!t || total + t.length > CAP) return null; total += t.length; frags.set(k, {n:frags.size + 1, t}); }
+      return frags.get(k).n;
+    }).filter(Boolean));
+    const fragText = whole ? Q.src.replace(/\{@[\d.]+\}/g, '') : frags.size ? [...frags.values()].map(f => '[' + f.n + '] ' + f.t).join('\n\n') : condenseNotes(Q.src, CAP);
+    return 'Materiał:\n"""\n' + fragText + '\n"""\n\n' + items.map((it, i) => (i + 1) + '. Pytanie: ' + it.q + '\nOdpowiedź wzorcowa: ' + it.a + (it.b ? '\nPułapka: ' + it.b : '') + (!whole && ids[i].length ? '\nFragmenty: ' + ids[i].join(', ') : '')).join('\n\n');
+  };
+  const groq = () => build(6500, 9000, 1600);
+  const user = useClaude() ? build(20000, 30000, 3000) : groq();
+  const out = await chat(SYS_QUIZ_CHECK, user, onWait, {think:true, out:4500, small:groq});
   let got;
   try { got = parseLoose(out).items || []; }
   catch { throw Object.assign(new Error('Odpowiedź egzaminatora była nieczytelna'), {retry:true}); }
@@ -3036,9 +3047,12 @@ function lvPlan(lv, n){
 // One request for one level, then the checks; the examiner for hard ones. Returns the questions kept.
 async function levelBatch(lv, ask, Q, avoid, onWait, rej){
   const marked = Object.keys(Q.map).length > 0;
-  const text = Q.from === 'mix' ? Q.src : condenseNotes(Q.src, 10000);
+  // mixed sources are already cut to size in quizMixSource; for Groq they are shortened again only if Groq has to stand in
+  const text = Q.from === 'mix' ? Q.src : condenseNotes(Q.src, room(10000, 40000));
   const label = Q.from === 'mix' ? 'Materiały' : Q.from === 'study' ? 'Notatka do nauki' : 'Notatki';
-  const out = await chat(quizSys(Q.from, lv, marked), 'Liczba pytań: ' + ask + avoid + '\n\n' + label + ':\n"""\n' + text + '\n"""', onWait, lv === 3 ? {think:true, effort:'medium', out:4500} : undefined);
+  const build = t => 'Liczba pytań: ' + ask + avoid + '\n\n' + label + ':\n"""\n' + t + '\n"""';
+  const small = () => build(condenseNotes(text, Q.from === 'mix' ? 13000 : 10000));
+  const out = await chat(quizSys(Q.from, lv, marked), build(text), onWait, lv === 3 ? {think:true, effort:'medium', out:4500, small} : {small});
   let items;
   const full = text + '\n' + Object.keys(Q.map).map(k => srcFrag(Q, k)).join('\n');        // numbers and articles may stand only in the sources behind the markers
   try { items = levelItems(out, Q.map, lv, full, rej); }
@@ -3168,7 +3182,7 @@ async function quizMixSource(arg, sel){
   const lids = [...sel].filter(x => x.startsWith('L:')).map(x => x.slice(2)), mids = [...sel].filter(x => x.startsWith('M:')).map(x => x.slice(2));
   const lects = lids.map(id => LECT.find(l => l.id === id)).filter(Boolean).sort((a, b) => a.startedAt - b.startedAt);
   const mats = mids.map(id => MATS.find(m => m.id === id)).filter(m => m && matReady(m));
-  const BUDGET = 11000, share = Math.max(1800, Math.floor(BUDGET / Math.max(1, lects.length + mats.length)));
+  const BUDGET = room(11000, 36000), PER = room(1600, 3000), share = Math.max(1800, Math.floor(BUDGET / Math.max(1, lects.length + mats.length)));
   const map = Object.create(null), parts = [];
   lects.forEach((L, i) => {
     const k = i + 1, body = studyReady(L) ? studyMd(L).replace(/\{W\}/g, '').replace(/\{@(\d+)\}/g, (m, n) => { if (!L.study.refs[+n]) return ''; const key = '@' + k + '.' + n; map[key] = [L.id, +n]; return '{' + key + '}'; }) : tidyNotes(L.notes || '');
@@ -3179,7 +3193,7 @@ async function quizMixSource(arg, sel){
   for (const m of mats){
     let ch = (await matChunks([m.id])).filter(c => c.text && !(m.kind === 'slides' && (SKIP_SLIDE.test(fold(c.title || '')) || ((c.slide || c.page) === 1 && c.text.length < 160)))).sort((a, b) => (a.i || 0) - (b.i || 0));
     if (!ch.length) continue;
-    const avg = ch.reduce((a, c) => a + Math.min(1600, c.text.length), 0) / ch.length, want = Math.max(1, Math.floor(share / (avg + 40)));
+    const avg = ch.reduce((a, c) => a + Math.min(PER, c.text.length), 0) / ch.length, want = Math.max(1, Math.floor(share / (avg + 40)));
     let pick;
     if (ch.length <= want) pick = ch;
     else if (lectText.trim()){
@@ -3194,7 +3208,7 @@ async function quizMixSource(arg, sel){
     parts.push('## ' + kindHead[m.kind] + ' „' + m.name + '”\n' + pick.map(c => {
       const key = '@0.' + (++j), label = c.label || (m.kind === 'slides' ? 'slajd ' + c.i : '');
       map[key] = {own:{kind:m.kind, name:m.name, label, mid:m.id, key:c.key, x:c.text.slice(0, 500)}};
-      return '### ' + label + (c.title ? ' – ' + c.title : c.head ? ' – ' + c.head : '') + ' {' + key + '}\n' + c.text.slice(0, 1600);
+      return '### ' + label + (c.title ? ' – ' + c.title : c.head ? ' – ' + c.head : '') + ' {' + key + '}\n' + c.text.slice(0, PER);
     }).join('\n\n'));
   }
   return {src:parts.join('\n\n'), map, seen, from:mats.length ? 'mix' : lects.some(studyReady) ? 'study' : 'notes'};
@@ -4293,6 +4307,7 @@ function isapForm(){
 
 /* ================= "Do nauki": slides give the outline, textbook and statute the content, the lecture the emphasis ================= */
 const STUDY_TOK = 5400;           // estTokens budget for one topic request (with the system prompt)
+const STUDY_TOK_CLAUDE = 16000;   // the same with a Claude key: longer passages and more of the transcript
 const STUDY_OUT = 900;            // expected answer, used for the estimate shown to the person
 const SYS_STUDY = `Opracowujesz jeden temat wykładu w notatkę do nauki dla studenta prawa. Dostajesz źródła pisane z identyfikatorami w nawiasach kwadratowych ([P…] prezentacja, [K…] podręcznik, [U…] ustawa) oraz transkrypcję wykładu [W].
 
@@ -4355,7 +4370,7 @@ function groupSlides(chunks){
 }
 async function groupSlidesAI(chunks){
   const list = chunks.map(c => c.slide + ': ' + c.text.replace(/\s+/g, ' ').slice(0, 110)).join('\n');
-  const out = await chat(SYS_GROUP, list.slice(0, 7000), null, {effort:'low'});
+  const out = await chat(SYS_GROUP, list.slice(0, room(7000, 20000)), null, {effort:'low', small:() => list.slice(0, 7000)});
   const j = parseJsonObj(out), by = new Map(chunks.map(c => [c.slide, c]));
   return (j.topics || []).map(t => {
     const sl = (t.slides || []).map(Number).filter(n => by.has(n));
@@ -4443,15 +4458,16 @@ async function planStudy(L){
   return topics.map(t => {
     const win = t.range ? tr.slice(t.range.a, t.range.b + 1).map(x => showTr(x.text)).join(' ') : '';
     const q = t.title + '\n' + t.text + (t.slides.length ? '' : '\n' + win.slice(0, 1500));
-    const books = bestChunks(q, t.title, all.filter(c => byMid.get(c.mid).kind === 'book'), idf, 2);
-    const laws = bestChunks(q, t.title, all.filter(c => byMid.get(c.mid).kind === 'law'), idf, 2);
-    const picked = [...books, ...laws].sort((a, b) => b.s - a.s).slice(0, 3).map(x => x.c);
+    // Claude takes more text per topic: more passages from the books and statutes (Groq: the best 3)
+    const books = bestChunks(q, t.title, all.filter(c => byMid.get(c.mid).kind === 'book'), idf, room(2, 3));
+    const laws = bestChunks(q, t.title, all.filter(c => byMid.get(c.mid).kind === 'law'), idf, room(2, 3));
+    const picked = [...books, ...laws].sort((a, b) => b.s - a.s).slice(0, room(3, 5)).map(x => x.c);
     return {title:t.title, slides:t.slides, win:t.range, ck:picked.map(c => c.key), done:false, md:''};
   }).filter(t => t.slides.length || t.win || t.ck.length);
 }
 const PLANS = Object.create(null);
 function studyEstimate(topics){
-  const tok = topics.length * (STUDY_TOK + STUDY_OUT);
+  const tok = topics.length * (room(STUDY_TOK, STUDY_TOK_CLAUDE) + STUDY_OUT);
   return {tok, min:Math.max(1, Math.round(tok / 7000)), share:Math.round(tok / 200000 * 100)};
 }
 async function topicRequest(L, t){
@@ -4463,7 +4479,7 @@ async function topicRequest(L, t){
       if (!c || c.slide !== n) c = (await DB.byIndex('mchunks', 'mid', sm.id)).find(x => x.slide === n);
       if (!c) continue;
       const id = 'P' + n; src[id] = {mid:sm.id, key:c.key, kind:'slides', name:sm.name, label:c.label, x:c.text};
-      parts.push({id, head:'Prezentacja, ' + c.label, text:c.text, cut:2200});
+      parts.push({id, head:'Prezentacja, ' + c.label, text:c.text, cut:room(2200, 4000)});
     }
   }
   let kn = 0, un = 0;
@@ -4472,20 +4488,25 @@ async function topicRequest(L, t){
     const m = MATS.find(x => x.id === c.mid); if (!m) continue;
     const id = m.kind === 'law' ? 'U' + (++un) : 'K' + (++kn);
     src[id] = {mid:m.id, key, kind:m.kind, name:m.name, label:c.label, x:c.text};
-    parts.push({id, head:(m.kind === 'law' ? 'Ustawa' : 'Podręcznik') + ' „' + m.name + '”, ' + c.label + (c.head ? ' (' + c.head + ')' : ''), text:c.text, cut:1500});
+    parts.push({id, head:(m.kind === 'law' ? 'Ustawa' : 'Podręcznik') + ' „' + m.name + '”, ' + c.label + (c.head ? ' (' + c.head + ')' : ''), text:c.text, cut:room(1500, 3500)});
   }
   const tr = L.transcript || [];
   let win = t.win ? tr.slice(t.win.a, t.win.b + 1).map(x => '[' + fmtDur(x.t || 0) + '] ' + showTr(x.text)).join('\n') : '';
   const build = () => 'Data wykładu: ' + date + '\nPrzedmiot: ' + L.course + '\nTemat: ' + (t.title || '(nadaj tytuł na podstawie treści)') + '\n\nŹRÓDŁA PISANE (jedyne źródło definicji, przesłanek, liczb, dat i numerów artykułów):\n' +
     (parts.length ? parts.map(p => '[' + p.id + '] ' + p.head + ':\n' + p.text.slice(0, p.cut)).join('\n\n') : '(w materiałach nie ma nic o tym temacie)') +
     '\n\nWYKŁAD [W] – transkrypcja automatyczna, może zawierać przekręcone słowa i liczby:\n' + (win || 'Na zajęciach ten temat nie był omawiany.');
-  let user = build(), guard = 0;
-  while (estTokens(SYS_STUDY + user) > STUDY_TOK && guard++ < 40){
-    if (win.length > 1200) win = win.slice(0, Math.floor(win.length * 0.85));
-    else { const p = parts.filter(x => x.id[0] !== 'P').sort((a, b) => b.cut - a.cut)[0] || parts.sort((a, b) => b.cut - a.cut)[0]; if (!p || p.cut < 500) break; p.cut = Math.floor(p.cut * 0.85); }
-    user = build();
-  }
-  return {user, src, written:parts.map(p => p.text.slice(0, p.cut)).join('\n')};
+  // the transcript first, then the longest written passage, until the request fits the budget
+  const fit = budget => {
+    let user = build(), guard = 0;
+    while (estTokens(SYS_STUDY + user) > budget && guard++ < 60){
+      if (win.length > 1200) win = win.slice(0, Math.floor(win.length * 0.85));
+      else { const p = parts.filter(x => x.id[0] !== 'P').sort((a, b) => b.cut - a.cut)[0] || parts.sort((a, b) => b.cut - a.cut)[0]; if (!p || p.cut < 500) break; p.cut = Math.floor(p.cut * 0.85); }
+      user = build();
+    }
+    return user;
+  };
+  const user = fit(room(STUDY_TOK, STUDY_TOK_CLAUDE)), written = parts.map(p => p.text.slice(0, p.cut)).join('\n');
+  return {user, src, written, small:() => fit(STUDY_TOK)};
 }
 // numbers, units and article numbers must appear in the written sources the topic was given
 const numNorm = s => fold(s).replace(/promil\w*/g, '‰').replace(/procent\w*/g, '%').replace(/dm\s*3/g, 'dm³').replace(/[\s ]+/g, '').replace(/,/g, '.');
@@ -4549,7 +4570,7 @@ async function runStudy(L){
       const t = S.topics[i]; if (t.done) continue;
       S.cur = i; uiStudy(L);
       const req = await topicRequest(L, t);
-      const raw = await chat(SYS_STUDY, req.user, sec => { S.msg = 'Czekam ' + sec + ' s na limit ' + limName(); uiStudy(L, true); }, {effort:studyEffort()});
+      const raw = await chat(SYS_STUDY, req.user, sec => { S.msg = 'Czekam ' + sec + ' s na limit ' + limName(); uiStudy(L, true); }, {effort:studyEffort(), small:req.small});
       S.msg = '';
       const sp = splitEvents(raw); addAutoEvents(L, sp.events);
       t.md = finishTopic(cleanStudy(sp.notes), req, t, S.refs);
@@ -4593,7 +4614,7 @@ function studyPanel(L){
     return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2>' +
       '<p style="margin:0 0 8px">' + P.topics.length + ' ' + plural(P.topics.length, 'temat', 'tematy', 'tematów') + (sm ? ' ze slajdów' : ' z notatek z zajęć') + (miss ? ', w tym ' + miss + ' ' + plural(miss, 'nieomówiony', 'nieomówione', 'nieomówionych') + ' na zajęciach' : '') + '.</p>' +
       '<ol class="plan-list">' + P.topics.map(t => '<li>' + esc(t.title || 'Fragment wykładu') + (t.win ? '' : ' <span class="tag-mute">nie omówiono</span>') + (t.ck.length ? '' : ' <span class="tag-mute">brak w materiałach</span>') + '</li>').join('') + '</ol>' +
-      '<p class="help">Potrwa ok. ' + e.min + ' min i zużyje ok. ' + Math.round(e.tok / 1000) + ' tys. tokenów, czyli ok. ' + e.share + '% dziennego limitu jednego modelu. Opracowanie idzie w tle; możesz je przerwać i dokończyć później.</p>' +
+      '<p class="help">' + (useClaude() ? 'Zużyje do ok. ' + Math.round(e.tok / 1000) + ' tys. tokenów Claude.' : 'Potrwa ok. ' + e.min + ' min i zużyje ok. ' + Math.round(e.tok / 1000) + ' tys. tokenów, czyli ok. ' + e.share + '% dziennego limitu jednego modelu.') + ' Opracowanie idzie w tle; możesz je przerwać i dokończyć później.</p>' +
       '<div class="row-btns"><button class="btn pri" data-act="studygo" data-id="' + esc(L.id) + '">Zacznij</button><button class="btn sec" data-act="studycancel" data-id="' + esc(L.id) + '">Anuluj</button></div></section>';
   }
   return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2>' +
@@ -5281,7 +5302,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-07.61';
+const APP_VERSION = '2026-12-08.62';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

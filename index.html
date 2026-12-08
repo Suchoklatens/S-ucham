@@ -251,6 +251,8 @@ details[open]>summary .ic{transform:rotate(90deg)}
 .view.enter>*:nth-child(6){animation-delay:240ms}
 .view.enter>*:nth-child(n+7){animation-delay:280ms}
 @keyframes page-in{from{opacity:0;transform:translate3d(var(--dx,0px),12px,0)}}
+/* the 22 px slide-in made full-width panels stick out past the screen for a moment (page could wobble sideways) */
+#app{overflow-x:clip}
 @media (prefers-reduced-motion: reduce){
   .view>*,.view.enter>*,.rec-head .rec-dot{animation:none}
   *{transition-duration:0s!important}
@@ -829,6 +831,6 @@ button:disabled{cursor:default}
 <input type="file" id="camf" accept="image/*" capture="environment" hidden>
 <input type="file" id="matf" accept="application/pdf,.pdf" hidden>
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-07.61"></script>
+<script src="app.js?v=2026-12-08.62"></script>
 </body>
 </html>

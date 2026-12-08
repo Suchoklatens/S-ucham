@@ -1,6 +1,6 @@
 # Pictures for the README, made from invented demo data, in the light and the dark theme:
 #   docs/banner-light.png, docs/banner-dark.png        banner (rounded card)
-#   docs/screens-1-*.png … docs/screens-3-*.png         three rows of three screens, transparent background
+#   docs/screens-1-*.png … docs/screens-4-*.png         four rows of three screens, transparent background
 #   docs/social-preview.png                              1280x640, for Settings -> Social preview on GitHub
 # The single screens go to docs/shots/<theme>/ (not kept in the repository); docs/src/*.html lays them out.
 # Run from the repo root with the test server on :8766:  python3 tests/shots.py
@@ -55,11 +55,17 @@ NOW = int(dt.datetime.now().timestamp() * 1000); DAY = 86400000
 QUIZ1 = {'at':NOW - 4 * DAY, 'from':'study', 'items':[
   {'q':'Czy przy podstępie błąd musi być istotny?', 'a':'Nie. Art. 86 § 1 k.c. pozwala uchylić się od skutków oświadczenia także wtedy, gdy błąd nie był istotny ani nie dotyczył treści czynności prawnej.', 'r':[['L1', 1]],
    'x':{'k':'nie musi być istotny', 'w':['musi być istotny', 'musi dotyczyć treści czynności', 'musi być wywołany przez stronę'], 't':'Przy podstępie błąd nie musi być istotny.', 'f':'Przy podstępie błąd musi być istotny.'},
-   'due':NOW - 3600000, 'f':{'due':NOW - 3600000, 's':1.4, 'd':6.2, 'sd':1, 'r':2, 'l':0, 'ls':0, 'st':2, 'lr':NOW - DAY - 3600000}},
-  {'q':'Kiedy podstęp osoby trzeciej działa jak podstęp strony?', 'a':'Gdy strona o nim wiedziała i nie zawiadomiła drugiej strony albo gdy czynność była nieodpłatna.', 'r':[['L1', 1]]},
-  {'q':'Jakie są przesłanki podstępu?', 'a':'Działanie umyślne, wywołanie błędu albo utwierdzenie w nim oraz wpływ błędu na złożenie oświadczenia.', 'r':[['L1', 0], ['L1', 3]]},
-  {'q':'W jakim terminie można uchylić się od skutków oświadczenia?', 'a':'W ciągu roku od wykrycia błędu.', 'r':[['L1', 2]]},
-]}
+   'due':NOW - 3600000, 'f':{'due':NOW - 3600000, 's':1.4, 'd':6.2, 'sd':1, 'r':2, 'l':0, 'ls':0, 'st':2, 'lr':NOW - DAY - 3600000}, 'lv':1, 'ty':'fakt'},
+  {'q':'Kiedy podstęp osoby trzeciej działa jak podstęp strony?', 'a':'Gdy strona o nim wiedziała i nie zawiadomiła drugiej strony albo gdy czynność była nieodpłatna.', 'r':[['L1', 1]], 'lv':2, 'ty':'prz'},
+  {'q':'Jakie są przesłanki podstępu?', 'a':'Działanie umyślne, wywołanie błędu albo utwierdzenie w nim oraz wpływ błędu na złożenie oświadczenia.', 'r':[['L1', 0], ['L1', 3]], 'lv':2, 'ty':'prz'},
+  {'q':'W jakim terminie można uchylić się od skutków oświadczenia?', 'a':'W ciągu roku od wykrycia błędu.', 'r':[['L1', 2]], 'lv':1, 'ty':'fakt'},
+  {'q':'Anna kupiła od Marka obraz. Do zakupu przekonał ją Piotr, znajomy Marka, który zapewniał, że to oryginał, choć wiedział, że to kopia. Marek słyszał te zapewnienia i nie zaprzeczył. Po 14 miesiącach od zakupu Anna dowiedziała się od rzeczoznawcy, że obraz jest kopią, i miesiąc później wysłała Markowi pismo o uchyleniu się od skutków umowy. Czy uchyliła się skutecznie?',
+   'a':'Tak. Podstęp osoby trzeciej jest jednoznaczny z podstępem strony, bo Marek o nim wiedział i nie zawiadomił Anny (art. 86 § 2). Roczny termin biegnie od wykrycia błędu, a nie od zawarcia umowy (art. 88 § 2), więc pismo wysłane miesiąc po opinii rzeczoznawcy jest w terminie, a forma pisemna jest zachowana.',
+   'r':[['L1', 1], ['L1', 2]], 'lv':3, 'ty':'kaz', 'x':{'k':'tak, skutecznie', 'w':['nie, termin minął rok po zakupie', 'nie, podstęp Piotra nie obciąża Marka', 'tak, ale tylko gdy błąd był istotny'], 't':'Anna uchyliła się skutecznie.', 'f':'Anna nie mogła się uchylić, bo od zakupu minął ponad rok.'}, 'b':'Liczenie roku od dnia zakupu albo uznanie, że podstęp Piotra nie obciąża Marka, bo to nie on wprowadził Annę w błąd.'},
+  {'q':'Czy kupujący może uchylić się od skutków odpłatnej umowy z powodu nieistotnego błędu, który podstępnie wywołała osoba trzecia bez wiedzy sprzedawcy?',
+   'a':'Nie. Podstęp osoby trzeciej obciąża stronę tylko wtedy, gdy ta o nim wiedziała i nie zawiadomiła drugiej strony albo gdy czynność była nieodpłatna (art. 86 § 2). Zostaje więc zwykły błąd, a ten musi być istotny.',
+   'r':[['L1', 1]], 'lv':3, 'ty':'pul', 'x':{'k':'nie', 'w':['tak, zawsze', 'tak, gdy był podstęp', 'tylko w ciągu roku'], 't':'Bez wiedzy strony podstęp osoby trzeciej przy umowie odpłatnej jej nie obciąża.', 'f':'Każdy podstęp zwalnia z wymogu istotności błędu.'}, 'b':'Uznanie, że każdy podstęp zwalnia z wymogu istotności błędu – dotyczy to tylko podstępu strony albo przypisanego jej podstępu osoby trzeciej.'},
+], 'lv':'mix'}
 QUIZ5 = {'at':NOW - 9 * DAY, 'from':'notes', 'items':[
   {'q':'Czym różni się forma pisemna od dokumentowej?', 'a':'Forma pisemna wymaga własnoręcznego podpisu, dokumentowa tylko oświadczenia w postaci dokumentu.'},
   {'q':'Jaki jest skutek niezachowania formy ad probationem?', 'a':'Ograniczenia dowodowe, a nie nieważność czynności.'},
@@ -135,6 +141,22 @@ async def screens(b, theme):
     await page.evaluate("(() => { const r = curRef(), v = viewFor(r); const j = v.order.indexOf(0); document.querySelector('.sx-list [data-v=\"' + j + '\"]').click(); })()")
     await page.wait_for_timeout(300); await shot('modes')
     await page.evaluate("CFG.studyMode = 'flip'; saveCfg(); STUDY.view = STUDY.ans = null")
+    # levels: the flashcards of a lecture with the level filter and the case opened
+    A = "{kind:'lecture', id:'L1'}"
+    await page.evaluate("STUDY.on = false; go('quiz', %s)" % A); await page.wait_for_selector('.lv-filter')
+    await page.evaluate("(() => { const d = [...document.querySelectorAll('.qcard')].find(x => x.textContent.includes('Anna')); if (d) d.open = true; document.querySelector('.lv-filter').scrollIntoView({block:'start'}); window.scrollBy(0, -34); })()")
+    await shot('quizlist')
+    # a hard question turned over: the answer, its sources and the trap
+    await page.evaluate("QFILTER[qKey(%s)] = 3; STUDY.on = true; STUDY.view = STUDY.ans = null; render()" % A); await page.wait_for_selector('.fc-front .fc-text')
+    if not await page.evaluate("document.querySelector('.fc').classList.contains('flipped')"): await page.click('[data-act=flip]')
+    await page.wait_for_selector('.fc.flipped'); await page.wait_for_selector('.fc-grade.on'); await page.wait_for_timeout(500)
+    await page.evaluate("window.scrollTo(0, 0); const c = document.querySelector('.fc-wrap'); if (c) { c.scrollIntoView({block:'start'}); window.scrollBy(0, -40); }")
+    await shot('hard')
+    # the new-questions panel: the sources and the level
+    await page.evaluate("delete QFILTER[qKey(%s)]; STUDY.on = false; STUDY.view = STUDY.ans = null; QPICK_OPEN[qKey(%s)] = true; QPICK_LV[qKey(%s)] = 3; render()" % (A, A, A)); await page.wait_for_selector('#qpick')
+    await page.evaluate("(() => { const f = document.querySelector('#qpick .qp-foot') || document.querySelector('#qpick'); f.scrollIntoView({block:'end'}); window.scrollBy(0, 24); })()")
+    await shot('levels')
+    await page.evaluate("delete QPICK_OPEN[qKey(%s)]; delete QPICK_LV[qKey(%s)]" % (A, A))
     # achievements: the streak and the badges
     await page.evaluate("go('ach')"); await quiet(); await shot('achievements')
     # a recording from another device: the form
@@ -164,7 +186,7 @@ def save_png(data, path, colours=256):
 
 async def layouts(b):
     jobs = [('banner.html?theme=%s' % t, 'docs/banner-%s.png' % t, 1280, 640, True) for t in ('light', 'dark')]
-    jobs += [('screens.html?theme=%s&row=%d' % (t, r), 'docs/screens-%d-%s.png' % (r, t), 1200, 0, True) for t in ('light', 'dark') for r in (1, 2, 3)]
+    jobs += [('screens.html?theme=%s&row=%d' % (t, r), 'docs/screens-%d-%s.png' % (r, t), 1200, 0, True) for t in ('light', 'dark') for r in (1, 2, 3, 4)]
     jobs += [('banner.html?theme=light&social=1', 'docs/social-preview.png', 1280, 640, False)]
     for url, path, w, hgt, clear in jobs:
         c = await b.new_context(viewport={'width':w, 'height':hgt or 900}, device_scale_factor=2)

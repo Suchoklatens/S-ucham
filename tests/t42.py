@@ -42,7 +42,7 @@ async def main():
         await page.mouse.move(5, 5); await page.mouse.up()
         ok('list rows press in less', 0.97 <= ent <= 0.98, ent)
         await page.evaluate("go('quiz', {kind:'lecture', id:'Q1'})"); await page.wait_for_selector('#qpgo')
-        box = await page.locator('#qpgo').bounding_box(); await page.mouse.move(box['x'] + 30, box['y'] + 15); await page.wait_for_timeout(400)
+        await page.locator('#qpgo').scroll_into_view_if_needed(); await page.wait_for_timeout(300); box = await page.locator('#qpgo').bounding_box(); await page.mouse.move(box['x'] + 30, box['y'] + 15); await page.wait_for_timeout(400)
         hov = await page.evaluate("getComputedStyle(document.querySelector('#qpgo')).transform")
         await page.mouse.down(); await page.wait_for_timeout(200); pr = await page.evaluate(SCALE, '#qpgo'); await page.mouse.move(5, 5); await page.mouse.up()
         ok('main button: lifts on mouse hover, sinks when pressed', hov != 'none' and 0.935 <= pr <= 0.95, [hov, pr])

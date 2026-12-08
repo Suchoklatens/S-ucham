@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- A row of three phone screens for the README, on a transparent background.
-     tests/shots.py opens it as screens.html?theme=light|dark&row=1|2|3 -->
+     tests/shots.py opens it as screens.html?theme=light|dark&row=1|2|3|4 -->
 <html lang="pl"><head><meta charset="utf-8">
 <style>
   html,body{margin:0;background:transparent}
@@ -18,8 +18,9 @@
 <script>
   const ROWS = {
     1: [['home', 'Start', 'jedno stuknięcie i słucha'], ['recording', 'Na wykładzie', 'notatki dopisują się na żywo'], ['lecture', 'Po wykładzie', 'notatki do nauki ze źródłami']],
-    2: [['source', 'Źródła', 'artykuł albo strona podręcznika'], ['review', 'Powtórki', 'pytania wracają w porę'], ['modes', 'Pięć rodzajów fiszek', 'wybór, wpisywanie, pary i inne']],
-    3: [['import', 'Z dyktafonu', 'nagranie mp3, m4a albo wav z pliku'], ['achievements', 'Osiągnięcia', 'seria dni i odznaki za naukę'], ['calendar', 'Kalendarz', 'terminy z zajęć same się dopisują']]
+    2: [['source', 'Źródła', 'artykuł albo strona podręcznika'], ['review', 'Powtórki', 'pytania wracają w porę'], ['modes', 'Sześć rodzajów fiszek', 'wybór, wpisywanie, pary, mieszane']],
+    3: [['import', 'Z dyktafonu', 'nagranie mp3, m4a albo wav z pliku'], ['achievements', 'Osiągnięcia', 'seria dni i odznaki za naukę'], ['calendar', 'Kalendarz', 'terminy z zajęć same się dopisują']],
+    4: [['levels', 'Nowe pytania', 'wybierasz źródła i poziom'], ['quizlist', 'Poziomy trudności', 'łatwe, średnie i trudne w jednej talii'], ['hard', 'Trudne pytania', 'kazus z pułapką i podstawą prawną']]
   };
   const q = new URLSearchParams(location.search), theme = q.get('theme') === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;

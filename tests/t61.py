@@ -62,7 +62,7 @@ async def main():
         ok('the statute lands in the subject and among the sources, ticked', await page.evaluate("MATS.find(m => m.isap).course") == 'Prawo pracy' and await page.is_checked('.qp-row input[data-qp="M:%s"]' % mid) and await page.is_checked('.qp-row input[data-qp="L:Lp"]'))
         ok('toast says it is ticked', 'Zaznaczona jako źródło fiszek' in await page.inner_text('#toast'))
         ok('then the button offers another one, without the hint', 'Dodaj kolejną ustawę' in await page.inner_text('.qp-law') and 'przepisy pasujące' not in await page.inner_text('.qp-law'))
-        ok('sources fit the phone width', await page.evaluate("document.documentElement.scrollWidth") <= 392)
+        ok('sources fit the phone width', await page.evaluate("document.documentElement.scrollWidth") <= 390)
         # a new deck: the subject's statutes are ticked by default
         await page.evaluate("(() => { for (const k in QPICK) delete QPICK[k]; })()")
         sel = await page.evaluate("[...quizPick({kind:'lecture', id:'Lp'}).sel]")
