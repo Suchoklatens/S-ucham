@@ -1033,6 +1033,107 @@ function impPanel(L){
     (busy ? '<p id="impmsg" class="mute"></p>' : '<div class="row-btns"><button class="btn pri" data-act="audresume" data-id="' + esc(L.id) + '">' + icon('redo') + 'Dokończ wczytywanie</button></div><p id="impmsg" class="mute"></p>') + '</section>';
 }
 
+/* ---------- presentations without a recording (v.62) ---------- */
+// Each PDF becomes an archive entry of its own (source 'deck') with the presentation attached, so "Opracuj do nauki",
+// the flashcards and the subject screen work on it as on a recorded lecture; only the lecture part is missing.
+let DECK = null;          // the form on the home screen: {files:[{file, name, r, err}], course, busy, msg, err, ask}
+const DECK_MAX = 30;
+const deckName = n => String(n || '').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Prezentacja';
+function deckPick(){ const f = $('#deckf'); if (f){ f.value = ''; f.click(); } }
+function deckChosen(list){
+  const pdf = list.filter(f => /pdf$/i.test(f.type || '') || /\.pdf$/i.test(f.name || ''));
+  if (!pdf.length){ toast('Wybierz prezentację zapisaną jako PDF (w PowerPoincie: Plik → Eksportuj → PDF)', 5000); return; }
+  if (pdf.length < list.length) toast('Pominąłem pliki, które nie są PDF-em', 3500);
+  const typed = (($('#course') || {}).value || '').trim();
+  const prev = DECK && !DECK.busy ? DECK.files : [];
+  const files = [...prev, ...pdf.map(file => ({file, name:deckName(file.name)}))].slice(0, DECK_MAX);
+  if (prev.length + pdf.length > DECK_MAX) toast('Naraz można dodać najwyżej ' + DECK_MAX + ' prezentacji', 4000);
+  DECK = {files, course:(DECK && DECK.course) || typed || HOME_COURSE, busy:false, msg:'', err:'', ask:false};
+  render(); const p = $('#deckpanel'); if (p) p.scrollIntoView({block:'start', behavior:'smooth'});
+}
+function deckMsg(t){ if (DECK) DECK.msg = t; const el = $('#deckmsg'); if (el){ el.className = 'mute'; el.textContent = t; } }
+function deckPanel(){
+  const D = DECK, courses = Object.keys(CFG.courses), dis = D.busy ? ' disabled' : '';
+  const pics = D.files.filter(f => f.r && f.r.need.length), nPic = pics.reduce((a, f) => a + f.r.need.length, 0);
+  const rows = D.files.map((f, i) => '<div class="mat"><span class="mat-ic">' + icon('slides') + '</span><div class="mat-main"><div class="mat-name">' + esc(f.name) + '</div><div class="mat-meta">' +
+    esc(f.err ? 'Pominięta: ' + f.err : f.r ? (f.r.pages.length + ' ' + plural(f.r.pages.length, 'slajd', 'slajdy', 'slajdów') + (f.r.need.length ? ' · ' + (f.r.scan ? 'same obrazy' : f.r.need.length + ' z obrazów') : '')) : (f.file.size < 1048576 ? Math.max(1, Math.round(f.file.size / 1024)) + ' kB' : (f.file.size / 1048576).toFixed(1).replace('.', ',') + ' MB')) +
+    '</div></div>' + (D.busy ? '' : '<button class="icon-btn sm" data-act="deckdrop" data-i="' + i + '" aria-label="Usuń z listy">' + icon('x') + '</button>') + '</div>').join('');
+  let ask = '';
+  if (D.ask && pics.length){
+    const e = ocrEstimate(nPic), big = e.days > 1 || e.pct >= 25 || e.min >= 15;
+    ask = '<div class="ocr-est' + (big ? ' big' : '') + '" id="deckask">' + (big ? icon('alert') : icon('info')) + '<div><b>' + (pics.length === 1 ? 'Jedna prezentacja ma' : pics.length + ' ' + plural(pics.length, 'prezentacja ma', 'prezentacje mają', 'prezentacji ma')) + ' slajdy z samych obrazów (' + nPic + ' ' + plural(nPic, 'slajd', 'slajdy', 'slajdów') + ').</b> ' +
+      'Tekst trzeba z nich odczytać – raz, w tle. Szacunek: ok. ' + fmtMin(e.min) + ' i ok. ' + Math.round(e.n * e.tok / 1000) + ' tys. tokenów' +
+      (e.days > 1 ? '; to więcej niż dzienny darmowy limit modelu, który czyta obrazy, więc odczyt dokończysz kolejnego dnia jednym stuknięciem.' : ' (ok. ' + Math.max(1, e.pct) + '% dziennego darmowego limitu modelu, który czyta obrazy).') + '</div></div>' +
+      '<div class="row-btns" style="margin-top:12px"><button class="btn pri" data-act="deckocr">' + icon('slides') + 'Odczytaj i dodaj</button><button class="btn sec" data-act="decknopic">Dodaj bez nich</button></div>';
+  }
+  return '<section class="panel" id="deckpanel"><h2 class="panel-title">' + icon('slides') + 'Notatki z prezentacji, bez nagrania</h2>' +
+    '<p class="help" style="margin-top:0">Każda prezentacja trafi do archiwum jako osobny wpis. „Opracuj do nauki” zrobi z niej notatki ze źródłami przy każdym punkcie, a z notatek albo prosto ze slajdów zrobisz fiszki.</p>' +
+    '<label class="lbl" for="deckcourse">Przedmiot</label><input id="deckcourse" list="deckcourses" value="' + esc(D.course || '') + '" placeholder="np. Prawo handlowe" autocomplete="off" autocapitalize="sentences"' + dis + '><datalist id="deckcourses">' + courses.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
+    '<div class="lbl">' + D.files.length + ' ' + plural(D.files.length, 'prezentacja', 'prezentacje', 'prezentacji') + ' (PDF)</div><div class="mat-list deck-list">' + rows + '</div>' +
+    (D.busy ? '' : '<button class="btn ghost sm deck-more" data-act="deckpick">' + icon('plus') + 'Dodaj kolejne</button>') +
+    ask +
+    (D.ask ? '' : '<p class="help">Podręcznik i ustawę (także prosto z ISAP) dodasz potem na ekranie przedmiotu – z nimi notatki są pełniejsze, a fiszki mogą sprawdzać przepisy.</p>' +
+      '<div class="row-btns aud-go"><button class="btn pri" data-act="deckgo"' + dis + '>' + icon('check') + 'Dodaj do archiwum</button><button class="btn ghost" data-act="deckcancel"' + dis + '>Anuluj</button></div>') +
+    '<p id="deckmsg" class="' + (D.err ? 'err' : 'mute') + '">' + esc(D.err || D.msg || '') + '</p></section>';
+}
+// step 1: read every PDF here (the text layer costs nothing); picture slides wait for one question, because reading them uses a model
+async function deckStart(){
+  const D = DECK; if (!D || D.busy) return;
+  const course = (($('#deckcourse') || {}).value || '').trim();
+  D.course = course;
+  if (!course){ D.err = 'Wpisz przedmiot – prezentacje trafią do niego.'; render(); const i = $('#deckcourse'); if (i) i.focus(); return; }
+  if (!D.files.length){ DECK = null; render(); return; }
+  D.busy = true; D.err = ''; render();
+  for (const f of D.files){
+    if (f.r || f.err) continue;
+    deckMsg('Czytam „' + f.name + '”…');
+    try { f.r = await readMaterial(f.file, 'slides', (n, tot) => deckMsg('Czytam „' + f.name + '”: slajd ' + n + ' z ' + tot + '…')); }
+    catch (e){ f.err = (e && e.message) || String(e); }
+  }
+  if (!D.files.some(f => f.r)){ D.busy = false; D.err = 'Żadnej z tych prezentacji nie udało się odczytać.'; render(); return; }
+  if (D.files.some(f => f.r && f.r.need.length)){ D.busy = false; D.ask = true; D.msg = ''; render(); const a = $('#deckask'); if (a) a.scrollIntoView({block:'center', behavior:'smooth'}); return; }
+  await deckCreate(D, false);
+}
+// step 2: an archive entry per presentation, with the slides attached to it
+async function deckCreate(D, pics){
+  D.busy = true; D.ask = false; render();
+  const course = D.course, made = [], done = new Set(), skipped = D.files.filter(f => f.err || (f.r && f.r.need.length && !pics)).length;
+  CFG.courses[course] = CFG.courses[course] || {}; saveCfg();
+  const t0 = Date.now();
+  try {
+    for (let i = 0; i < D.files.length; i++){
+      const f = D.files[i]; if (!f.r || (f.r.need.length && !pics)) continue;
+      deckMsg('Zapisuję „' + f.name + '”…');
+      let id = 'L' + (t0 + i).toString(36); while (LECT.some(l => l.id === id)) id += 'x';
+      const at = t0 + i * 1000;     // the order the files were chosen in
+      const L = {id, course, topic:f.name, startedAt:at, endedAt:at, durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'done', source:'deck', fileName:String(f.file.name || '').slice(0, 160)};
+      LECT.push(L); await DB.put(L);
+      if (f.r.need.length) await startOcr({file:f.file, name:f.name, course, lid:L.id, ocr:{need:f.r.need, total:f.r.pages.length, pages:f.r.pages, scan:!!f.r.scan}});
+      else await saveMaterial(f.r.pages, 'slides', f.name, course, L.id);
+      made.push(L); done.add(f);
+    }
+  } catch (e){
+    sortLect(); D.busy = false; D.err = (e && e.message) || String(e);
+    D.files = D.files.filter(f => !done.has(f));     // what is already in the archive is not added twice on the next try
+    render(); return;
+  }
+  sortLect(); DECK = null;
+  for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k];
+  if (!made.length){ render(); toast('Nic nie dodałem', 3000); return; }
+  const tail = skipped ? ' Pominięte: ' + skipped + '.' : '';
+  if (made.length === 1){ go('lecture', made[0].id); toast('Dodano prezentację. Stuknij „Opracuj do nauki”, żeby zrobić z niej notatki.' + tail, 5000); }
+  else { go('course', course); toast('Dodano ' + made.length + ' ' + plural(made.length, 'prezentację', 'prezentacje', 'prezentacji') + ' do przedmiotu „' + course + '”. Otwórz każdą i stuknij „Opracuj do nauki”.' + tail, 6000); }
+}
+// a presentation already in the subject's materials, not attached to any lecture: an entry of its own
+async function deckFromMat(mid){
+  const m = MATS.find(x => x.id === mid); if (!m || m.kind !== 'slides' || m.lid || !matReady(m)) return;
+  let id = 'L' + Date.now().toString(36); while (LECT.some(l => l.id === id)) id += 'x';
+  const L = {id, course:m.course, topic:m.name, startedAt:Date.now(), endedAt:Date.now(), durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'done', source:'deck'};
+  LECT.push(L); sortLect(); await DB.put(L);
+  m.lid = L.id; delete m.auto; await DB.putIn('materials', m);
+  go('lecture', L.id);
+}
+
 /* ================= markdown ================= */
 // "⟦t:3-9⟧" lines tie the notes that follow to transcript entries 3..9 (the fragment they were written from)
 const MARK_RE = /^⟦t:(\d+)-(\d+)⟧$/;
@@ -1272,8 +1373,8 @@ function findInLecture(L, q){
 
 function lectureMd(L){
   const title = L.course + (L.topic ? ' — ' + L.topic : '');
-  const meta = fmtDate(L.startedAt) + ', ' + fmtTime(L.startedAt) + (L.durationSec ? ' · ' + fmtDur(L.durationSec) : '');
-  if (studyReady(L)) return '# ' + title + '\n\n*' + meta + ' · notatki do nauki na podstawie materiałów i wykładu*\n\n' + studyDocMd(L);
+  const meta = isDeck(L) ? fmtDate(L.startedAt) : fmtDate(L.startedAt) + ', ' + fmtTime(L.startedAt) + (L.durationSec ? ' · ' + fmtDur(L.durationSec) : '');
+  if (studyReady(L)) return '# ' + title + '\n\n*' + meta + ' · notatki do nauki na podstawie ' + (isDeck(L) ? 'prezentacji i materiałów, bez nagrania wykładu' : 'materiałów i wykładu') + '*\n\n' + studyDocMd(L);
   return '# ' + title + '\n\n*' + meta + '*\n\n' + (L.summary ? L.summary + '\n\n---\n\n' : '') + (L.notes ? tidyNotes(L.notes) : '(brak notatek)');
 }
 
@@ -1486,6 +1587,7 @@ function vHome(){
   else if (!ready && CFG.sttKey && !basesOk) main = '<section class="panel notice"><h2 class="panel-title">Popraw adres API</h2><p>' + BASE_MSG + '. Aplikacja nie wyśle klucza pod adres bez szyfrowania. Popraw go w ustawieniach (domyślny adres Groq: https://api.groq.com/openai/v1).</p><div class="row-btns"><button class="btn pri" data-act="settings">Ustawienia</button></div></section>';
   else if (!ready) main = '<section class="panel notice"><h2 class="panel-title">Połącz z usługą transkrypcji</h2><p>Aplikacja potrzebuje klucza API, żeby zamieniać mowę na tekst i pisać notatki. Wpisujesz go raz, zostaje tylko na tym urządzeniu.</p><div class="row-btns"><button class="btn pri" data-act="settings">Dodaj klucz API</button></div></section>';
   else if (AUD) main = audPanel();
+  else if (DECK && START_MODE !== 'talk') main = deckPanel();
   else if (START_MODE === 'talk') main = '<section class="panel">' + modeSwitch() +
     '<label class="lbl" for="course">Tytuł rozmowy (opcjonalnie)</label>' +
     '<input id="course" placeholder="np. Konsultacje z promotorem" autocomplete="off" autocapitalize="sentences">' +
@@ -1499,6 +1601,7 @@ function vHome(){
     '<details class="hints"><summary>' + icon('next') + 'Słowa kluczowe dla transkrypcji</summary><textarea id="hints" placeholder="Zimmermann, k.p.a., decyzja administracyjna, WSA">' + esc((CFG.courses[cur] || {}).hints || '') + '</textarea><p class="help">Nazwiska, skróty i terminy, które mogą paść na wykładzie. Zapamiętuję je osobno dla każdego przedmiotu.</p><p class="help" id="autoterms" hidden></p></details>' +
     '<button class="btn-rec" data-act="start"><span class="w" aria-hidden="true"></span>Zacznij słuchać</button>' +
     '<button class="btn ghost wide aud-pick" data-act="audpick">' + icon('upload') + 'Wczytaj nagranie z dyktafonu</button>' +
+    '<button class="btn ghost wide aud-pick deck-pick" data-act="deckpick">' + icon('slides') + 'Notatki z prezentacji, bez nagrania</button>' +
     '<p class="help">' + hint + '</p></section>';
   const full = STORE.failAt ? '<section class="panel notice tight" id="storewarn"><h2 class="panel-title">' + icon('alert') + 'Brakuje miejsca w pamięci</h2><p>' + (STORE.kind === 'audio' ? 'Część nagrania nie zapisała się do odsłuchu.' : 'Ostatni zapis się nie udał, więc nowe notatki mogą zniknąć po zamknięciu aplikacji.') + ' Pobierz kopię, a potem usuń stare nagrania w ustawieniach.</p><div class="row-btns"><button class="btn pri sm" data-act="exportfull">' + icon('download') + 'Pobierz kopię</button><button class="btn sec sm" data-act="settings">Ustawienia</button></div></section>' : '';
   const nRev = R ? 0 : reviewPool(0).length;
@@ -1535,7 +1638,8 @@ function archiveHtml(){
   return quiz + '<div class="list">' + rows.map(({l, snip}) => {
     const live = R && R.lecture.id === l.id, partial = l.status !== 'done' && !live;
     // the state stands apart from the rest, so a long subject name cannot push it out of sight
-    const meta = '<span class="em-text">' + [l.topic ? esc(l.course) : '', esc(fmtShort(l.startedAt)), l.durationSec ? '<span class="num">' + fmtDur(l.durationSec) + '</span>' : ''].filter(Boolean).join(' · ') + '</span>' + (live ? '<span class="em-state">nagrywanie</span>' : partial ? '<span class="em-state state">niepełne</span>' : '');
+    const deck = isDeck(l), todo = deck && !l.study;
+    const meta = '<span class="em-text">' + [l.topic ? esc(l.course) : '', deck ? 'prezentacja' : esc(fmtShort(l.startedAt)), l.durationSec ? '<span class="num">' + fmtDur(l.durationSec) + '</span>' : ''].filter(Boolean).join(' · ') + '</span>' + (live ? '<span class="em-state">nagrywanie</span>' : partial ? '<span class="em-state state">niepełne</span>' : todo ? '<span class="em-state">do opracowania</span>' : '');
     return '<button class="entry" data-act="' + (live ? 'back-rec' : 'open') + '" data-id="' + esc(l.id) + '"' + (q ? ' data-find="1"' : '') + '><div class="entry-main"><div class="entry-title">' + (live ? '<i class="rec-dot" aria-hidden="true"></i>' : '') + '<span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta split">' + meta + '</div>' + (snip ? '<div class="entry-snip">' + snip + '</div>' : '') + '</div>' + icon('next') + '</button>';
   }).join('') + '</div>';
 }
@@ -1637,8 +1741,8 @@ function lectureTools(L, hasAudio, nQuiz, ask){
   const hint = !talk && !L.study && !PLANS[L.id] && (L.transcript || []).length > 0 && !canStudy(L);
   const dueN = nQuiz ? dueItems(L.quiz.items, quizCap({kind:'lecture', id:L.id}), Date.now() - 20 * 60000).length : 0;
   const tools = [
-    L.notes ? ['ask', 'ask', 'Zapytaj', ''] : null,
-    L.notes && !talk ? ['quiz', 'cap', 'Powtórka', nQuiz ? (dueN || nQuiz) : ''] : null,
+    L.notes || studyReady(L) ? ['ask', 'ask', 'Zapytaj', ''] : null,
+    (L.notes || studyReady(L)) && !talk ? ['quiz', 'cap', 'Powtórka', nQuiz ? (dueN || nQuiz) : ''] : null,
     !talk ? ['slides', 'slides', 'Slajdy', slidesFor(L) ? '✓' : ''] : null,
     (L.transcript || []).length ? ['tr', 'list', 'Transkrypcja', ''] : null,
     ['more', 'more', 'Więcej', '']
@@ -1651,14 +1755,15 @@ function lectureTools(L, hasAudio, nQuiz, ask){
   const panel = (t, html) => '<div class="lt-panel" data-t="' + t + '"' + (open === t ? '' : ' hidden') + '>' + html + '</div>';
   const item = (act, ic, lab, cls) => '<button class="menu-item' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-id="' + id + '">' + icon(ic) + lab + '</button>';
   return '<nav class="ltools" aria-label="Narzędzia wykładu">' + tools.map(btn).join('') + '</nav><div id="msg" class="mute"></div>' +
-    (L.notes ? panel('ask', askPanel('lecture', L.id, talk ? 'Zapytaj o tę rozmowę' : 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask)) : '') +
+    (L.notes || studyReady(L) ? panel('ask', askPanel('lecture', L.id, talk ? 'Zapytaj o tę rozmowę' : isDeck(L) ? 'Zapytaj o tę prezentację' : 'Zapytaj o ten wykład', 'np. Co mówił o zamiarze ewentualnym?', ask)) : '') +
     (talk ? '' : panel('slides', slidesPanel(L))) +
     panel('more', '<section class="panel menu">' +
       (hint ? '<button class="menu-item" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + '<span>Dodaj materiały do notatek „Do nauki”<small>Podręcznik albo ustawa na ekranie przedmiotu, prezentacja pod przyciskiem „Slajdy”</small></span></button>' : '') +
       (L.study && L.study.state === 'done' ? item('studyredo', 'redo', 'Opracuj do nauki od nowa') : '') +
-      item('redo', 'redo', 'Napisz notatki od nowa') +
+      (isDeck(L) ? '' : item('redo', 'redo', 'Napisz notatki od nowa')) +
+      (isDeck(L) ? '<button class="menu-item" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + '<span>Podręcznik i ustawa<small>Dodasz je na ekranie przedmiotu – notatki będą pełniejsze</small></span></button>' : '') +
       (hasAudio ? item('delaudio', 'volume', 'Usuń nagranie') : '') +
-      item('del', 'trash', talk ? 'Usuń rozmowę' : 'Usuń wykład', 'danger') + '</section>');
+      item('del', 'trash', talk ? 'Usuń rozmowę' : isDeck(L) ? 'Usuń z archiwum' : 'Usuń wykład', 'danger') + '</section>');
 }
 function toggleTool(L, t){
   if (t === 'tr'){
@@ -1674,12 +1779,13 @@ function vLecture(L){
   if (!L) return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Archiwum</button></header><p class="mute">Nie ma takiego wykładu.</p>';
   const unfinished = L.status !== 'done';
   const gaps = (L.gaps || []), gapSec = gaps.reduce((a, g) => a + g.sec, 0);
-  const meta = [fmtDate(L.startedAt), fmtTime(L.startedAt), L.durationSec ? fmtDur(L.durationSec) : ''].filter(Boolean).join(' · ');
+  const deck = isDeck(L);
+  const meta = (deck ? [fmtDate(L.startedAt), 'z prezentacji, bez nagrania'] : [fmtDate(L.startedAt), fmtTime(L.startedAt), L.durationSec ? fmtDur(L.durationSec) : '']).filter(Boolean).join(' · ');
   const laws = extractLaws(showStudy(L) ? studyMd(L).replace(/\{[^}]*\}/g, '') : (L.summary || '') + '\n' + (L.notes || ''));
   const hasAudio = lectureHasAudio(L);
   const ask = ASK[L.id];
   const nTr = (L.transcript || []).length, marks = Number(L.marks) || 0, nQuiz = quizCount(L.quiz);
-  return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Archiwum</button><button class="icon-btn" data-act="edit" data-id="' + esc(L.id) + '" aria-label="Edytuj notatki">' + icon('edit') + '</button></header>' +
+  return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Archiwum</button>' + (deck ? '' : '<button class="icon-btn" data-act="edit" data-id="' + esc(L.id) + '" aria-label="Edytuj notatki">' + icon('edit') + '</button>') + '</header>' +
     (isTalk(L) ? talkPanel(L) : '') + impPanel(L) +
     (unfinished && !L.imp && IMPORTING !== L.id && !(isTalk(L) && L.talkState && L.talkState.state !== 'done') ? '<section class="panel notice"><h2 class="panel-title">Notatki są niepełne</h2><p>Nagranie zostało przerwane albo nie wszystko zdążyło się przetworzyć. Transkrypcja jest zapisana, więc notatki można z niej dokończyć.</p><div class="row-btns"><button class="btn pri" data-act="finish" data-id="' + esc(L.id) + '">Dokończ notatki</button></div></section>' : '') +
     studyPanel(L) +
@@ -1693,15 +1799,15 @@ function vLecture(L){
       studyTabs(L) +
       (L.summary && !showStudy(L) ? '<div class="summary md">' + mdHtml(L.summary) + '</div>' : '') +
       ((L.events || []).length ? '<div class="events"><div class="mini-h">Terminy z wykładu</div>' + L.events.slice().sort(evSort).map(e => eventRow({...e, l:L, course:L.course}, true)).join('') + '</div>' : '') +
-      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'slajd, ' + playIcon + 'wykład. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd">' + studyHtml(L) + '</div>'
-        : '<div class="md">' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">Brak notatek.</p>') + '</div>') +
+      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'slajd' + (deck ? '' : ', ' + playIcon + 'wykład') + '. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd">' + studyHtml(L) + '</div>'
+        : '<div class="md">' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">' + (deck ? (L.study ? 'Pierwszy temat jest w drodze.' : 'Notatki powstaną po „Opracuj do nauki”.') : 'Brak notatek.') + '</p>') + '</div>') +
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
     '</article>' +
-    '<div id="photos"></div>' +
+    '<div id="photos"></div>' + (deck ? '' :
     '<details class="panel" id="trbox"' + (PLAYER.lid === L.id ? ' open' : '') + '><summary>' + icon('next') + 'Pełna transkrypcja' + (hasAudio ? ' i nagranie' : '') + ' <span class="count">' + nTr + ' ' + plural(nTr, 'fragment', 'fragmenty', 'fragmentów') + '</span></summary>' +
       (hasAudio ? '<p class="help" style="margin:0 0 8px">Stuknij fragment, żeby go odsłuchać. Odtwarzanie idzie dalej po kolei.</p>' : '') +
-      '<div class="tlist" id="tlist">' + transcriptRows(L, hasAudio) + '</div></details>';
+      '<div class="tlist" id="tlist">' + transcriptRows(L, hasAudio) + '</div></details>');
 }
 const quizCount = q => Array.isArray(q && q.items) ? q.items.length : 0;
 const lectureHasAudio = L => !L.audioDeleted && (L.transcript || []).some(x => x.a);
@@ -1850,7 +1956,7 @@ function extractTerms(lectures){
 const courseLectures = c => LECT.filter(l => l.course === c).sort((a, b) => a.startedAt - b.startedAt);
 const dayOnly = t => new Date(t).toLocaleDateString('pl-PL', {day:'numeric', month:'short'});
 function scriptMd(c){
-  const ls = courseLectures(c).filter(l => l.notes || l.summary);
+  const ls = courseLectures(c).filter(l => l.notes || l.summary || studyReady(l));
   const terms = extractTerms(ls), laws = extractLaws(ls.map(l => (l.summary || '') + '\n' + (l.notes || '')).join('\n'));
   const head = (l, i) => (i + 1) + '. ' + fmtDate(l.startedAt) + (l.topic ? ' — ' + l.topic : '');
   let md = '# ' + c + ' — skrypt z wykładów\n\n' + ls.length + ' ' + plural(ls.length, 'wykład', 'wykłady', 'wykładów') + (ls.length ? ', od ' + fmtDate(ls[0].startedAt) + ' do ' + fmtDate(ls[ls.length - 1].startedAt) : '') + '. Notatki zrobione automatycznie z nagrań – rzeczy ważne na egzamin sprawdzaj w transkrypcji.\n\n## Spis treści\n' +
@@ -1905,21 +2011,26 @@ function vCourse(c){
   const total = ls.reduce((a, l) => a + (l.durationSec || 0), 0);
   const terms = extractTerms(withNotes), laws = extractLaws(withNotes.map(l => (l.summary || '') + '\n' + (l.notes || '')).join('\n'));
   const evs = ls.flatMap(l => (l.events || []).map(e => ({...e, l, course:l.course}))).sort(evSort);
-  const cc = CFG.courses[c] || {}, none = withNotes.length ? '' : ' disabled';
+  const usable = ls.filter(l => l.notes || studyReady(l)), anyMat = MATS.some(m => m.course === c && matReady(m));
+  const cc = CFG.courses[c] || {}, none = usable.length ? '' : ' disabled', noQuiz = usable.length || anyMat ? '' : ' disabled';
   return '<header class="top"><button class="back" data-act="home">' + icon('back') + 'Archiwum</button></header>' +
     '<div class="eyebrow">Przedmiot</div><h1 class="page-title course-title">' + esc(c) + '</h1>' +
-    '<div class="doc-meta course-meta">' + ls.length + ' ' + plural(ls.length, 'wykład', 'wykłady', 'wykładów') + (total ? ' · razem ' + fmtDur(total) : '') + '</div>' +
-    '<div class="doc-actions course-actions"><button class="btn pri sm" data-act="script" data-c="' + esc(c) + '"' + none + '>' + icon('download') + 'Skrypt (Word)</button><button class="btn sec sm" data-act="quiz" data-kind="course" data-c="' + esc(c) + '"' + none + '>' + icon('cap') + (quizCount(cc.quiz) ? 'Powtórka (' + quizCount(cc.quiz) + ')' : 'Powtórka') + '</button></div>' +
+    '<div class="doc-meta course-meta">' + courseCount(ls) + (total ? ' · razem ' + fmtDur(total) : '') + '</div>' +
+    '<div class="doc-actions course-actions"><button class="btn pri sm" data-act="script" data-c="' + esc(c) + '"' + none + '>' + icon('download') + 'Skrypt (Word)</button><button class="btn sec sm" data-act="quiz" data-kind="course" data-c="' + esc(c) + '"' + noQuiz + '>' + icon('cap') + (quizCount(cc.quiz) ? 'Powtórka (' + quizCount(cc.quiz) + ')' : 'Powtórka') + '</button></div>' +
     matsPanel(c) +
     '<section class="panel tight cstyle"><label class="lbl first" for="c-style">Styl notatek dla tego przedmiotu</label><select id="c-style" data-c="' + esc(c) + '"><option value="">Jak w ustawieniach (' + ((CFG.noteStyle || 'nauka') === 'nauka' ? 'tryb nauki' : 'zwykłe punkty') + ')</option><option value="nauka"' + (cc.style === 'nauka' ? ' selected' : '') + '>Tryb nauki</option><option value="zwykle"' + (cc.style === 'zwykle' ? ' selected' : '') + '>Zwykłe punkty</option></select></section>' +
-    (withNotes.length ? askPanel('course', c, 'Zapytaj o cały przedmiot', 'np. Czym różni się zamiar bezpośredni od ewentualnego?', ASK['c:' + c]) : '') +
+    (usable.length ? askPanel('course', c, 'Zapytaj o cały przedmiot', 'np. Czym różni się zamiar bezpośredni od ewentualnego?', ASK['c:' + c]) : '') +
     (evs.length ? '<div class="sec-head"><h2>Terminy</h2></div><div class="list">' + evs.map(e => eventRow(e, true)).join('') + '</div>' : '') +
     '<details class="panel course-box"><summary>' + icon('next') + 'Słownik pojęć <span class="count">' + terms.length + '</span></summary>' +
       (terms.length ? '<div class="terms">' + terms.map(t => '<div class="term"><b>' + esc(t.term) + '</b>' + t.defs.map(d => '<div class="def">' + esc(d.def) + ' <span class="when">' + esc(dayOnly(d.date)) + '</span></div>').join('') + '</div>').join('') + '</div>'
         : '<p class="mute">Słownik zbiera pogrubione pojęcia z definicją, np. „kazus – …”. W notatkach tego przedmiotu jeszcze ich nie ma.</p>') + '</details>' +
     '<details class="panel"><summary>' + icon('next') + 'Przywołane przepisy <span class="count">' + laws.length + '</span></summary>' +
       (laws.length ? lawChips(laws) : '<p class="mute">W notatkach nie ma jeszcze odwołań do przepisów.</p>') + '</details>' +
-    '<div class="sec-head"><h2>Wykłady</h2></div><div class="list">' + ls.slice().reverse().map(l => '<button class="entry" data-act="open" data-id="' + esc(l.id) + '"><div class="entry-main"><div class="entry-title"><span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + esc(fmtShort(l.startedAt)) + (l.durationSec ? ' · <span class="num">' + fmtDur(l.durationSec) + '</span>' : '') + (l.status !== 'done' ? ' · <span class="state">niepełne</span>' : '') + '</div></div>' + icon('next') + '</button>').join('') + '</div>';
+    '<div class="sec-head"><h2>' + (ls.length && ls.every(isDeck) ? 'Prezentacje' : 'Wykłady') + '</h2></div><div class="list">' + ls.slice().reverse().map(l => '<button class="entry" data-act="open" data-id="' + esc(l.id) + '"><div class="entry-main"><div class="entry-title"><span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + (isDeck(l) ? 'prezentacja' + (l.study ? '' : ' · <span class="state">do opracowania</span>') : esc(fmtShort(l.startedAt)) + (l.durationSec ? ' · <span class="num">' + fmtDur(l.durationSec) + '</span>' : '') + (l.status !== 'done' ? ' · <span class="state">niepełne</span>' : '')) + '</div></div>' + icon('next') + '</button>').join('') + '</div>';
+}
+function courseCount(ls){
+  const d = ls.filter(isDeck).length, r = ls.length - d;
+  return [r || !d ? r + ' ' + plural(r, 'wykład', 'wykłady', 'wykładów') : '', d ? d + ' ' + plural(d, 'prezentacja', 'prezentacje', 'prezentacji') + ' bez nagrania' : ''].filter(Boolean).join(' · ');
 }
 // "⟦t:a-b⟧" lines (the link from notes to the recording) are not shown in the editor; after editing they go back next to the line they stood by
 function remark(orig, edited){
@@ -3611,6 +3722,7 @@ TEMAT: <temat rozmowy w maksymalnie 8 słowach>
 ## Terminy
 - RRRR-MM-DD GG:MM | opis (godzinę pomiń, jeśli nie padła); jeśli żadnych, pomiń całą sekcję`;
 const isTalk = L => L && L.kind === 'talk';
+const isDeck = L => !!L && L.source === 'deck';      // made from a presentation alone, without a recording (v.62)
 const spName = (L, sp) => ((L.speakers || {})[sp]) || ('Osoba ' + (Number(sp) + 1));
 const entryText = (L, s) => (s.sp !== undefined && s.sp !== null ? spName(L, s.sp) + ': ' : '') + s.text;
 const GLADIA = 'https://api.gladia.io/v2';
@@ -4017,6 +4129,7 @@ const fmtChars = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mln 
 function matMeta(m){
   if (m.ocr){
     const o = m.ocr, part = o.done + ' z ' + o.total;
+    if (o.state === 'queue') return 'Czeka na odczyt tekstu ze slajdów (' + o.total + ' ' + plural(o.total, 'slajd', 'slajdy', 'slajdów') + ') – zacznie się po poprzedniej prezentacji.';
     if (o.state === 'run') return 'Odczytuję tekst ze slajdów: ' + part + (o.wait === 'rec' ? ' · wstrzymane na czas nagrywania' : typeof o.wait === 'number' ? ' · czekam na limit ' + limName() + ' (' + o.wait + ' s)' : '');
     if (o.err === 'limit') return 'Wstrzymane na dzienny limit Groq: odczytano ' + part + ' slajdów. Dokończ jutro.';
     return (o.err ? 'Zatrzymane (' + o.err + ')' : 'Przerwane') + ': odczytano ' + part + ' slajdów.';
@@ -4051,7 +4164,8 @@ function matsPanel(c){
   const ms = MATS.filter(m => m.course === c).sort((a, b) => a.added - b.added);
   return '<section class="panel mats" id="matpanel"><h2 class="panel-title">' + icon('book') + 'Materiały</h2>' +
     '<p class="help" style="margin-top:0">Podręczniki, ustawy i prezentacje w PDF. Z nich powstają notatki „Do nauki”.</p>' +
-    (ms.length ? '<div class="mat-list">' + ms.map(m => matRow(m)).join('') + '</div>' : '') +
+    (ms.length ? '<div class="mat-list">' + ms.map(m => m.kind === 'slides' && !m.lid && matReady(m) ? matRow(m, '<button class="btn sec sm" data-act="deckfree" data-mid="' + esc(m.id) + '" aria-label="Notatki z prezentacji ' + esc(m.name) + ' bez nagrania">Opracuj</button><button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>') : matRow(m)).join('') + '</div>' : '') +
+    (ms.some(m => m.kind === 'slides' && !m.lid && matReady(m)) ? '<p class="help ocr-note">' + icon('info') + 'Prezentacja bez wykładu: „Opracuj” zrobi z niej osobny wpis z notatkami do nauki, bez nagrania. Gdy nagrasz wykład, do którego pasuje, dołączę ją do niego sama.</p>' : '') +
     (MAT_PENDING && !MAT_PENDING.lid ? matForm() : ISAP && ISAP.course === c ? isapForm() : '<div class="row-btns"><button class="btn sec" data-act="matadd" data-c="' + esc(c) + '">' + icon('plus') + 'Dodaj PDF</button><button class="btn sec" data-act="isapopen" data-c="' + esc(c) + '">' + icon('scale') + 'Ustawa z ISAP</button></div>') + '</section>';
 }
 function slidesPanel(L){
@@ -4138,7 +4252,7 @@ async function startOcr(P){
   await DB.putIn('mfiles', {mid:id, blob:P.file});
   if (textSlides.length) await DB.putMany('mchunks', textSlides.map(c => chunkRec(id, c)));
   const rec = {id, kind:'slides', course:P.course, lid:'', name:P.name.slice(0, 120), pages:P.ocr.total, chars:0, chunks:0, added:Date.now(),
-    ocr:{todo:[...need].sort((a, b) => a - b), total:need.size, done:0, state:'run', err:'', lid:P.lid || ''}};      // a lecture's slides are attached when the text is complete
+    ocr:{todo:[...need].sort((a, b) => a - b), total:need.size, done:0, state:OCR_RUN ? 'queue' : 'run', err:'', lid:P.lid || ''}};      // a lecture's slides are attached when the text is complete; 'queue' waits for the one being read
   await DB.putIn('materials', rec); MATS.push(rec);
   runOcr(id);
   return rec;
@@ -4151,7 +4265,7 @@ function ocrUi(m){
 async function runOcr(mid){
   const m = MATS.find(x => x.id === mid); if (!m || !m.ocr || OCR_RUN) return;
   OCR_RUN = mid; OCR_STOP = false; m.ocr.state = 'run'; m.ocr.err = ''; await DB.putIn('materials', m); rerenderMats();
-  let doc = null;
+  let doc = null, goOn = false;
   try {
     const f = await DB.get('mfiles', mid);
     if (!f || !f.blob) throw Object.assign(new Error('Na urządzeniu nie ma już pliku tej prezentacji. Usuń ją i dodaj jeszcze raz.'), {fatal:true});
@@ -4179,7 +4293,9 @@ async function runOcr(mid){
     for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k];
     toast(ch.length ? 'Odczytano tekst prezentacji „' + m.name + '”' : 'W prezentacji „' + m.name + '” nie znalazłem tekstu', 4000);
     if (ch.length && !m.lid) setTimeout(() => autoDecks(m.course).then(x => { if (x.length) rerenderMats(); }).catch(() => {}), 4300);
+    goOn = true;
   } catch (e){
+    goOn = !!e.stopped;     // after an error (a limit, a refused picture) the next deck would only hit the same wall
     const mm = MATS.find(x => x.id === mid);
     if (mm && mm.ocr){
       mm.ocr.state = 'paused'; mm.ocr.wait = '';
@@ -4190,6 +4306,8 @@ async function runOcr(mid){
   } finally {
     try { if (doc) await doc.destroy(); } catch {}
     OCR_RUN = ''; OCR_STOP = false; rerenderMats();
+    const next = goOn && MATS.find(x => x.ocr && x.ocr.state === 'queue');
+    if (next) setTimeout(() => runOcr(next.id), 300);
   }
 }
 function rerenderMats(){ try { if ((VIEW.name === 'course' || VIEW.name === 'lecture') && !(MAT_PENDING && MAT_PENDING.busy)) render(); } catch {} }
@@ -4335,6 +4453,31 @@ Forma (Markdown po polsku):
 - Resztę zapisz zwięzłymi punktami "- ".
 - Na końcu najwyżej 2 pytania kontrolne z treści źródeł pisanych, sprawdzające rozumienie: "?? pytanie || krótka odpowiedź {U1}". Bez pytań o liczby z przykładów i statystyk.
 - Jeśli wykładowca zapowiedział kolokwium, egzamin albo termin oddania pracy, na samym końcu dopisz linię "@termin RRRR-MM-DD GG:MM | opis" (godzina opcjonalna, datę licz od daty wykładu). Nie twórz takich linii z dat w materiałach ani dla kolejnych zwykłych zajęć.
+- Zwróć tylko notatkę, bez wstępów i komentarzy.`;
+// the same notes from a presentation alone: no recording, so nothing about what the lecturer stressed, no exam remarks, no dates of colloquia
+const SYS_STUDY_DECK = `Opracowujesz jeden temat z prezentacji do wykładu w notatkę do nauki dla studenta prawa. Nagrania wykładu nie ma. Dostajesz tylko źródła pisane z identyfikatorami w nawiasach kwadratowych ([P…] prezentacja, [K…] podręcznik, [U…] ustawa).
+
+Zasady wierności – ważniejsze niż kompletność:
+1. Definicje, przesłanki, elementy, liczby, daty, jednostki i numery artykułów bierz wyłącznie ze źródeł, w ich brzmieniu.
+2. Slajdy są skrótowe: zapisz ich treść pełnymi, zrozumiałymi zdaniami, a rozwinięcia bierz z podręcznika i ustawy. Gdy slajd jest jedynym źródłem, trzymaj się tego, co na nim jest, i nie dopowiadaj, co autor miał na myśli.
+3. Gdy slajd różni się od ustawy albo podręcznika (inna liczba, termin, warunek, przeczenie), podaj wersję z ustawy (a gdy jej nie ma – z podręcznika) i dodaj blok "> [!SPR]" z jednym zdaniem, czym różni się slajd.
+4. Nie dopisuj niczego z własnej wiedzy. Jeśli źródła nie wystarczają, napisz krótko, czego w materiałach brakuje.
+5. Pomijaj sprawy organizacyjne i powtórzenia. Treść z bloku albo tabeli nie powtarza się w punktach.
+6. Jednostki zapisuj dokładnie jak w źródle (‰ to nie %).
+
+Źródło przy każdym elemencie: na końcu każdego punktu, w pierwszej linii każdego bloku i w osobnej linii pod tabelą dopisz w nawiasach klamrowych identyfikatory źródeł, z których pochodzi treść, np. {U1} albo {K1, P8}. Używaj tylko identyfikatorów, które dostałeś.
+
+Forma (Markdown po polsku):
+- Zacznij od nagłówka "## " z tytułem tematu.
+- Bloki – każda linia bloku zaczyna się od "> ":
+> [!DEF] **pojęcie** – definicja {U1}
+> [!PRZ] Przesłanki {K1}
+> 1. …
+> [!EX] przykład ze źródeł {P3}
+> [!SPR] czym slajd różni się od ustawy albo podręcznika {P3, U1}
+- Porównanie pojęć według tych samych cech zapisz jako tabelę Markdown (najwyżej 4 kolumny).
+- Resztę zapisz zwięzłymi punktami "- ".
+- Na końcu najwyżej 2 pytania kontrolne z treści źródeł, sprawdzające rozumienie: "?? pytanie || krótka odpowiedź {U1}". Bez pytań o liczby z przykładów i statystyk.
 - Zwróć tylko notatkę, bez wstępów i komentarzy.`;
 const SYS_GROUP = `Dostajesz listę slajdów prezentacji z wykładu (numer i początek tekstu). Pogrupuj kolejne slajdy w 8–15 tematów do nauki. Pomiń slajd tytułowy, plan wykładu, literaturę i podziękowania. Odpowiedz wyłącznie JSON: {"topics":[{"title":"krótki tytuł tematu","slides":[2,3]}]}. Slajdy w temacie muszą być kolejne.`;
 const SKIP_SLIDE = /^(dzi[eę]kuj[eę]|pytania\??$|plan (wyk[lł]adu|zaj[eę][cć]|prezentacji)|agenda|literatura|bibliografia|[zź]r[oó]d[lł]a$|spis tre[sś]ci|koniec$)/i;
@@ -4490,15 +4633,17 @@ async function topicRequest(L, t){
     src[id] = {mid:m.id, key, kind:m.kind, name:m.name, label:c.label, x:c.text};
     parts.push({id, head:(m.kind === 'law' ? 'Ustawa' : 'Podręcznik') + ' „' + m.name + '”, ' + c.label + (c.head ? ' (' + c.head + ')' : ''), text:c.text, cut:room(1500, 3500)});
   }
-  const tr = L.transcript || [];
+  const tr = L.transcript || [], deck = isDeck(L), sys = deck ? SYS_STUDY_DECK : SYS_STUDY;
   let win = t.win ? tr.slice(t.win.a, t.win.b + 1).map(x => '[' + fmtDur(x.t || 0) + '] ' + showTr(x.text)).join('\n') : '';
-  const build = () => 'Data wykładu: ' + date + '\nPrzedmiot: ' + L.course + '\nTemat: ' + (t.title || '(nadaj tytuł na podstawie treści)') + '\n\nŹRÓDŁA PISANE (jedyne źródło definicji, przesłanek, liczb, dat i numerów artykułów):\n' +
+  const build = () => deck ? 'Przedmiot: ' + L.course + '\nPrezentacja: ' + (sm ? sm.name : L.topic || '') + '\nTemat: ' + (t.title || '(nadaj tytuł na podstawie treści)') + '\n\nŹRÓDŁA PISANE (jedyne źródło treści):\n' +
+    (parts.length ? parts.map(p => '[' + p.id + '] ' + p.head + ':\n' + p.text.slice(0, p.cut)).join('\n\n') : '(w materiałach nie ma nic o tym temacie)')
+    : 'Data wykładu: ' + date + '\nPrzedmiot: ' + L.course + '\nTemat: ' + (t.title || '(nadaj tytuł na podstawie treści)') + '\n\nŹRÓDŁA PISANE (jedyne źródło definicji, przesłanek, liczb, dat i numerów artykułów):\n' +
     (parts.length ? parts.map(p => '[' + p.id + '] ' + p.head + ':\n' + p.text.slice(0, p.cut)).join('\n\n') : '(w materiałach nie ma nic o tym temacie)') +
     '\n\nWYKŁAD [W] – transkrypcja automatyczna, może zawierać przekręcone słowa i liczby:\n' + (win || 'Na zajęciach ten temat nie był omawiany.');
   // the transcript first, then the longest written passage, until the request fits the budget
   const fit = budget => {
     let user = build(), guard = 0;
-    while (estTokens(SYS_STUDY + user) > budget && guard++ < 60){
+    while (estTokens(sys + user) > budget && guard++ < 60){
       if (win.length > 1200) win = win.slice(0, Math.floor(win.length * 0.85));
       else { const p = parts.filter(x => x.id[0] !== 'P').sort((a, b) => b.cut - a.cut)[0] || parts.sort((a, b) => b.cut - a.cut)[0]; if (!p || p.cut < 500) break; p.cut = Math.floor(p.cut * 0.85); }
       user = build();
@@ -4506,7 +4651,7 @@ async function topicRequest(L, t){
     return user;
   };
   const user = fit(room(STUDY_TOK, STUDY_TOK_CLAUDE)), written = parts.map(p => p.text.slice(0, p.cut)).join('\n');
-  return {user, src, written, small:() => fit(STUDY_TOK)};
+  return {user, src, written, small:() => fit(STUDY_TOK), sys, deck};
 }
 // numbers, units and article numbers must appear in the written sources the topic was given
 const numNorm = s => fold(s).replace(/promil\w*/g, '‰').replace(/procent\w*/g, '%').replace(/dm\s*3/g, 'dm³').replace(/[\s ]+/g, '').replace(/,/g, '.');
@@ -4531,7 +4676,7 @@ function finishTopic(md, req, t, refs){
     let out = '';
     for (const x of toks){
       const id = x.toUpperCase();
-      if (id === 'W' || /^\d/.test(id)){ if (!out.includes('{W}')) out += '{W}'; continue; }
+      if (id === 'W' || /^\d/.test(id)){ if (!req.deck && !out.includes('{W}')) out += '{W}'; continue; }     // no lecture behind a presentation entry
       if (!req.src[id]) continue;
       if (local[id] === undefined){ local[id] = refs.length; refs.push(req.src[id]); }
       out += '{@' + local[id] + '}';
@@ -4555,7 +4700,7 @@ function finishTopic(md, req, t, refs){
   if (!/^##\s/.test(md)) md = '## ' + (t.title || 'Temat') + '\n' + md;
   const head = md.match(/^##\s+(.+)/); if (head && !t.title) t.title = head[1].replace(/\{[^}]*\}/g, '').trim();
   const parts = md.split('\n'); const h = parts.shift();
-  return h + '\n' + (t.win ? '' : '> [!NOW] Opracowanie tylko z materiałów.\n\n') + (t.win ? '⟦t:' + t.win.a + '-' + t.win.b + '⟧\n' : '') + parts.join('\n').trim();
+  return h + '\n' + (t.win || req.deck ? '' : '> [!NOW] Opracowanie tylko z materiałów.\n\n') + (t.win ? '⟦t:' + t.win.a + '-' + t.win.b + '⟧\n' : '') + parts.join('\n').trim();
 }
 let STUDY_RUN = null;
 // the study notes as plain text for searching: no source markers, callout tags or table rules
@@ -4570,9 +4715,9 @@ async function runStudy(L){
       const t = S.topics[i]; if (t.done) continue;
       S.cur = i; uiStudy(L);
       const req = await topicRequest(L, t);
-      const raw = await chat(SYS_STUDY, req.user, sec => { S.msg = 'Czekam ' + sec + ' s na limit ' + limName(); uiStudy(L, true); }, {effort:studyEffort(), small:req.small});
+      const raw = await chat(req.sys, req.user, sec => { S.msg = 'Czekam ' + sec + ' s na limit ' + limName(); uiStudy(L, true); }, {effort:studyEffort(), small:req.small});
       S.msg = '';
-      const sp = splitEvents(raw); addAutoEvents(L, sp.events);
+      const sp = splitEvents(raw); if (!req.deck) addAutoEvents(L, sp.events);      // no lecture, so no colloquium announced on it
       t.md = finishTopic(cleanStudy(sp.notes), req, t, S.refs);
       t.done = true; await DB.put(L); uiStudy(L);
     }
@@ -4590,9 +4735,10 @@ async function startStudy(L){
 }
 const STUDY_TAB = Object.create(null);
 const studyReady = L => !!(L.study && L.study.topics && L.study.topics.some(t => t.done));
-const canStudy = L => !isTalk(L) && (L.transcript || []).length > 0 && (!!slidesFor(L) || matsFor(L.course).length > 0);
+const canStudy = L => !isTalk(L) && (isDeck(L) ? !!slidesFor(L) : (L.transcript || []).length > 0 && (!!slidesFor(L) || matsFor(L.course).length > 0));
 function studyPanel(L){
-  if (isTalk(L) || !(L.transcript || []).length) return '';
+  const deck = isDeck(L);
+  if (isTalk(L) || (!(L.transcript || []).length && !deck)) return '';
   const S = L.study, P = PLANS[L.id];
   if (S && S.state !== 'done'){
     const done = S.topics.filter(t => t.done).length, n = S.topics.length, running = STUDY_RUN && STUDY_RUN.lid === L.id;
@@ -4604,6 +4750,11 @@ function studyPanel(L){
       (running ? '' : '<div class="row-btns" style="margin-top:12px"><button class="btn pri" data-act="studyrun" data-id="' + esc(L.id) + '">Dokończ opracowanie</button></div>') + '</section>';
   }
   if (S) return '';
+  if (deck && !canStudy(L)){         // a presentation entry without readable slides yet
+    const reading = MATS.some(m => m.ocr && m.ocr.lid === L.id);
+    return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2><p class="help" style="margin:0">' +
+      (reading ? 'Najpierw odczytuję tekst ze slajdów (postęp pod przyciskiem „Slajdy”). Gdy się skończy, będzie można zrobić z nich notatki.' : 'Ten wpis nie ma prezentacji. Dodaj ją pod przyciskiem „Slajdy”.') + '</p></section>';
+  }
   if (!canStudy(L)) return '';      // the hint about adding materials is under the "Do nauki" tool
   const sm = slidesFor(L), mats = matsFor(L.course);
   const srcs = [sm ? 'prezentacja „' + sm.name + '”' : '', ...mats.map(m => (m.kind === 'law' ? 'ustawa' : 'podręcznik') + ' „' + m.name + '”')].filter(Boolean);
@@ -4612,11 +4763,16 @@ function studyPanel(L){
     if (P.err) return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2><p class="err">' + esc(P.err) + '</p><div class="row-btns"><button class="btn sec" data-act="studyplan" data-id="' + esc(L.id) + '">Spróbuj ponownie</button></div></section>';
     const e = studyEstimate(P.topics), miss = P.topics.filter(t => !t.win).length;
     return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2>' +
-      '<p style="margin:0 0 8px">' + P.topics.length + ' ' + plural(P.topics.length, 'temat', 'tematy', 'tematów') + (sm ? ' ze slajdów' : ' z notatek z zajęć') + (miss ? ', w tym ' + miss + ' ' + plural(miss, 'nieomówiony', 'nieomówione', 'nieomówionych') + ' na zajęciach' : '') + '.</p>' +
-      '<ol class="plan-list">' + P.topics.map(t => '<li>' + esc(t.title || 'Fragment wykładu') + (t.win ? '' : ' <span class="tag-mute">nie omówiono</span>') + (t.ck.length ? '' : ' <span class="tag-mute">brak w materiałach</span>') + '</li>').join('') + '</ol>' +
+      '<p style="margin:0 0 8px">' + P.topics.length + ' ' + plural(P.topics.length, 'temat', 'tematy', 'tematów') + (sm ? ' ze slajdów' : ' z notatek z zajęć') + (miss && !deck ? ', w tym ' + miss + ' ' + plural(miss, 'nieomówiony', 'nieomówione', 'nieomówionych') + ' na zajęciach' : '') + '.</p>' +
+      '<ol class="plan-list">' + P.topics.map(t => '<li>' + esc(t.title || 'Fragment wykładu') + (t.win || deck ? '' : ' <span class="tag-mute">nie omówiono</span>') + (t.ck.length || (deck && !mats.length) ? '' : ' <span class="tag-mute">' + (deck ? 'tylko ze slajdów' : 'brak w materiałach') + '</span>') + '</li>').join('') + '</ol>' +
       '<p class="help">' + (useClaude() ? 'Zużyje do ok. ' + Math.round(e.tok / 1000) + ' tys. tokenów Claude.' : 'Potrwa ok. ' + e.min + ' min i zużyje ok. ' + Math.round(e.tok / 1000) + ' tys. tokenów, czyli ok. ' + e.share + '% dziennego limitu jednego modelu.') + ' Opracowanie idzie w tle; możesz je przerwać i dokończyć później.</p>' +
       '<div class="row-btns"><button class="btn pri" data-act="studygo" data-id="' + esc(L.id) + '">Zacznij</button><button class="btn sec" data-act="studycancel" data-id="' + esc(L.id) + '">Anuluj</button></div></section>';
   }
+  if (deck) return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2>' +
+    '<p class="help" style="margin:0 0 12px">Notatka gotowa do nauki: tematy ze slajdów, zapisane pełnymi zdaniami, ze źródłem przy każdym punkcie. Źródła: ' + esc(srcs.join(', ')) + '.' +
+      (mats.length ? '' : ' Bez podręcznika i ustawy notatka powtórzy tylko to, co jest na slajdach – dodaj je na ekranie przedmiotu (ustawę także z ISAP), a definicje i przesłanki będą pełniejsze.') + '</p>' +
+    '<div class="row-btns"><button class="btn pri" data-act="studyplan" data-id="' + esc(L.id) + '">' + icon('cap') + 'Opracuj do nauki</button>' +
+      (mats.length ? '' : '<button class="btn sec" data-act="course" data-c="' + esc(L.course) + '">' + icon('book') + 'Dodaj podręcznik lub ustawę</button>') + '</div></section>';
   return '<section class="panel study-box" id="studybox"><h2 class="panel-title">' + icon('cap') + 'Opracuj do nauki</h2>' +
     '<p class="help" style="margin:0 0 12px">Notatka gotowa do nauki: układ ze slajdów, treść z materiałów, z wykładu tylko to, co wykładowca podkreślił. Źródła: ' + esc(srcs.join(', ')) + '.</p>' +
     '<button class="btn pri" data-act="studyplan" data-id="' + esc(L.id) + '">' + icon('cap') + 'Opracuj do nauki</button></section>';
@@ -4659,11 +4815,11 @@ function studyHtml(L){
     .replace(//g, '');
 }
 function studyTabs(L){
-  if (!studyReady(L)) return '';
+  if (!studyReady(L) || isDeck(L)) return '';
   const t = STUDY_TAB[L.id] || 'study';
   return '<div class="seg study-tabs" role="tablist"><button role="tab" data-act="stab" data-t="study" data-id="' + esc(L.id) + '" class="' + (t === 'study' ? 'on' : '') + '">' + icon('cap') + 'Do nauki</button><button role="tab" data-act="stab" data-t="notes" data-id="' + esc(L.id) + '" class="' + (t === 'notes' ? 'on' : '') + '">' + icon('edit') + 'Z zajęć</button></div>';
 }
-const showStudy = L => studyReady(L) && (STUDY_TAB[L.id] || 'study') === 'study';
+const showStudy = L => studyReady(L) && (isDeck(L) || (STUDY_TAB[L.id] || 'study') === 'study');
 function openSource(L, n){
   const r = L.study && L.study.refs[n]; if (!r || !Object.hasOwn(MAT_KIND, r.kind)) return;
   showSource(r);
@@ -4844,6 +5000,13 @@ document.addEventListener('click', async ev => {
   else if (act === 'audpick') audPick();
   else if (act === 'audgo') audStart();
   else if (act === 'audcancel'){ AUD = null; render(); }
+  else if (act === 'deckpick'){ if (DECK){ DECK.course = (($('#deckcourse') || {}).value || DECK.course || '').trim(); } deckPick(); }
+  else if (act === 'deckgo') deckStart();
+  else if (act === 'deckocr' && DECK) deckCreate(DECK, true);
+  else if (act === 'decknopic' && DECK) deckCreate(DECK, false);
+  else if (act === 'deckdrop' && DECK && !DECK.busy){ DECK.course = (($('#deckcourse') || {}).value || DECK.course || '').trim(); DECK.files.splice(+b.dataset.i, 1); if (!DECK.files.length) DECK = null; else if (!DECK.files.some(f => f.r && f.r.need.length)) DECK.ask = false; render(); }
+  else if (act === 'deckcancel'){ if (!(DECK && DECK.busy)){ DECK = null; render(); } }
+  else if (act === 'deckfree') deckFromMat(b.dataset.mid);
   else if (act === 'audresume' && L) audRun(L, null);
   else if (act === 'ach'){ ACH_CAL.y = 0; go('ach'); }
   else if (act === 'achcal'){ const d = new Date(ACH_CAL.y, ACH_CAL.m + (+b.dataset.d), 1); ACH_CAL.y = d.getFullYear(); ACH_CAL.m = d.getMonth(); haptic(); const el = $('#achcal'); if (el) el.outerHTML = achCalHtml(achStats()); }
@@ -4900,7 +5063,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'share' && L) shareLecture(L);
   else if (act === 'docx' && L) saveFile(lectureDocx(L), fileBase(L) + '.docx');
   else if (act === 'copy' && L){ try { await navigator.clipboard.writeText(mdPlain(lectureMd(L))); toast('Skopiowane'); } catch { toast('Nie udało się skopiować'); } }
-  else if (act === 'del' && L){ if (confirm('Usunąć ten wykład z archiwum razem z nagraniem i zdjęciami?')){ if (PLAYER.lid === L.id) stopPlayer(); LECT = LECT.filter(l => l.id !== L.id); await DB.del(L.id); await DB.delByLid('audio', L.id); await DB.delByLid('photos', L.id); for (const m of MATS.filter(x => x.lid === L.id)){ m.lid = ''; delete m.auto; await DB.putIn('materials', m); } go('home'); } }
+  else if (act === 'del' && L){ if (confirm(isDeck(L) ? 'Usunąć ten wpis z archiwum razem z notatkami? Prezentacja zostanie w materiałach przedmiotu.' : 'Usunąć ten wykład z archiwum razem z nagraniem i zdjęciami?')){ if (PLAYER.lid === L.id) stopPlayer(); LECT = LECT.filter(l => l.id !== L.id); await DB.del(L.id); await DB.delByLid('audio', L.id); await DB.delByLid('photos', L.id); for (const m of MATS.filter(x => x.lid === L.id)){ m.lid = ''; delete m.auto; await DB.putIn('materials', m); } go('home'); } }
   else if (act === 'delaudio' && L){ if (confirm('Usunąć nagranie tego wykładu z urządzenia? Notatki i transkrypcja zostają.')){ if (PLAYER.lid === L.id) stopPlayer(); await DB.delByLid('audio', L.id); L.audioDeleted = true; await DB.put(L); render(); toast('Nagranie usunięte'); } }
   else if (act === 'delold'){ const n = await deleteOldAudio(30); STORE.failAt = 0; STORE.kind = ''; toast(n ? 'Usunięto nagrania z ' + n + ' ' + plural(n, 'wykładu', 'wykładów', 'wykładów') : 'Nie ma nagrań starszych niż 30 dni'); fillStorage(); }
   else if (act === 'play') playEntry(b.dataset.id, parseInt(b.dataset.i, 10), false);
@@ -5001,6 +5164,7 @@ document.addEventListener('change', async ev => {
   if (ev.target.id === 'c-style'){ const c = ev.target.dataset.c; CFG.courses[c] = CFG.courses[c] || {}; if (ev.target.value) CFG.courses[c].style = ev.target.value; else delete CFG.courses[c].style; saveCfg(); toast('Styl zapisany. Nowe notatki z tego przedmiotu będą w tym stylu'); }
   if (ev.target.id === 'matf' && ev.target.files.length && MAT_ASK){ const f = ev.target.files[0]; MAT_PENDING = {file:f, course:MAT_ASK.course, lid:MAT_ASK.lid, name:f.name.replace(/\.pdf$/i, ''), kind:MAT_ASK.lid ? 'slides' : guessKind(f.name)}; MAT_ASK = null; render(); const mp = $('#matpanel'); if (mp) mp.scrollIntoView({block:'center'}); }
   if (ev.target.id === 'impimgf' && ev.target.files.length) addImportImages(ev.target.files);
+  if (ev.target.id === 'deckf' && ev.target.files.length){ const fs = [...ev.target.files]; ev.target.value = ''; deckChosen(fs); }
   if (ev.target.id === 'audf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; audChosen(f); }     // cleared: the same file can be picked again
   if (ev.target.classList && ev.target.classList.contains('imp-on') && IMP.items){ syncImportForm(); const n = IMP.items.filter(x => x.on).length; const bb = document.querySelector('[data-act=impadd]'); if (bb){ bb.textContent = 'Dodaj zaznaczone (' + n + ')'; bb.disabled = !n; } ev.target.closest('.imp-row').classList.toggle('off', !ev.target.checked); }
   if (ev.target.id === 'camf'){ const f = ev.target.files && ev.target.files[0]; if (f) takePhoto(f); setTimeout(() => { PICKING = false; }, 4000); }
@@ -5150,7 +5314,7 @@ function cleanLecture(x){
   putV(L, 'parts', cArr(x.parts, 50, p => isObj(p) ? Object.assign({t0:cNum(p.t0) || 0}, typeof p.mime === 'string' && /^[\w\/;=.+ -]{1,60}$/.test(p.mime) ? {mime:p.mime} : {}) : null));
   putV(L, 'study', cleanStudyRec(x.study));
   putV(L, 'deckOff', cArr(x.deckOff, 50, d => cId(d)));
-  if (x.source === 'file') L.source = 'file';
+  if (x.source === 'file' || x.source === 'deck') L.source = x.source;
   putV(L, 'fileName', cStr(x.fileName, 160));
   if (isObj(x.imp) && cInt(x.imp.done, 0, 1e4) !== undefined && cInt(x.imp.total, 0, 1e4) !== undefined) L.imp = {done:x.imp.done, total:x.imp.total};
   return L;
@@ -5302,7 +5466,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.62';
+const APP_VERSION = '2026-12-08.63';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
@@ -5346,7 +5510,7 @@ document.addEventListener('visibilitychange', () => {
 /* ================= boot ================= */
 (async () => {
   await DB.open(); LECT = await DB.all(); sortLect(); MATS = await DB.allIn('materials');
-  for (const m of MATS) if (m.ocr && m.ocr.state === 'run'){ m.ocr.state = 'paused'; m.ocr.wait = ''; DB.putIn('materials', m); }
+  for (const m of MATS) if (m.ocr && (m.ocr.state === 'run' || m.ocr.state === 'queue')){ m.ocr.state = 'paused'; m.ocr.wait = ''; DB.putIn('materials', m); }
   for (const l of LECT){
     if (normalizeEvents(l)) DB.put(l);
     if (l.study && l.study.state === 'running'){ l.study.state = 'paused'; l.study.msg = 'Opracowanie przerwało zamknięcie aplikacji. Gotowe tematy są zapisane.'; DB.put(l); }

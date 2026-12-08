@@ -53,6 +53,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Sześć rodzajów fiszek do wyboru w trakcie nauki: fiszka do odwrócenia, prawda/fałsz, wybór jednej z czterech odpowiedzi, wpisywanie odpowiedzi (literówki wybaczane, a własną odpowiedź uznaną za złą można zaliczyć przyciskiem „Miałem rację – zalicz”) łączenie w pary i „Mieszane”, w którym każda karta losuje rodzaj. Dobra odpowiedź liczy się jak „Potrafię”, zła jak „Do powtórki”. Długość odpowiedzi na karcie do wyboru: krótka (reszta po stuknięciu), pełna albo pełna z fragmentem źródła pod spodem. Materiał do nowych rodzajów (krótka odpowiedź, błędne odpowiedzi, zdanie prawdziwe i fałszywe) model przygotowuje raz i zapisuje przy pytaniu.
 - Fiszki z wybranych źródeł: przed ułożeniem pytań zaznaczasz, z czego mają powstać – notatki z wybranych wykładów, konkretne prezentacje, podręcznik, ustawa, w dowolnym połączeniu. Przy każdej odpowiedzi jest źródło (slajd, strona, artykuł). Z dużej książki każde kolejne „Nowe pytania” biorą dalsze fragmenty, a razem z notatkami – fragmenty pasujące do wykładu. Nowe pytania dokładają się do istniejących (do 60).
 - Kilka prezentacji można wrzucić do przedmiotu naraz, a aplikacja sama dopasuje każdą do właściwego wykładu po tym, co na nim padło. Działa to też w trakcie nagrywania, po kilku minutach wykładu, i dla prezentacji dodanej już po zajęciach. Dołącza tylko wtedy, gdy wybór jest wyraźny. Prezentację dobraną źle można odłączyć i wtedy nie wróci sama do tego wykładu. Zanim wiadomo, która to prezentacja, podpowiedzi słów do rozpoznawania mowy pochodzą ze wszystkich nieprzypiętych prezentacji przedmiotu.
+- Same prezentacje, bez nagrania: przycisk „Notatki z prezentacji, bez nagrania” na ekranie głównym przyjmuje kilka PDF-ów naraz. Każda prezentacja trafia do archiwum jako osobny wpis w wybranym przedmiocie, a „Opracuj do nauki” robi z niej notatki: tematy ze slajdów zapisane pełnymi zdaniami, definicje i przesłanki z podręcznika i ustawy przedmiotu, jeśli są, i źródło przy każdym punkcie. Bez nagrania nie ma w nich części „z wykładu”, uwag o egzaminie ani terminów. Z takich notatek, albo prosto ze slajdów, robisz fiszki jak z każdego wykładu. Prezentację, która już leży w materiałach przedmiotu bez wykładu, zamienia we wpis przycisk „Opracuj” przy niej.
 - Prezentacje złożone z obrazów (slajdy wklejone jako zdjęcia) też się nadają: tekst slajdów jest odczytywany raz, przy dodawaniu, przez model Groq z obsługą obrazów. Przed startem aplikacja pokazuje, ile to potrwa i jaką część dziennego darmowego limitu zajmie. Przy dużej prezentacji ostrzega, że odczyt rozłoży się na kilka dni, sama wstrzymuje się na limicie i na czas nagrywania, a potem kończy jednym przyciskiem „Dokończ”. Zwykłe PDF-y z tekstem, nawet bardzo duże, czytane są na urządzeniu i nie zużywają limitów.
 - Definicje, przesłanki i liczby pochodzą tylko ze źródeł pisanych, a z wykładu to, co prowadzący podkreślił. Przy każdym punkcie jest źródło: strona, artykuł, slajd albo czas nagrania.
 - Liczby, których nie ma w materiałach, są oznaczone „do sprawdzenia”, a rozbieżności między nagraniem a ustawą opisane.
@@ -205,6 +206,19 @@ flowchart TD
 3. Whisper zwraca tekst z czasami, więc każdy wiersz transkrypcji wie, w którym miejscu pliku padł. Stuknięcie odtwarza nagranie od tego miejsca.
 4. Gdy Groq każe czekać, aplikacja czeka i ponawia. Przy dziennym limicie albo błędzie zapisuje, ile części jest gotowych, a „Dokończ wczytywanie” rusza od przerwanej, także po ponownym uruchomieniu.
 5. Na koniec notatki i podsumowanie powstają tak jak po nagraniu, a terminy zapowiedziane na zajęciach trafiają do kalendarza z datą liczoną od daty nagrania.
+
+</details>
+
+### Notatki z samych prezentacji
+
+<details>
+<summary><b>Krok po kroku</b></summary>
+
+1. Na ekranie głównym „Notatki z prezentacji, bez nagrania”: wybierasz jeden albo kilka PDF-ów (do 30 naraz) i przedmiot.
+2. Aplikacja czyta tekst slajdów na urządzeniu. Jeśli któraś prezentacja to same obrazy, pyta raz o wszystkie, z szacunkiem czasu i limitu; prezentacje z obrazów są odczytywane po kolei, w tle („Dodaj bez nich” pomija je).
+3. Każda prezentacja staje się wpisem w archiwum (oznaczonym „prezentacja”, a do czasu opracowania „do opracowania”) z przypiętymi slajdami. Wpis nie ma transkrypcji ani nagrania.
+4. „Opracuj do nauki” na wpisie układa tematy ze slajdów i dobiera do nich podręcznik i ustawę przedmiotu, tak jak przy nagranym wykładzie. Model dostaje osobną instrukcję: slajdy zapisać pełnymi zdaniami, rozwinięcia brać z podręcznika i ustawy, przy rozbieżności slajdu z ustawą podać wersję z ustawy, nic od siebie.
+5. Gotowe notatki działają jak każde opracowanie: fiszki ze źródłami, „Zapytaj”, Word i skrypt przedmiotu.
 
 </details>
 
