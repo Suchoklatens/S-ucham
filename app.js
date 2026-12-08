@@ -1038,7 +1038,9 @@ function impPanel(L){
 // the flashcards and the subject screen work on it as on a recorded lecture; only the lecture part is missing.
 let DECK = null;          // the form on the home screen: {files:[{file, name, r, err}], course, busy, msg, err, ask}
 const DECK_MAX = 30;
-const deckName = n => String(n || '').replace(/\.pdf$/i, '').replace(/\.(pptx?|key|odp)$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Prezentacja';
+// Safari on the iPhone can save downloads with URL-encoded names ("Ochrona%20praw%20Cz%C5%82owieka")
+const unpct = n => { n = String(n || ''); if (!/%[0-9a-f]{2}/i.test(n)) return n; try { return decodeURIComponent(n); } catch { return n.replace(/%20/g, ' '); } };
+const deckName = n => unpct(n).replace(/\.pdf$/i, '').replace(/\.(pptx?|key|odp)$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Prezentacja';
 function deckPick(){ const f = $('#deckf'); if (f){ f.value = ''; f.click(); } }
 function deckChosen(list){
   const pdf = list.filter(f => /pdf$/i.test(f.type || '') || /\.pdf$/i.test(f.name || ''));
@@ -1198,13 +1200,35 @@ async function notesMatch(course, sections, lid){
   }
   return decks;
 }
+// a notes PDF made for the app carries its source as an attached .md file (invisible in the PDF); that is what is read, so nothing is lost
+const NOTES_PDF_MAX = 60 * 1048576;
+async function notesFromPdf(file){
+  const pdfjs = await loadPdfjs();
+  const doc = await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()), cMapUrl:new URL('vendor/pdfjs/cmaps/', location.href).href, cMapPacked:true, isEvalSupported:false, disableFontFace:true}).promise;
+  try {
+    // pdf.js 6 gives a Map of names without the bytes (they come from getAttachmentContent); older versions an object with content
+    const all = await doc.getAttachments(), list = all instanceof Map ? [...all.entries()] : Object.entries(all || {});
+    const att = list.filter(([k, v]) => v && /\.(md|markdown|txt)$/i.test(v.filename || k));
+    const hit = att.find(([k, v]) => /slucham|notatki/i.test(v.filename || k)) || att[0];
+    if (!hit) return null;
+    const bytes = hit[1].content || (doc.getAttachmentContent ? await doc.getAttachmentContent(hit[0]) : null);
+    return bytes && bytes.length <= NOTES_MAX ? new TextDecoder('utf-8').decode(bytes) : null;
+  } finally { try { await doc.destroy(); } catch {} }
+}
 async function notesChosen(file){
   const P = NOTESIMP; if (!P) return;
-  if (!/\.(md|markdown|txt)$/i.test(file.name || '') && !/^text\//.test(file.type || '')){ NOTESIMP = null; toast('Wybierz plik tekstowy z notatkami (.md albo .txt)', 4000); return; }
-  if (file.size > NOTES_MAX){ NOTESIMP = null; toast('Ten plik jest za duży jak na notatki (ponad 400 kB)', 4000); return; }
-  const sections = parseNotes(await file.text());
-  P.pending = false; P.name = file.name; P.sections = sections; P.err = '';
-  if (!sections.length) P.err = 'W tym pliku nie znalazłem tematów. Każdy temat zaczyna się od linii „## Tytuł”, a części dla kolejnych prezentacji od „# Tytuł”.';
+  const pdf = /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
+  if (!pdf && !/\.(md|markdown|txt)$/i.test(file.name || '') && !/^text\//.test(file.type || '')){ NOTESIMP = null; toast('Wybierz PDF z notatkami albo plik .md / .txt', 4000); return; }
+  if (file.size > (pdf ? NOTES_PDF_MAX : NOTES_MAX)){ NOTESIMP = null; toast('Ten plik jest za duży jak na notatki', 4000); return; }
+  let text = null;
+  if (pdf){
+    toast('Czytam PDF z notatkami…', 2000);
+    try { text = await notesFromPdf(file); } catch (e){ NOTESIMP = null; toast('Nie udało się otworzyć tego PDF-a (' + ((e && e.message) || e) + ')', 5000); return; }
+  } else text = await file.text();
+  const sections = text === null ? [] : parseNotes(text);
+  P.pending = false; P.name = unpct(file.name); P.sections = sections; P.err = '';
+  if (text === null) P.err = 'Ten PDF nie ma w sobie notatek w formacie aplikacji. Wczytać da się PDF z notatkami przygotowany dla słuch\'am (z dołączonym źródłem) albo plik .md / .txt – wzór poniżej. Zwykłego PDF-a z tekstem nie odczytam jako notatek, bo zgubiłbym ramki, tabele i odwołania do slajdów.';
+  else if (!sections.length) P.err = 'W tym pliku nie znalazłem tematów. Każdy temat zaczyna się od linii „## Tytuł”, a części dla kolejnych prezentacji od „# Tytuł”.';
   else await notesMatch(P.course, sections, P.lid);
   if (VIEW.name !== 'course' || VIEW.arg !== P.course) go('course', P.course); else render();
   const el = $('#notespanel'); if (el) el.scrollIntoView({block:'start', behavior:'smooth'});
@@ -1239,7 +1263,7 @@ function notesPanel(c){
     notesHelp() + '</section>';
 }
 function notesHelp(){
-  return '<details class="notes-help"><summary>' + icon('next') + 'Jak ma wyglądać plik</summary><pre>' + esc('# Konwersatorium 1: tytuł     ← osobna część dla każdej prezentacji\n## Temat\n- punkt notatki {P4}        ← slajd 4 tej prezentacji\n> [!DEF] **pojęcie** – definicja {P5}\n> [!PRZ] Przesłanki {P6}\n> 1. …\n| tabela | … |\n{P7, P9}\n?? pytanie || odpowiedź {P4}') + '</pre><p class="help">Zamiast {P4} może być {slajd 4}. Ramki: DEF, PRZ, EX, SPR, EGZ, WYK. Plik .md albo .txt.</p></details>';
+  return '<details class="notes-help"><summary>' + icon('next') + 'Jak ma wyglądać plik</summary><pre>' + esc('# Konwersatorium 1: tytuł     ← osobna część dla każdej prezentacji\n## Temat\n- punkt notatki {P4}        ← slajd 4 tej prezentacji\n> [!DEF] **pojęcie** – definicja {P5}\n> [!PRZ] Przesłanki {P6}\n> 1. …\n| tabela | … |\n{P7, P9}\n?? pytanie || odpowiedź {P4}') + '</pre><p class="help">Zamiast {P4} może być {slajd 4}. Ramki: DEF, PRZ, EX, SPR, EGZ, WYK. Plik .md albo .txt, albo PDF z notatkami, do którego taki plik jest dołączony.</p></details>';
 }
 // builds the study notes the same way "Opracuj do nauki" does after the model has answered (finishTopic), so they behave the same
 async function notesApply(){
@@ -4310,7 +4334,7 @@ function matsPanel(c){
     (ms.length ? '<div class="mat-list">' + ms.map(m => m.kind === 'slides' && !m.lid && matReady(m) ? matRow(m, '<button class="btn sec sm" data-act="deckfree" data-mid="' + esc(m.id) + '" aria-label="Notatki z prezentacji ' + esc(m.name) + ' bez nagrania">Opracuj</button><button class="icon-btn sm" data-act="matdel" data-mid="' + esc(m.id) + '" aria-label="Usuń materiał">' + icon('trash') + '</button>') : matRow(m)).join('') + '</div>' : '') +
     (ms.some(m => m.kind === 'slides' && !m.lid && matReady(m)) ? '<p class="help ocr-note">' + icon('info') + 'Prezentacja bez wykładu: „Opracuj” zrobi z niej osobny wpis z notatkami do nauki, bez nagrania. Gdy nagrasz wykład, do którego pasuje, dołączę ją do niego sama.</p>' : '') +
     (MAT_PENDING && !MAT_PENDING.lid ? matForm() : ISAP && ISAP.course === c ? isapForm() : '<div class="row-btns"><button class="btn sec" data-act="matadd" data-c="' + esc(c) + '">' + icon('plus') + 'Dodaj PDF</button><button class="btn sec" data-act="isapopen" data-c="' + esc(c) + '">' + icon('scale') + 'Ustawa z ISAP</button></div>') +
-    (MAT_PENDING || (ISAP && ISAP.course === c) ? '' : '<button class="btn ghost wide notes-pick" data-act="notesimp" data-c="' + esc(c) + '">' + icon('upload') + 'Wczytaj gotowe notatki do prezentacji (bez AI)</button>') + '</section>';
+    (MAT_PENDING || (ISAP && ISAP.course === c) ? '' : '<button class="btn ghost wide notes-pick" data-act="notesimp" data-c="' + esc(c) + '">' + icon('upload') + 'Wczytaj gotowe notatki (bez AI)</button>') + '</section>';
 }
 function slidesPanel(L){
   const s = slidesFor(L), free = freeSlides(L.course);
@@ -5312,7 +5336,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', async ev => {
   if (ev.target.id === 'c-style'){ const c = ev.target.dataset.c; CFG.courses[c] = CFG.courses[c] || {}; if (ev.target.value) CFG.courses[c].style = ev.target.value; else delete CFG.courses[c].style; saveCfg(); toast('Styl zapisany. Nowe notatki z tego przedmiotu będą w tym stylu'); }
-  if (ev.target.id === 'matf' && ev.target.files.length && MAT_ASK){ const f = ev.target.files[0]; MAT_PENDING = {file:f, course:MAT_ASK.course, lid:MAT_ASK.lid, name:f.name.replace(/\.pdf$/i, ''), kind:MAT_ASK.lid ? 'slides' : guessKind(f.name)}; MAT_ASK = null; render(); const mp = $('#matpanel'); if (mp) mp.scrollIntoView({block:'center'}); }
+  if (ev.target.id === 'matf' && ev.target.files.length && MAT_ASK){ const f = ev.target.files[0]; MAT_PENDING = {file:f, course:MAT_ASK.course, lid:MAT_ASK.lid, name:unpct(f.name).replace(/\.pdf$/i, '').replace(/\.(pptx?|key|odp)$/i, ''), kind:MAT_ASK.lid ? 'slides' : guessKind(f.name)}; MAT_ASK = null; render(); const mp = $('#matpanel'); if (mp) mp.scrollIntoView({block:'center'}); }
   if (ev.target.id === 'impimgf' && ev.target.files.length) addImportImages(ev.target.files);
   if (ev.target.id === 'notesf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; notesChosen(f); }
   if (ev.target.dataset && ev.target.dataset.np !== undefined && NOTESIMP && NOTESIMP.sections){ const s = NOTESIMP.sections[+ev.target.dataset.np]; if (s){ s.pick = ev.target.value; render(); } }
@@ -5618,7 +5642,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.64';
+const APP_VERSION = '2026-12-08.65';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
@@ -5663,6 +5687,8 @@ document.addEventListener('visibilitychange', () => {
 (async () => {
   await DB.open(); LECT = await DB.all(); sortLect(); MATS = await DB.allIn('materials');
   for (const m of MATS) if (m.ocr && (m.ocr.state === 'run' || m.ocr.state === 'queue')){ m.ocr.state = 'paused'; m.ocr.wait = ''; DB.putIn('materials', m); }
+  for (const m of MATS) if (/%[0-9a-f]{2}/i.test(m.name)){ const n = unpct(m.name); if (n !== m.name){ m.name = n.slice(0, 120); DB.putIn('materials', m); } }      // names saved URL-encoded before v.65
+  for (const l of LECT) if (isDeck(l) && /%[0-9a-f]{2}/i.test(l.topic || '')){ const n = unpct(l.topic); if (n !== l.topic){ l.topic = n.slice(0, 200); DB.put(l); } }
   for (const l of LECT){
     if (normalizeEvents(l)) DB.put(l);
     if (l.study && l.study.state === 'running'){ l.study.state = 'paused'; l.study.msg = 'Opracowanie przerwało zamknięcie aplikacji. Gotowe tematy są zapisane.'; DB.put(l); }

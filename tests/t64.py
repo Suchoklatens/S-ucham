@@ -1,9 +1,10 @@
-"""v.64: ready notes from a file, without AI. A .md file in the app's "Do nauki" format ("# " = a presentation, "## " = a topic,
+"""v.64–v.65: ready notes from a file, without AI. A .md file in the app's "Do nauki" format ("# " = a presentation, "## " = a topic,
 {P7} / {slajd 7} = slide 7 of that presentation) is matched to the subject's presentations (number in the names, then words),
 checked by the same finishTopic as "Opracuj do nauki" and saved as the entries' study notes: source chips open the right slide of the
 right presentation, flashcards, "Zapytaj" and Word work. No request to any model. Also: "art. 31 ust. 3" is article 31 for the number
 check (it was flagged "do sprawdzenia" before). Serves the repo at http://localhost:8766. T64_URL=<address> runs it against another copy."""
-import asyncio, json, os, time
+import asyncio, io, json, os, time
+from pypdf import PdfWriter
 from playwright.async_api import async_playwright
 import cspwait  # noqa: F401
 from rt import roundtrip
@@ -46,6 +47,9 @@ NOTES = """Ten wstęp przed pierwszym nagłówkiem jest pomijany.
 - Kodyfikacja Justyniana; art. 5 ust. 2 ustawy przykładowej. {P4}
 - Liczba spoza slajdu: art. 999 i 12 345 osób. {P4}
 """
+def notes_pdf(page_pdf, md):
+    w = PdfWriter(clone_from=io.BytesIO(page_pdf)); w.add_attachment('notatki-slucham.md', md.encode()); b = io.BytesIO(); w.write(b); return b.getvalue()
+
 ONE = """## Nowe notatki
 - Tylko jeden temat, do slajdu 3. {P3}
 """
@@ -78,36 +82,43 @@ async def main():
         ok('number check: "art. 31 ust. 3" counts as art. 31, "art. 31a" / "18³ᵃ" still do not', nn == [True, True, False, False, True, True], nn)
 
         # two presentations, added in the "wrong" order
-        await page.set_input_files('#deckf', [{'name': 'Prawo rzymskie - wyklad 2.pptx.pdf', 'mimeType': 'application/pdf', 'buffer': d2},
+        await page.set_input_files('#deckf', [{'name': 'Prawo%20rzymskie%20-%20wyk%C5%82ad%202.pptx.pdf', 'mimeType': 'application/pdf', 'buffer': d2},
                                               {'name': 'Prawo rzymskie - wyklad 1.pdf', 'mimeType': 'application/pdf', 'buffer': d1}])
         await page.wait_for_selector('#deckpanel'); await page.fill('#deckcourse', 'Prawo rzymskie'); await page.click('[data-act=deckgo]')
         await page.wait_for_function("VIEW.name === 'course'", timeout=30000); await page.wait_for_timeout(300)
         names = await page.evaluate("MATS.map(m => m.name).sort()")
-        ok('".pptx" left out of the presentation name', names == ['Prawo rzymskie - wyklad 1', 'Prawo rzymskie - wyklad 2'], names)
-        ok('subject screen: "Wczytaj gotowe notatki do prezentacji (bez AI)"', await page.locator('#matpanel [data-act=notesimp]').count() == 1)
+        ok('".pptx" left out, URL-encoded name (Safari on the iPhone) decoded', names == ['Prawo rzymskie - wyklad 1', 'Prawo rzymskie - wykład 2'], names)
+        ok('notes picker has no type filter (the iPhone greys out .md otherwise)', await page.get_attribute('#notesf', 'accept') is None)
+        ok('"Wczytaj gotowe notatki" fits in its box (390 px)', await page.evaluate("(() => { const b = document.querySelector('#matpanel [data-act=notesimp]'), p = b.closest('.panel'); return b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= p.getBoundingClientRect().right; })()"))
+        ok('subject screen: "Wczytaj gotowe notatki (bez AI)"', await page.locator('#matpanel [data-act=notesimp]').count() == 1)
 
         # wrong files first
         await page.click('#matpanel [data-act=notesimp]'); await page.set_input_files('#notesf', {'name': 'zdjecie.png', 'mimeType': 'image/png', 'buffer': b'\x89PNG'})
         await page.wait_for_timeout(300)
-        ok('not a text file: a toast, no panel', 'plik tekstowy' in await page.inner_text('#toast') and await page.locator('#notespanel').count() == 0)
+        ok('not a text file or PDF: a toast, no panel', 'PDF z notatkami albo plik .md' in await page.inner_text('#toast') and await page.locator('#notespanel').count() == 0)
         await page.click('#matpanel [data-act=notesimp]'); await page.set_input_files('#notesf', {'name': 'puste.md', 'mimeType': 'text/markdown', 'buffer': 'tylko tekst, bez nagłówków'.encode()})
         await page.wait_for_selector('#notespanel')
         ok('file without topics: says how a topic starts, with the format help', '„## Tytuł”' in await page.inner_text('#notespanel') and await page.locator('#notespanel .notes-help').count() == 1)
         await page.click('#notespanel [data-act=notescancel]')
+        await page.click('#matpanel [data-act=notesimp]'); await page.set_input_files('#notesf', {'name': 'zwykly.pdf', 'mimeType': 'application/pdf', 'buffer': d1})
+        await page.wait_for_selector('#notespanel')
+        ok('a PDF without notes inside: explains what PDF can be read', 'nie ma w sobie notatek w formacie aplikacji' in await page.inner_text('#notespanel'))
+        await page.click('#notespanel [data-act=notescancel]')
 
         # the real file
-        await page.click('#matpanel [data-act=notesimp]'); await page.set_input_files('#notesf', {'name': 'rzymskie.md', 'mimeType': 'text/markdown', 'buffer': NOTES.encode()})
+        await page.click('#matpanel [data-act=notesimp]'); await page.set_input_files('#notesf', {'name': 'Notatki%20rzymskie.pdf', 'mimeType': 'application/pdf', 'buffer': notes_pdf(d1, NOTES)})
         await page.wait_for_selector('#notespanel [data-act=notesgo]')
         sec = await page.evaluate("NOTESIMP.sections.map(s => [s.title, s.topics.length, s.slides.join(','), (MATS.find(m => m.id === s.pick) || {}).name])")
         ok('two parts found, the text before "#" and the code block left out', [s[:3] for s in sec] == [['Wykład 2: Osoby', 2, '2,3,4,5,99'], ['Wykład 1: Źródła prawa', 1, '2,3,4']], sec)
-        ok('each part matched to its presentation by the number in the names', [s[3] for s in sec] == ['Prawo rzymskie - wyklad 2', 'Prawo rzymskie - wyklad 1'], sec)
+        ok('notes read from the .md attached to the PDF', len(sec) == 2 and 'Notatki rzymskie.pdf' in await page.inner_text('#notespanel'))
+        ok('each part matched to its presentation by the number in the names', [s[3] for s in sec] == ['Prawo rzymskie - wykład 2', 'Prawo rzymskie - wyklad 1'], sec)
         panel = await page.inner_text('#notespanel')
         ok('panel: warning about the slide the presentation does not have, "nie idą do AI"', 'których ta prezentacja nie ma (ma 5)' in panel and 'nie idą do AI' in panel, panel[:400])
         ok('no horizontal scroll with the panel (390 px)', await page.evaluate(wide))
         other = await page.evaluate("MATS.find(m => /wyklad 1/.test(m.name)).id")
         await page.select_option('#np0', other); await page.wait_for_timeout(150)
         ok('the same presentation twice: a message and "Dodaj" off', 'tę samą prezentację' in await page.inner_text('#notespanel') and not await page.locator('[data-act=notesgo]').is_enabled())
-        await page.select_option('#np0', await page.evaluate("MATS.find(m => /wyklad 2/.test(m.name)).id")); await page.wait_for_timeout(150)
+        await page.select_option('#np0', await page.evaluate("MATS.find(m => /wykład 2/.test(m.name)).id")); await page.wait_for_timeout(150)
         await page.click('[data-act=notesgo]'); await page.wait_for_function("!NOTESIMP", timeout=20000); await page.wait_for_timeout(300)
         toast = await page.inner_text('#toast')
         ok('added to both entries, nothing sent to a model', calls == [] and 'bez AI do 2 wpisów' in toast, [calls, toast])
@@ -126,7 +137,7 @@ async def main():
         ok('entry: notes shown with "Zapytaj" and "Powtórka", no "Opracuj"', tools == ['ask', 'quiz', 'slides', 'more'] and await page.locator('#studymd .src-chip').count() >= 5 and await page.locator('[data-act=studyplan]').count() == 0, tools)
         await page.locator('#studymd .src-chip').first.click(); await page.wait_for_timeout(300)
         sp = await page.inner_text('#srcpanel')
-        ok('chip "slajd 2" opens slide 2 of that presentation', 'Prawo rzymskie - wyklad 2' in sp and 'slajd 2' in sp and 'Osoby w prawie rzymskim' in sp, sp[:200])
+        ok('chip "slajd 2" opens slide 2 of that presentation', 'Prawo rzymskie - wykład 2' in sp and 'slajd 2' in sp and 'Osoby w prawie rzymskim' in sp, sp[:200])
         await page.click('[data-act=srcclose]')
         q = await page.evaluate("id => { const s = quizSource({kind:'lecture', id}); return [s.from, Object.keys(s.map).length, /\\{@0\\.0\\}|\\{@\\d+\\}/.test(s.src)]; }", lid)
         ok('flashcards are made from these notes, with the slide sources', q[0] == 'study' and q[1] >= 4 and q[2], q)
@@ -141,7 +152,7 @@ async def main():
         await page.click('.menu [data-act=notesimp]'); await page.set_input_files('#notesf', {'name': 'jeden.md', 'mimeType': 'text/markdown', 'buffer': ONE.encode()})
         await page.wait_for_selector('#notespanel [data-act=notesgo]')
         pick = await page.evaluate("(MATS.find(m => m.id === NOTESIMP.sections[0].pick) || {}).name")
-        ok('from an entry: its presentation chosen, warning that it replaces the notes', pick == 'Prawo rzymskie - wyklad 2' and 'Zastąpi obecne opracowanie' in await page.inner_text('#notespanel'), pick)
+        ok('from an entry: its presentation chosen, warning that it replaces the notes', pick == 'Prawo rzymskie - wykład 2' and 'Zastąpi obecne opracowanie' in await page.inner_text('#notespanel'), pick)
         await page.click('[data-act=notesgo]'); await page.wait_for_function("VIEW.name === 'lecture'"); await page.wait_for_timeout(400)
         ok('asked first, then replaced', any('Zastąpić' in d for d in dialogs) and await page.evaluate("id => LECT.find(l => l.id === id).study.topics.map(t => t.title)", lid) == ['Nowe notatki'])
 
@@ -153,8 +164,10 @@ async def main():
         ok('new entry: "Mam gotowe notatki" next to "Opracuj do nauki"', await page.locator('#studybox [data-act=notesimp]').count() == 1)
 
         rt = await roundtrip(page); ok('archive import keeps the imported notes', rt == [], rt)
+        await page.evaluate("async () => { const m = MATS.find(x => /wyklad 1/.test(x.name)); m.name = 'Prawo%20rzymskie%20-%20wyk%C5%82ad%201'; await DB.putIn('materials', m); const L = LECT.find(l => l.id === m.lid); L.topic = m.name; await DB.put(L); }")
         await page.reload(); await page.wait_for_function('!!DB.db'); await page.wait_for_timeout(300)
         ok('after a reload the notes are there', await page.evaluate("LECT.filter(L => L.study && L.study.state === 'done').length") == 2)
+        ok('names saved URL-encoded before v.65 repaired at start', await page.evaluate("[MATS.some(m => m.name === 'Prawo rzymskie - wykład 1'), LECT.some(l => l.topic === 'Prawo rzymskie - wykład 1'), !MATS.some(m => /%[0-9A-F]{2}/.test(m.name))]") == [True, True, True])
         ok('still no request to any model', calls == [], calls)
         ok('no page errors', not errs, errs)
         ok('no CSP violations', not csp, csp)
