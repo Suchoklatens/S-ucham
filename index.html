@@ -887,6 +887,32 @@ button:disabled{cursor:default}
 .set-fin .set-bar{height:6px;margin:10px 0 12px}
 .set-fin p{margin:0 0 14px}
 .set-btns{display:flex;flex-direction:column;gap:8px}
+/* notes read like a book (v.68): pages side by side, one shown; the bar under them stays at the bottom of the screen */
+.md.book{position:relative;overflow:hidden;overflow:clip;touch-action:pan-y pinch-zoom;--bk-gap:40px;transition:height .25s var(--ease)}
+.bk-track{display:flex;align-items:flex-start;gap:var(--bk-gap);transition:transform .34s cubic-bezier(.2,.8,.25,1)}
+.bk-page{flex:0 0 100%;min-width:0;min-height:var(--bk-h)}
+.bk-page>:first-child{margin-top:0}
+.md.book .ntab-w{touch-action:pan-x pan-y pinch-zoom}
+.md .call.cont .call-lab::after{content:"(cd.)";margin-left:6px;font-weight:400;color:var(--ink3)}
+.bk-bar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:2px;margin:16px -8px 0;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.10)}
+body.has-player .bk-bar{bottom:calc(84px + env(safe-area-inset-bottom))}
+.bk-bar .icon-btn{margin:0;flex:0 0 44px;color:var(--ink)}
+.bk-bar .bk-nav.off{opacity:.3;pointer-events:none}
+.bk-bar .bk-tocb[aria-expanded=true]{background:var(--raised)}
+.bk-pg{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bk-pg b{font-weight:500;color:var(--ink)}
+.bk-pg .bk-in{width:56px;min-height:0;height:38px;padding:0 4px;text-align:center;font-weight:500;border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.bk-pg .bk-in:focus{border-color:var(--ink3)}
+.bk-toc{position:absolute;left:0;right:0;bottom:calc(100% + 8px);max-height:min(62vh,440px);overflow:auto;overscroll-behavior:contain;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 32px rgba(0,0,0,.16)}
+.bk-toc[hidden]{display:none}
+.bk-toc-h{margin:0;padding:8px 10px 4px;font-size:12px;line-height:16px;color:var(--ink3)}
+.bk-ti{display:flex;align-items:baseline;gap:12px;width:100%;padding:10px;border-radius:10px;text-align:left;font-size:15px;line-height:20px;color:var(--ink)}
+.bk-ti.l3{padding-left:24px;font-size:14px;color:var(--ink2)}
+.bk-ti b{margin-left:auto;font-weight:400;color:var(--ink3);font-variant-numeric:tabular-nums}
+.bk-ti.on{background:var(--raised)}
+.bk-toc .btn{width:calc(100% - 8px);margin:6px 4px 4px}
+.bk-mode-row{display:flex;justify-content:flex-end;margin:16px 0 -12px}
+@media (prefers-reduced-motion: reduce){.bk-track,.md.book{transition:none}}
 </style>
 </head>
 <body>
@@ -902,6 +928,6 @@ button:disabled{cursor:default}
 <input type="file" id="deckf" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="notesf" hidden><!-- no accept: the iPhone greys out .md files it does not know as text; the app checks the file itself -->
 <input type="file" id="audf" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.amr,.3gp,.caf,.mp4" hidden>
-<script src="app.js?v=2026-12-08.67"></script>
+<script src="app.js?v=2026-12-08.68"></script>
 </body>
 </html>

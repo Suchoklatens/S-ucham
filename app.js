@@ -1572,6 +1572,7 @@ function hideBack(){ BACK = null; const b = $('#backnotes'); if (b) b.hidden = t
 function goBack(){
   const t = BACK; hideBack(); if (!t) return;
   if (t.el && document.body.contains(t.el)){
+    bookShow(t.el);
     const y = t.el.getBoundingClientRect().top + window.scrollY - Math.max(80, window.innerHeight * 0.3);
     window.scrollTo({top:Math.max(0, y), behavior:'smooth'});
     t.el.classList.remove('srcflash'); void t.el.offsetWidth; t.el.classList.add('srcflash');
@@ -1634,6 +1635,7 @@ function findInLecture(L, q){
       if (row){ const box = $('#trbox'); if (box) box.open = true; hit = markFind([row.querySelector('.tx') || row], q) || row; row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
     }
     if (!hit) return;
+    bookShow(hit);   // the match may be on another page of the notes
     requestAnimationFrame(() => {
       const y = hit.getBoundingClientRect().top + window.scrollY - Math.max(80, window.innerHeight * 0.3);
       window.scrollTo({top:Math.max(0, y), behavior:'smooth'});
@@ -1809,7 +1811,7 @@ function render(){
   else html = vHome();
   a.innerHTML = '<div class="view' + (RENDER_STILL ? ' still' : NAV_ANIM ? ' enter nav-' + NAV_ANIM : '') + '">' + html + '</div>'; RENDER_STILL = false; NAV_ANIM = '';
   if (VIEW.name === 'rec' && R){ uiNotes(); uiTranscript(); uiStatus(); uiRecState(); WAVE_COL = null; drawWave(); }
-  if (VIEW.name === 'lecture') loadPhotos(VIEW.arg);
+  if (VIEW.name === 'lecture'){ loadPhotos(VIEW.arg); bookInit(); }
   if (VIEW.name === 'settings') fillStorage();
   if (VIEW.name === 'home') fillAutoTerms();
   if (VIEW.name === 'quiz' || VIEW.name === 'review' || VIEW.name === 'qset') loadFsrs().catch(() => {});
@@ -2072,8 +2074,8 @@ function vLecture(L){
       studyTabs(L) +
       (L.summary && !showStudy(L) ? '<div class="summary md">' + mdHtml(L.summary) + '</div>' : '') +
       ((L.events || []).length ? '<div class="events"><div class="mini-h">Terminy z wykładu</div>' + L.events.slice().sort(evSort).map(e => eventRow({...e, l:L, course:L.course}, true)).join('') + '</div>' : '') +
-      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'slajd' + (deck ? '' : ', ' + playIcon + 'wykład') + '. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd">' + studyHtml(L) + '</div>'
-        : '<div class="md">' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">' + (deck ? (L.study ? 'Pierwszy temat jest w drodze.' : 'Notatki powstaną po „Opracuj do nauki”.') : 'Brak notatek.') + '</p>') + '</div>') +
+      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'slajd' + (deck ? '' : ', ' + playIcon + 'wykład') + '. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd" data-book>' + studyHtml(L) + '</div>'
+        : '<div class="md" data-book>' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">' + (deck ? (L.study ? 'Pierwszy temat jest w drodze.' : 'Notatki powstaną po „Opracuj do nauki”.') : 'Brak notatek.') + '</p>') + '</div>') +
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
     '</article>' +
@@ -2103,6 +2105,207 @@ function transcriptRows(L, hasAudio){
 // photo addresses are always blob: URLs made on this phone; anything else is dropped, and the value is escaped anyway
 const blobUrl = u => /^blob:/.test(String(u || '')) ? String(u) : '';
 const photoRow = ph => '<button class="tphoto" data-act="viewphoto" data-key="' + esc(ph.key) + '"><span class="tt">' + fmtDur(ph.t) + '</span><img src="' + esc(blobUrl(ph.url)) + '" alt="Zdjęcie z ' + fmtDur(ph.t) + '"></button>';
+
+/* ---------- notes read like a book: pages instead of one long scroll ---------- */
+// The notes are cut into screen-high pages of whole blocks (long tables and boxes are split by rows, a heading never
+// ends a page). Pages turn with a swipe, the arrows or the keyboard; the bar under them takes a page number to jump to
+// and lists the headings. "Czytaj ciągiem" (CFG.readMode = 'scroll') brings back one long text.
+const BOOK_AT = Object.create(null);   // lid:tab → index of the first block on the page being read (survives redraws and a new screen size)
+const bookOn = () => CFG.readMode !== 'scroll';
+const bookKey = L => L.id + ':' + (showStudy(L) ? 'study' : 'notes');
+const bookMd = () => document.querySelector('.paper .md.book');
+const BOOK_HEAD = 'h1,h2,h3,h4,.q-head';
+function bookInsets(){
+  const st = getComputedStyle(document.getElementById('app'));
+  return {top:parseFloat(st.paddingTop) || 8, bottom:Math.max(0, (parseFloat(st.paddingBottom) || 112) - 112)};
+}
+// one page = the screen below the top inset, minus the bar under the page (gap 16 + bar 54 + 10 from the edge)
+function bookH(){
+  const i = bookInsets(), vh = document.documentElement.clientHeight || window.innerHeight;
+  return Math.max(260, Math.round(vh - i.top - 8 - 16 - 54 - 10 - i.bottom));
+}
+function bookInit(){
+  const L = VIEW.name === 'lecture' && LECT.find(l => l.id === VIEW.arg), md = $('.paper .md[data-book]');
+  if (L && md) bookify(md, bookKey(L));
+}
+// a box or a table that does not fit is split between rows; returns the rest for the next page, or null
+function bookSplit(el, pg, H, alone){
+  const unitsOf = x => x.matches('.ntab-w') ? [...x.querySelectorAll('tbody > tr')] : x.matches('.call') ? [...x.children].filter(c => !c.matches('.call-lab')) : [];
+  const all = unitsOf(el); if (all.length < 2) return null;
+  const a = el.cloneNode(true), ua = unitsOf(a); ua.forEach(u => u.remove());
+  el.replaceWith(a);
+  let k = 0;
+  for (const u of ua){
+    (a.matches('.ntab-w') ? a.querySelector('tbody') : a).append(u);
+    if (pg.offsetHeight > H){ u.remove(); break; }
+    k++;
+  }
+  if (k >= 2 && all.length - k === 1) k--;   // no single row left alone at the top of the next page
+  if (k < (alone ? 1 : 2) || k >= all.length){ a.replaceWith(el); return null; }
+  ua.slice(k).forEach(u => u.remove());
+  const rest = el.cloneNode(true); unitsOf(rest).slice(0, k).forEach(u => u.remove());
+  if (rest.matches('.call')){ rest.classList.add('cont'); rest.querySelectorAll('.call-lab .jump').forEach(j => j.remove()); }
+  return rest;
+}
+function bookFlat(md){
+  const B = md._bk;
+  if (B && B.track && B.track.parentNode === md) md.replaceChildren(...B.src);
+  if (B){ delete B.track; delete B.pages; }
+  md.classList.remove('book'); md.style.height = ''; md.style.removeProperty('--bk-h');
+  const bar = md.nextElementSibling; if (bar && bar.matches('.bk-bar')) bar.remove();
+}
+function bookify(md, key){
+  if (!md) return;
+  if (!md._bk || !md._bk.track || md._bk.track.parentNode !== md) md._bk = {src:[...md.children]};   // first time, or the content was replaced
+  const B = md._bk; B.key = key;
+  bookFlat(md);
+  const prev = md.previousElementSibling; if (prev && prev.matches('.bk-mode-row')) prev.remove();
+  if (!bookOn()){
+    if (md.offsetHeight > bookH() * 1.2) md.insertAdjacentHTML('beforebegin', '<div class="bk-mode-row"><button class="btn sec sm" data-act="bkmode" data-m="book">' + icon('book') + 'Czytaj stronami</button></div>');
+    return;
+  }
+  const src = B.src; if (src.length < 2) return;
+  const H = bookH(), track = document.createElement('div'); track.className = 'bk-track';
+  md.classList.add('book'); md.style.setProperty('--bk-h', H + 'px');
+  md.replaceChildren(track); B.track = track;
+  const pages = [], starts = []; let pg = null;
+  const open = i => { pg = document.createElement('div'); pg.className = 'bk-page'; track.append(pg); pages.push(pg); starts.push(i); };
+  open(0);
+  for (let i = 0; i < src.length; i++){
+    let el = src[i];
+    while (el){
+      pg.append(el);
+      if (pg.offsetHeight <= H) break;
+      const alone = [...pg.children].every(c => c === el || c.matches(BOOK_HEAD));   // nothing on this page yet except headings
+      const rest = bookSplit(el, pg, H, alone);
+      if (rest){ open(i); el = rest; continue; }
+      if (alone) break;   // too big for any page and cannot be split: it gets a longer page of its own
+      el.remove();
+      const carry = []; while (pg.childElementCount > 1 && pg.lastElementChild.matches(BOOK_HEAD)){ const h = pg.lastElementChild; h.remove(); carry.unshift(h); }
+      open(i - carry.length); carry.forEach(c => pg.append(c));
+    }
+  }
+  if (pages.length < 2){ bookFlat(md); return; }
+  const n = pages.length;
+  pages.forEach((x, j) => { x.setAttribute('role', 'group'); x.setAttribute('aria-label', 'Strona ' + (j + 1) + ' z ' + n); });
+  Object.assign(B, {pages, starts, H, w:md.clientWidth, p:-1});
+  md.insertAdjacentHTML('afterend', '<div class="bk-bar" role="navigation" aria-label="Strony notatek">' +
+    '<button class="icon-btn bk-nav" data-act="bkturn" data-d="-1" aria-label="Poprzednia strona">' + icon('back') + '</button>' +
+    '<label class="bk-pg"><span>Strona</span><input class="bk-in" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" aria-label="Numer strony – wpisz i zatwierdź, żeby ją otworzyć"><span>z <b class="bk-n">' + n + '</b></span></label>' +
+    '<button class="icon-btn bk-tocb" data-act="bktoc" aria-label="Spis treści" aria-expanded="false">' + icon('list') + '</button>' +
+    '<button class="icon-btn bk-nav" data-act="bkturn" data-d="1" aria-label="Następna strona">' + icon('next') + '</button>' +
+    '<div class="bk-toc" hidden></div></div>');
+  const at = BOOK_AT[key] || 0; let p = 0; starts.forEach((s, j) => { if (s <= at) p = j; });
+  bookWire(md);
+  bookGo(md, p, {still:true, noScroll:true});
+}
+function bookGo(md, p, how = {}){
+  const B = md && md._bk; if (!B || !B.pages) return;
+  p = Math.max(0, Math.min(B.pages.length - 1, p));
+  const moved = p !== B.p && B.p >= 0; B.p = p;
+  const at = BOOK_AT[B.key], end = p + 1 < B.starts.length ? B.starts[p + 1] : Infinity;
+  if (!(at >= B.starts[p] && at < end)) BOOK_AT[B.key] = B.starts[p];   // a heading chosen in the contents stays the place to keep
+  if (how.still) B.track.style.transition = 'none';
+  B.track.style.transform = 'translateX(calc(' + (-p) + ' * (100% + var(--bk-gap))))';
+  B.pages.forEach((x, j) => { x.inert = j !== p; });
+  bookFit(md); bookBar(md);
+  if (how.still){ void B.track.offsetWidth; B.track.style.transition = ''; }
+  bookToc(false);
+  if (moved && !how.noScroll){   // the new page starts at the top of the screen
+    const pad = bookInsets().top + 8, top = md.getBoundingClientRect().top;
+    if (Math.abs(top - pad) > 4) window.scrollTo({top:Math.max(0, top + window.scrollY - pad), behavior:calm() || how.still ? 'auto' : 'smooth'});
+  }
+}
+// the book is as high as the page being read (an opened "Sprawdź się" answer makes it grow)
+function bookFit(md){ const B = md._bk; if (B && B.pages) md.style.height = B.pages[B.p].offsetHeight + 'px'; }
+function bookBar(md){
+  const B = md._bk, bar = md.nextElementSibling; if (!bar || !bar.matches('.bk-bar')) return;
+  const inp = bar.querySelector('.bk-in'); if (document.activeElement !== inp) inp.value = B.p + 1;
+  bar.querySelectorAll('.bk-nav').forEach(b => { const off = b.dataset.d < 0 ? B.p === 0 : B.p === B.pages.length - 1; b.classList.toggle('off', off); b.setAttribute('aria-disabled', String(off)); });
+}
+function bookShow(el){
+  const pg = el && el.closest && el.closest('.bk-page'), md = pg && pg.closest('.md.book');
+  if (!md || !md._bk.pages) return;
+  const i = md._bk.pages.indexOf(pg); if (i >= 0 && i !== md._bk.p) bookGo(md, i, {still:true, noScroll:true});
+}
+function bookJump(v){
+  const md = bookMd(); if (!md) return;
+  const B = md._bk, n = B.pages.length, want = parseInt(String(v).replace(/\D/g, ''), 10);
+  if (!want){ bookBar(md); return; }
+  if (want > n) toast('Notatki mają ' + n + ' ' + plural(n, 'stronę', 'strony', 'stron') + ' – otwieram ostatnią');
+  bookGo(md, want - 1); bookBar(md);
+}
+function bookToc(show){
+  const md = bookMd(), bar = md && md.nextElementSibling; if (!bar || !bar.matches('.bk-bar')) return;
+  const box = bar.querySelector('.bk-toc'), btn = bar.querySelector('.bk-tocb');
+  if (show === undefined) show = box.hidden;
+  if (!show){ box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+  const B = md._bk, items = [];
+  B.pages.forEach((pg, j) => pg.querySelectorAll('h1,h2,h3').forEach(h => {
+    const t = h.textContent.replace(/\s+/g, ' ').trim(), last = items[items.length - 1];
+    if (t && !(last && last.t === t)) items.push({t, p:j, l:h.tagName === 'H3' ? 3 : 2, s:B.src.indexOf(h)});
+  }));
+  let cur = -1; items.forEach((x, j) => { if (x.p <= B.p) cur = j; });
+  box.innerHTML = (items.length ? '<div class="bk-toc-h">Spis treści</div>' + items.map((x, j) => '<button class="bk-ti l' + x.l + (j === cur ? ' on' : '') + '" data-act="bkgo" data-p="' + x.p + '" data-s="' + x.s + '"><span>' + esc(x.t) + '</span><b>' + (x.p + 1) + '</b></button>').join('') : '<p class="bk-toc-h">W tych notatkach nie ma nagłówków.</p>') +
+    '<button class="btn sec sm" data-act="bkmode" data-m="scroll">' + icon('list') + 'Czytaj ciągiem, bez stron</button>';
+  box.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  const on = box.querySelector('.bk-ti.on'); if (on) on.scrollIntoView({block:'nearest'});
+}
+// swipe left or right to turn; up and down still scroll the screen. A wide table scrolls sideways on its own.
+function bookWire(md){
+  if (md._bkWired) return; md._bkWired = true;
+  let s = null;
+  const shift = (B, dx) => { B.track.style.transform = 'translateX(calc(' + (-B.p) + ' * (100% + var(--bk-gap)) + ' + Math.round(dx) + 'px))'; };
+  md.addEventListener('touchstart', e => {
+    const B = md._bk; s = null; if (!B || !B.pages || e.touches.length !== 1) return;
+    const w = e.target.closest && e.target.closest('.ntab-w'); if (w && w.scrollWidth > w.clientWidth + 2) return;
+    s = {x:e.touches[0].clientX, y:e.touches[0].clientY, t:Date.now(), on:false, dx:0};
+  }, {passive:true});
+  md.addEventListener('touchmove', e => {
+    if (!s) return; const B = md._bk, dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+    if (!s.on){
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dy) > Math.abs(dx) * .8){ s = null; return; }
+      s.on = true; B.track.style.transition = 'none';
+    }
+    if (e.cancelable) e.preventDefault();
+    const edge = (B.p === 0 && dx > 0) || (B.p === B.pages.length - 1 && dx < 0);
+    s.dx = edge ? dx / 3 : dx; shift(B, s.dx);
+  }, {passive:false});
+  const end = () => {
+    const st = s; s = null; if (!st || !st.on) return;
+    const B = md._bk; B.track.style.transition = '';
+    const far = Math.abs(st.dx) > md.clientWidth * .22 || (Math.abs(st.dx) > 30 && Date.now() - st.t < 300);
+    bookGo(md, B.p + (far ? (st.dx < 0 ? 1 : -1) : 0));
+  };
+  md.addEventListener('touchend', end); md.addEventListener('touchcancel', end);
+}
+document.addEventListener('toggle', ev => { const md = ev.target.closest && ev.target.closest('.md.book'); if (md) bookFit(md); }, true);
+document.addEventListener('click', ev => { const t = document.querySelector('.bk-toc:not([hidden])'); if (t && !(ev.target.closest && ev.target.closest('.bk-bar'))) bookToc(false); }, true);
+document.addEventListener('keydown', ev => {
+  const t = ev.target;
+  if (t.classList && t.classList.contains('bk-in')){
+    if (ev.key === 'Enter'){ ev.preventDefault(); t.blur(); }   // leaving the field opens the page (focusout below)
+    else if (ev.key === 'Escape'){ const md = bookMd(); if (md) t.value = md._bk.p + 1; t.blur(); }
+    return;
+  }
+  if (ev.key === 'Escape') bookToc(false);
+  if ((ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || ev.altKey || ev.ctrlKey || ev.metaKey || VIEW.name !== 'lecture') return;
+  if (t.closest && t.closest('input, textarea, select, [contenteditable], .ntab-w')) return;
+  const md = bookMd(); if (md){ ev.preventDefault(); bookGo(md, md._bk.p + (ev.key === 'ArrowRight' ? 1 : -1)); }
+});
+document.addEventListener('focusin', ev => { if (ev.target.classList && ev.target.classList.contains('bk-in')) setTimeout(() => { try { ev.target.select(); } catch {} }, 0); });
+document.addEventListener('focusout', ev => { if (ev.target.classList && ev.target.classList.contains('bk-in')){ const md = bookMd(); if (md && ev.target.value !== String(md._bk.p + 1)) bookJump(ev.target.value); } });
+let BOOK_RT = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(BOOK_RT);
+  BOOK_RT = setTimeout(() => {
+    if (VIEW.name !== 'lecture' || document.activeElement && document.activeElement.classList.contains('bk-in')) return;   // the keyboard opening is not a new page size
+    const md = $('.paper .md[data-book]'); if (!md) return;
+    const B = md._bk; if (B && B.pages && md.clientWidth === B.w && Math.abs(bookH() - B.H) < 80) return;
+    bookInit();
+  }, 250);
+});
 
 /* ---------- photos taken during the lecture ---------- */
 const PHOTO_CACHE = Object.create(null);
@@ -5218,7 +5421,7 @@ function uiStudy(L, msgOnly){
   const p = $('#studyprog'), b = $('#studybar');
   if (p) p.textContent = 'Temat ' + Math.min(done + 1, n) + ' z ' + n + (cur && cur.title ? ': ' + cur.title : '');
   if (b) b.style.width = Math.round(done / n * 100) + '%';
-  const md = $('#studymd'); if (md && studyReady(L)) md.innerHTML = studyHtml(L);
+  const md = $('#studymd'); if (md && studyReady(L)){ md.innerHTML = studyHtml(L); bookify(md, bookKey(L)); }
   else if (!md && studyReady(L)) render();
 }
 /* ---------- showing the study notes ---------- */
@@ -5387,7 +5590,7 @@ let PRESSED = null;
 document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
 // A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
 // because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
-const PRESS_SEL = '.lv-seg button,.lv-filter button,.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary';
+const PRESS_SEL = '.lv-seg button,.lv-filter button,.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary,.bk-ti';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let PRESS = null;
 document.addEventListener('pointerdown', ev => {
@@ -5540,6 +5743,14 @@ document.addEventListener('click', async ev => {
   else if (act === 'studyredo' && L){ if (confirm('Opracować ten wykład do nauki od nowa? Obecna wersja „Do nauki” zostanie zastąpiona.')){ delete L.study; await DB.put(L); makePlan(L); } }
   else if (act === 'ltool' && L) toggleTool(L, b.dataset.t);
   else if (act === 'stab' && L){ STUDY_TAB[L.id] = b.dataset.t; render(); }
+  else if (act === 'bkturn'){ const md = bookMd(); if (md && b.getAttribute('aria-disabled') !== 'true') bookGo(md, md._bk.p + (+b.dataset.d)); }
+  else if (act === 'bktoc') bookToc();
+  else if (act === 'bkgo'){ const md = bookMd(); if (md){ bookGo(md, +b.dataset.p); if (+b.dataset.s >= 0) BOOK_AT[md._bk.key] = +b.dataset.s; } }   // the heading itself is the place to keep
+  else if (act === 'bkmode'){
+    CFG.readMode = b.dataset.m === 'scroll' ? 'scroll' : 'book'; saveCfg(); RENDER_STILL = true; render();
+    const md = $('.paper .md[data-book]'); if (md) window.scrollTo({top:Math.max(0, md.getBoundingClientRect().top + window.scrollY - bookInsets().top - 8)});
+    toast(bookOn() ? 'Notatki stronami' : 'Notatki ciągiem', 1600);
+  }
   else if (act === 'src' && L) openSource(L, +b.dataset.r);
   else if (act === 'srcclose') $('#srcpanel').hidden = true;
   else if (act === 'matadd'){ if ((MAT_PENDING && MAT_PENDING.busy) || (ISAP && ISAP.busy)) return; MAT_PENDING = null; ISAP = null; MAT_ASK = {course:b.dataset.c, lid:b.dataset.lid || ''}; const f = $('#matf'); f.value = ''; f.click(); }
@@ -5930,7 +6141,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.67';
+const APP_VERSION = '2026-12-08.68';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }

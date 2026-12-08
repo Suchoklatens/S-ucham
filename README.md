@@ -61,6 +61,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Stuknięcie w czas przy punkcie przewija do zdania w transkrypcji i odtwarza nagranie od tego miejsca.
 
 **Nauka**
+- Notatki czyta się jak książkę: stronami wielkości ekranu, przewracanymi przesunięciem palca w bok albo strzałkami. Pod stroną jest pasek z numerem strony – wpisujesz np. 4 i od razu otwiera się strona 4 – oraz spis treści z numerami stron. Długie tabele i ramki dzielą się między strony z powtórzonym nagłówkiem, a nagłówek nigdy nie zostaje sam na dole strony. Aplikacja pamięta, na której stronie skończyłeś, a wynik wyszukiwania otwiera właściwą stronę. Kto woli jeden długi tekst, wybiera w spisie treści „Czytaj ciągiem”.
 - Ramki z definicjami, przesłankami, przykładami i uwagami na egzamin, tabele porównawcze i pytania kontrolne.
 - Plik Word z wykładu albo skrypt z całego przedmiotu, ze spisem treści, słownikiem pojęć i listą przepisów.
 - Pytania do powtórki z opracowania do nauki, ze źródłem przy każdej odpowiedzi (strona, artykuł, slajd).

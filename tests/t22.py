@@ -169,11 +169,12 @@ async def main():
         ok('source chips, check chips and blocks rendered', await page.locator('#studymd .src-chip').count() > 10 and await page.locator('#studymd .chk-chip').count() >= 1 and await page.locator('#studymd .call.spr').count() == 1 and await page.locator('#studymd .call.now').count() >= 1)
         ok('no raw tags on screen', not re.search(r'\{@|\{W\}|\{\?\}', await page.inner_text('#studymd')))
         chip = page.locator('#studymd .src-chip.k-law', has_text='art. 46').first
+        await chip.evaluate('el => bookShow(el)')   # v.68: notes are in pages – open the page with this chip
         await chip.click(); await page.wait_for_selector('#srcpanel:not([hidden])')
         sp = await page.inner_text('#srcpanel')
         ok('source panel shows the statute text', 'art. 46' in sp and '0,2‰' in sp, sp[:200])
         await page.click('[data-act=srcclose]')
-        jb = page.locator('#studymd .jump').first; await jb.click(); await page.wait_for_timeout(1200)
+        jb = page.locator('#studymd .jump').first; await jb.evaluate('el => bookShow(el)'); await jb.click(); await page.wait_for_timeout(1200)
         ok('lecture chip jumps to the transcript, back button shown', await page.locator('.tseg.hit').count() == 1 and await page.locator('#backnotes:not([hidden])').count() == 1)
         await page.wait_for_timeout(1300); await page.click('#backnotes'); await page.wait_for_timeout(700)
         await page.click('[data-act=stab][data-t=notes]')
@@ -206,7 +207,7 @@ async def main():
         ok('no horizontal scroll at 390 px (dark)', await page.evaluate("document.documentElement.scrollWidth") <= 390)
         await page.screenshot(path=os.path.join(HERE, 't22-dark.png'), full_page=True)
         await page.click('.eyebrow.linkish'); await page.screenshot(path=os.path.join(HERE, 't22-course.png'), full_page=True)
-        await page.click('.entry[data-id="Ladm"]'); await page.locator('#studymd .src-chip.k-law').first.click(); await page.wait_for_timeout(200)
+        await page.click('.entry[data-id="Ladm"]'); lc = page.locator('#studymd .src-chip.k-law').first; await lc.evaluate('el => bookShow(el)'); await lc.click(); await page.wait_for_timeout(200)
         await page.screenshot(path=os.path.join(HERE, 't22-source.png'))
         rt = await roundtrip(page)
         ok('archive import keeps everything the app wrote', not rt, rt)
