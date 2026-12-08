@@ -61,7 +61,7 @@ Nie ma tu serwera ani subskrypcji. Aplikacja to jedna strona internetowa, któr�
 - Stuknięcie w czas przy punkcie przewija do zdania w transkrypcji i odtwarza nagranie od tego miejsca.
 
 **Nauka**
-- Notatki czyta się jak książkę: stronami wielkości ekranu, przewracanymi przesunięciem palca w bok albo strzałkami. Pod stroną jest pasek z numerem strony – wpisujesz np. 4 i od razu otwiera się strona 4 – oraz spis treści z numerami stron. Długie tabele i ramki dzielą się między strony z powtórzonym nagłówkiem, a nagłówek nigdy nie zostaje sam na dole strony. Aplikacja pamięta, na której stronie skończyłeś, a wynik wyszukiwania otwiera właściwą stronę. Kto woli jeden długi tekst, wybiera w spisie treści „Czytaj ciągiem”.
+- Czytnik jak w Apple Książkach: przycisk „Czytaj” na wykładzie otwiera notatki („Do nauki” albo „Z zajęć”) na cały ekran, stronami, szeryfową czcionką. Kartka zagina się za palcem, a stuknięcie w prawą albo lewą krawędź przewraca ją do przodu albo do tyłu. Stuknięcie w środek pokazuje paski: zamknij, spis treści z numerami stron, „Aa” (wielkość liter, tło: jak aplikacja, sepia, ciemne) oraz suwak i pole „Strona [4] z 23” – wpisany numer od razu otwiera tę stronę. Długie tabele, ramki i akapity dzielą się między strony, a nagłówek nigdy nie zostaje sam na dole. Czytnik pamięta stronę jak zakładka, także po zamknięciu aplikacji („Czytaj dalej”). Zwykłe notatki na ekranie wykładu przewija się jak dotąd.
 - Ramki z definicjami, przesłankami, przykładami i uwagami na egzamin, tabele porównawcze i pytania kontrolne.
 - Plik Word z wykładu albo skrypt z całego przedmiotu, ze spisem treści, słownikiem pojęć i listą przepisów.
 - Pytania do powtórki z opracowania do nauki, ze źródłem przy każdej odpowiedzi (strona, artykuł, slajd).

@@ -1572,7 +1572,6 @@ function hideBack(){ BACK = null; const b = $('#backnotes'); if (b) b.hidden = t
 function goBack(){
   const t = BACK; hideBack(); if (!t) return;
   if (t.el && document.body.contains(t.el)){
-    bookShow(t.el);
     const y = t.el.getBoundingClientRect().top + window.scrollY - Math.max(80, window.innerHeight * 0.3);
     window.scrollTo({top:Math.max(0, y), behavior:'smooth'});
     t.el.classList.remove('srcflash'); void t.el.offsetWidth; t.el.classList.add('srcflash');
@@ -1635,7 +1634,6 @@ function findInLecture(L, q){
       if (row){ const box = $('#trbox'); if (box) box.open = true; hit = markFind([row.querySelector('.tx') || row], q) || row; row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
     }
     if (!hit) return;
-    bookShow(hit);   // the match may be on another page of the notes
     requestAnimationFrame(() => {
       const y = hit.getBoundingClientRect().top + window.scrollY - Math.max(80, window.innerHeight * 0.3);
       window.scrollTo({top:Math.max(0, y), behavior:'smooth'});
@@ -1811,7 +1809,7 @@ function render(){
   else html = vHome();
   a.innerHTML = '<div class="view' + (RENDER_STILL ? ' still' : NAV_ANIM ? ' enter nav-' + NAV_ANIM : '') + '">' + html + '</div>'; RENDER_STILL = false; NAV_ANIM = '';
   if (VIEW.name === 'rec' && R){ uiNotes(); uiTranscript(); uiStatus(); uiRecState(); WAVE_COL = null; drawWave(); }
-  if (VIEW.name === 'lecture'){ loadPhotos(VIEW.arg); bookInit(); }
+  if (VIEW.name === 'lecture') loadPhotos(VIEW.arg);
   if (VIEW.name === 'settings') fillStorage();
   if (VIEW.name === 'home') fillAutoTerms();
   if (VIEW.name === 'quiz' || VIEW.name === 'review' || VIEW.name === 'qset') loadFsrs().catch(() => {});
@@ -2070,12 +2068,12 @@ function vLecture(L){
       '<h1 class="doc-title">' + esc(L.topic || L.course) + '</h1>' +
       '<div class="doc-meta">' + esc(meta) + (marks ? ' · ' + marks + ' ' + plural(marks, 'oznaczenie', 'oznaczenia', 'oznaczeń') : '') + '</div>' +
       (gaps.length ? '<div class="gap-note">Przerwy w nagraniu: ' + gaps.length + ' (razem ' + fmtDur(gapSec) + '). Ekran był wtedy zablokowany albo aplikacja w tle.</div>' : '') +
-      '<div class="doc-actions"><button class="btn pri sm" data-act="share" data-id="' + esc(L.id) + '">' + icon('share') + 'Udostępnij</button><button class="btn sec sm" data-act="docx" data-id="' + esc(L.id) + '">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="copy" data-id="' + esc(L.id) + '">' + icon('copy') + 'Kopiuj</button></div>' +
+      '<div class="doc-actions">' + (L.notes || studyReady(L) ? readBtn(L) : '') + '<button class="btn ' + (L.notes || studyReady(L) ? 'sec' : 'pri') + ' sm" data-act="share" data-id="' + esc(L.id) + '">' + icon('share') + 'Udostępnij</button><button class="btn sec sm" data-act="docx" data-id="' + esc(L.id) + '">' + icon('download') + 'Word</button><button class="btn sec sm" data-act="copy" data-id="' + esc(L.id) + '">' + icon('copy') + 'Kopiuj</button></div>' +
       studyTabs(L) +
       (L.summary && !showStudy(L) ? '<div class="summary md">' + mdHtml(L.summary) + '</div>' : '') +
       ((L.events || []).length ? '<div class="events"><div class="mini-h">Terminy z wykładu</div>' + L.events.slice().sort(evSort).map(e => eventRow({...e, l:L, course:L.course}, true)).join('') + '</div>' : '') +
-      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'slajd' + (deck ? '' : ', ' + playIcon + 'wykład') + '. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd" data-book>' + studyHtml(L) + '</div>'
-        : '<div class="md" data-book>' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">' + (deck ? (L.study ? 'Pierwszy temat jest w drodze.' : 'Notatki powstaną po „Opracuj do nauki”.') : 'Brak notatek.') + '</p>') + '</div>') +
+      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'slajd' + (deck ? '' : ', ' + playIcon + 'wykład') + '. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd">' + studyHtml(L) + '</div>'
+        : '<div class="md">' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">' + (deck ? (L.study ? 'Pierwszy temat jest w drodze.' : 'Notatki powstaną po „Opracuj do nauki”.') : 'Brak notatek.') + '</p>') + '</div>') +
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
     '</article>' +
@@ -2106,206 +2104,342 @@ function transcriptRows(L, hasAudio){
 const blobUrl = u => /^blob:/.test(String(u || '')) ? String(u) : '';
 const photoRow = ph => '<button class="tphoto" data-act="viewphoto" data-key="' + esc(ph.key) + '"><span class="tt">' + fmtDur(ph.t) + '</span><img src="' + esc(blobUrl(ph.url)) + '" alt="Zdjęcie z ' + fmtDur(ph.t) + '"></button>';
 
-/* ---------- notes read like a book: pages instead of one long scroll ---------- */
-// The notes are cut into screen-high pages of whole blocks (long tables and boxes are split by rows, a heading never
-// ends a page). Pages turn with a swipe, the arrows or the keyboard; the bar under them takes a page number to jump to
-// and lists the headings. "Czytaj ciągiem" (CFG.readMode = 'scroll') brings back one long text.
-const BOOK_AT = Object.create(null);   // lid:tab → index of the first block on the page being read (survives redraws and a new screen size)
-const bookOn = () => CFG.readMode !== 'scroll';
-const bookKey = L => L.id + ':' + (showStudy(L) ? 'study' : 'notes');
-const bookMd = () => document.querySelector('.paper .md.book');
-const BOOK_HEAD = 'h1,h2,h3,h4,.q-head';
-function bookInsets(){
-  const st = getComputedStyle(document.getElementById('app'));
-  return {top:parseFloat(st.paddingTop) || 8, bottom:Math.max(0, (parseFloat(st.paddingBottom) || 112) - 112)};
+/* ---------- reader: the notes as a book on the whole screen (v.69) ---------- */
+// "Czytaj" on a lecture opens the notes of the visible tab ("Do nauki" / "Z zajęć") as pages on the whole screen, like
+// Apple Books: serif text, a page number at the bottom, the section on top. A page turns with a curl that follows the
+// finger (or by tapping the left / right edge); a tap in the middle shows the bars: close, contents, "Aa" (letter size,
+// paper colour) and at the bottom a slider and "Strona [n] z N" to type a page number. The page is kept like a bookmark
+// on this device (localStorage, slucham_read), also after the app is closed.
+const RD_HEAD = 'h1,h2,h3,h4,.q-head';
+const RD_THEMES = {app:'Jak aplikacja', sepia:'Sepia', dark:'Ciemny'};
+const RD_FS = [14, 15, 16, 17, 18, 20, 22, 24];
+const RD = {open:false};
+const rdKey = (L, tab) => L.id + ':' + tab;
+const rdTab = L => showStudy(L) ? 'study' : 'notes';
+function rdMarks(){ try { const m = JSON.parse(localStorage.getItem('slucham_read') || '{}'); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch { return {}; } }
+function rdMarkGet(key){ const m = rdMarks()[key]; return m && Number.isInteger(m.b) && m.b >= 0 ? m : null; }
+function rdMarkSet(key, b){
+  const m = rdMarks(); m[key] = {b, t:Date.now()};
+  const keys = Object.keys(m); if (keys.length > 300) keys.sort((a, c) => (m[a].t || 0) - (m[c].t || 0)).slice(0, keys.length - 300).forEach(k => delete m[k]);
+  try { localStorage.setItem('slucham_read', JSON.stringify(m)); } catch {}
 }
-// one page = the screen below the top inset, minus the bar under the page (gap 16 + bar 54 + 10 from the edge)
-function bookH(){
-  const i = bookInsets(), vh = document.documentElement.clientHeight || window.innerHeight;
-  return Math.max(260, Math.round(vh - i.top - 8 - 16 - 54 - 10 - i.bottom));
+const rdFs = () => RD_FS.includes(CFG.rdFs) ? CFG.rdFs : 17;
+const rdTheme = () => Object.hasOwn(RD_THEMES, CFG.rdTheme) ? CFG.rdTheme : 'app';
+// what the reader shows: a title block, then the notes of the tab (each top-level block is one unit of a page)
+function rdSource(L, tab){
+  const deck = isDeck(L);
+  const body = tab === 'study' ? studyHtml(L) : L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '';
+  const meta = deck ? fmtDate(L.startedAt) : [fmtDate(L.startedAt), L.durationSec ? fmtDur(L.durationSec) : ''].filter(Boolean).join(' · ');
+  const box = document.createElement('div');
+  box.innerHTML = '<div class="rd-title"><div class="rd-eyebrow">' + esc(isTalk(L) ? 'Rozmowa' : L.course) + (tab === 'study' && !deck ? ' · do nauki' : '') + '</div><h1>' + esc(L.topic || L.course) + '</h1><div class="rd-meta">' + esc(meta) + '</div></div>' + body;
+  return [...box.children];
 }
-function bookInit(){
-  const L = VIEW.name === 'lecture' && LECT.find(l => l.id === VIEW.arg), md = $('.paper .md[data-book]');
-  if (L && md) bookify(md, bookKey(L));
-}
-// a box or a table that does not fit is split between rows; returns the rest for the next page, or null
-function bookSplit(el, pg, H, alone){
+
+/* cutting into pages: whole blocks; a box or a table split between rows, a long paragraph between words; no heading at the bottom */
+function rdOver(body){ const last = body.lastElementChild; return !!last && last.getBoundingClientRect().bottom - body.getBoundingClientRect().top > body.clientHeight + .5; }
+function rdSplitRows(el, body, alone){
   const unitsOf = x => x.matches('.ntab-w') ? [...x.querySelectorAll('tbody > tr')] : x.matches('.call') ? [...x.children].filter(c => !c.matches('.call-lab')) : [];
   const all = unitsOf(el); if (all.length < 2) return null;
   const a = el.cloneNode(true), ua = unitsOf(a); ua.forEach(u => u.remove());
   el.replaceWith(a);
   let k = 0;
-  for (const u of ua){
-    (a.matches('.ntab-w') ? a.querySelector('tbody') : a).append(u);
-    if (pg.offsetHeight > H){ u.remove(); break; }
-    k++;
-  }
-  if (k >= 2 && all.length - k === 1) k--;   // no single row left alone at the top of the next page
+  for (const u of ua){ (a.matches('.ntab-w') ? a.querySelector('tbody') : a).append(u); if (rdOver(body)){ u.remove(); break; } k++; }
+  if (k >= 2 && all.length - k === 1) k--;   // no single row alone at the top of the next page
   if (k < (alone ? 1 : 2) || k >= all.length){ a.replaceWith(el); return null; }
   ua.slice(k).forEach(u => u.remove());
   const rest = el.cloneNode(true); unitsOf(rest).slice(0, k).forEach(u => u.remove());
   if (rest.matches('.call')){ rest.classList.add('cont'); rest.querySelectorAll('.call-lab .jump').forEach(j => j.remove()); }
   return rest;
 }
-function bookFlat(md){
-  const B = md._bk;
-  if (B && B.track && B.track.parentNode === md) md.replaceChildren(...B.src);
-  if (B){ delete B.track; delete B.pages; }
-  md.classList.remove('book'); md.style.height = ''; md.style.removeProperty('--bk-h');
-  const bar = md.nextElementSibling; if (bar && bar.matches('.bk-bar')) bar.remove();
-}
-function bookify(md, key){
-  if (!md) return;
-  if (!md._bk || !md._bk.track || md._bk.track.parentNode !== md) md._bk = {src:[...md.children]};   // first time, or the content was replaced
-  const B = md._bk; B.key = key;
-  bookFlat(md);
-  const prev = md.previousElementSibling; if (prev && prev.matches('.bk-mode-row')) prev.remove();
-  if (!bookOn()){
-    if (md.offsetHeight > bookH() * 1.2) md.insertAdjacentHTML('beforebegin', '<div class="bk-mode-row"><button class="btn sec sm" data-act="bkmode" data-m="book">' + icon('book') + 'Czytaj stronami</button></div>');
-    return;
+// a paragraph or a list item split between words (inline formatting and chips kept on the right side)
+function rdSplitText(el, body, minWords){
+  if (!el.matches('p, .li, .ol')) return null;
+  const texts = el2 => { const w = document.createTreeWalker(el2, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) out.push(w.currentNode); return out; };
+  const marks = []; texts(el).forEach((n, ti) => { const re = /\s+/g; let m; while ((m = re.exec(n.nodeValue))) if (m.index > 0) marks.push([ti, m.index]); });
+  if (marks.length < minWords + 2) return null;
+  const cut = (x, [ti, off], head) => {   // keeps the part before (head) or after the boundary
+    let n = texts(x)[ti]; n.nodeValue = head ? n.nodeValue.slice(0, off) : n.nodeValue.slice(off).replace(/^\s+/, '');
+    for (let c = n; c && c !== x; c = c.parentNode){ const sib = head ? 'nextSibling' : 'previousSibling'; while (c[sib]) c[sib].remove(); }
+    return x;
+  };
+  const a = el.cloneNode(true); el.replaceWith(a);
+  let lo = 0, hi = marks.length - 1, best = -1;
+  while (lo <= hi){
+    const mid = (lo + hi) >> 1, t = cut(el.cloneNode(true), marks[mid], true);
+    body.replaceChild(t, body.lastElementChild);
+    if (rdOver(body)) hi = mid - 1; else { best = mid; lo = mid + 1; }
   }
-  const src = B.src; if (src.length < 2) return;
-  const H = bookH(), track = document.createElement('div'); track.className = 'bk-track';
-  md.classList.add('book'); md.style.setProperty('--bk-h', H + 'px');
-  md.replaceChildren(track); B.track = track;
-  const pages = [], starts = []; let pg = null;
-  const open = i => { pg = document.createElement('div'); pg.className = 'bk-page'; track.append(pg); pages.push(pg); starts.push(i); };
-  open(0);
+  if (best < minWords || best >= marks.length - 2){ body.replaceChild(el, body.lastElementChild); return null; }
+  body.replaceChild(cut(el.cloneNode(true), marks[best], true), body.lastElementChild);
+  const rest = cut(el.cloneNode(true), marks[best], false);
+  rest.classList.add('cont'); rest.removeAttribute('data-n');
+  return rest;
+}
+function rdPaginate(src, open){
+  const starts = []; let body = null;
+  const start = i => { body = open(i); starts.push(i); };
+  start(0);
   for (let i = 0; i < src.length; i++){
     let el = src[i];
     while (el){
-      pg.append(el);
-      if (pg.offsetHeight <= H) break;
-      const alone = [...pg.children].every(c => c === el || c.matches(BOOK_HEAD));   // nothing on this page yet except headings
-      const rest = bookSplit(el, pg, H, alone);
-      if (rest){ open(i); el = rest; continue; }
-      if (alone) break;   // too big for any page and cannot be split: it gets a longer page of its own
+      body.append(el);
+      if (!rdOver(body)) break;
+      const alone = [...body.children].every(c => c === el || c.matches(RD_HEAD));
+      const rest = rdSplitRows(el, body, alone) || ((alone || el.matches('p')) && rdSplitText(el, body, alone ? 1 : 6));
+      if (rest){ start(i); el = rest; continue; }
+      if (alone) break;   // cannot be split: it is cut at the bottom of its own page (very rare)
       el.remove();
-      const carry = []; while (pg.childElementCount > 1 && pg.lastElementChild.matches(BOOK_HEAD)){ const h = pg.lastElementChild; h.remove(); carry.unshift(h); }
-      open(i - carry.length); carry.forEach(c => pg.append(c));
+      const carry = []; while (body.childElementCount > 1 && body.lastElementChild.matches(RD_HEAD)){ const h = body.lastElementChild; h.remove(); carry.unshift(h); }
+      start(i - carry.length); carry.forEach(c => body.append(c));
     }
   }
-  if (pages.length < 2){ bookFlat(md); return; }
-  const n = pages.length;
-  pages.forEach((x, j) => { x.setAttribute('role', 'group'); x.setAttribute('aria-label', 'Strona ' + (j + 1) + ' z ' + n); });
-  Object.assign(B, {pages, starts, H, w:md.clientWidth, p:-1});
-  md.insertAdjacentHTML('afterend', '<div class="bk-bar" role="navigation" aria-label="Strony notatek">' +
-    '<button class="icon-btn bk-nav" data-act="bkturn" data-d="-1" aria-label="Poprzednia strona">' + icon('back') + '</button>' +
-    '<label class="bk-pg"><span>Strona</span><input class="bk-in" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" aria-label="Numer strony – wpisz i zatwierdź, żeby ją otworzyć"><span>z <b class="bk-n">' + n + '</b></span></label>' +
-    '<button class="icon-btn bk-tocb" data-act="bktoc" aria-label="Spis treści" aria-expanded="false">' + icon('list') + '</button>' +
-    '<button class="icon-btn bk-nav" data-act="bkturn" data-d="1" aria-label="Następna strona">' + icon('next') + '</button>' +
-    '<div class="bk-toc" hidden></div></div>');
-  const at = BOOK_AT[key] || 0; let p = 0; starts.forEach((s, j) => { if (s <= at) p = j; });
-  bookWire(md);
-  bookGo(md, p, {still:true, noScroll:true});
+  return starts;
 }
-function bookGo(md, p, how = {}){
-  const B = md && md._bk; if (!B || !B.pages) return;
-  p = Math.max(0, Math.min(B.pages.length - 1, p));
-  const moved = p !== B.p && B.p >= 0; B.p = p;
-  const at = BOOK_AT[B.key], end = p + 1 < B.starts.length ? B.starts[p + 1] : Infinity;
-  if (!(at >= B.starts[p] && at < end)) BOOK_AT[B.key] = B.starts[p];   // a heading chosen in the contents stays the place to keep
-  if (how.still) B.track.style.transition = 'none';
-  B.track.style.transform = 'translateX(calc(' + (-p) + ' * (100% + var(--bk-gap))))';
-  B.pages.forEach((x, j) => { x.inert = j !== p; });
-  bookFit(md); bookBar(md);
-  if (how.still){ void B.track.offsetWidth; B.track.style.transition = ''; }
-  bookToc(false);
-  if (moved && !how.noScroll){   // the new page starts at the top of the screen
-    const pad = bookInsets().top + 8, top = md.getBoundingClientRect().top;
-    if (Math.abs(top - pad) > 4) window.scrollTo({top:Math.max(0, top + window.scrollY - pad), behavior:calm() || how.still ? 'auto' : 'smooth'});
-  }
+
+/* the reader on the screen */
+function rdEl(){
+  let r = $('#reader'); if (r) return r;
+  document.body.insertAdjacentHTML('beforeend', '<div id="reader" class="rd" hidden lang="pl" role="dialog" aria-modal="true" aria-label="Czytnik notatek">' +
+    '<div class="rd-stage" id="rdstage"></div>' +
+    '<div class="rd-top"><button class="icon-btn" data-act="rdclose" aria-label="Zamknij czytnik">' + icon('x') + '</button><div class="rd-ttl" id="rdttl"></div>' +
+      '<button class="icon-btn" data-act="rdtoc" aria-label="Spis treści" aria-expanded="false">' + icon('list') + '</button><button class="icon-btn rd-aab" data-act="rdaa" aria-label="Wygląd strony" aria-expanded="false">Aa</button></div>' +
+    '<div class="rd-bot"><input type="range" id="rdsl" min="1" max="1" step="1" value="1" aria-label="Strona"><label class="rd-pg">Strona <input id="rdin" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" aria-label="Numer strony – wpisz i zatwierdź"> z <b id="rdn"></b></label></div>' +
+    '<div class="rd-sheet" id="rdaa" hidden><div class="rd-fs"><button class="btn sec" data-act="rdfs" data-d="-1" aria-label="Mniejsze litery"><span style="font-size:14px">A</span></button><span id="rdfsv"></span><button class="btn sec" data-act="rdfs" data-d="1" aria-label="Większe litery"><span style="font-size:22px">A</span></button></div>' +
+      '<div class="rd-themes">' + Object.keys(RD_THEMES).map(k => '<button class="rd-th t-' + k + '" data-act="rdtheme" data-t="' + k + '">' + RD_THEMES[k] + '</button>').join('') + '</div></div>' +
+    '<div class="rd-sheet rd-toc" id="rdtoc" hidden></div>' +
+    '</div>');
+  r = $('#reader');
+  rdWire($('#rdstage'));
+  const sl = $('#rdsl');
+  sl.addEventListener('input', () => rdJump(+sl.value - 1, true));
+  const inp = $('#rdin');
+  inp.addEventListener('focus', () => setTimeout(() => { try { inp.select(); } catch {} }, 0));
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); inp.blur(); } else if (ev.key === 'Escape'){ inp.value = RD.p + 1; inp.blur(); } ev.stopPropagation(); });
+  inp.addEventListener('blur', () => {
+    const want = parseInt(inp.value.replace(/\D/g, ''), 10), n = RD.pages ? RD.pages.length : 0;
+    if (!want || want === RD.p + 1){ inp.value = RD.p + 1; return; }
+    if (want > n) toast('Notatki mają ' + n + ' ' + plural(n, 'stronę', 'strony', 'stron') + ' – otwieram ostatnią');
+    rdJump(want - 1);
+  });
+  r.addEventListener('toggle', ev => { if (ev.target.matches && ev.target.matches('details') && RD.open) rdLayout(); }, true);   // an opened answer gets room: pages are made again
+  return r;
 }
-// the book is as high as the page being read (an opened "Sprawdź się" answer makes it grow)
-function bookFit(md){ const B = md._bk; if (B && B.pages) md.style.height = B.pages[B.p].offsetHeight + 'px'; }
-function bookBar(md){
-  const B = md._bk, bar = md.nextElementSibling; if (!bar || !bar.matches('.bk-bar')) return;
-  const inp = bar.querySelector('.bk-in'); if (document.activeElement !== inp) inp.value = B.p + 1;
-  bar.querySelectorAll('.bk-nav').forEach(b => { const off = b.dataset.d < 0 ? B.p === 0 : B.p === B.pages.length - 1; b.classList.toggle('off', off); b.setAttribute('aria-disabled', String(off)); });
+function readerOpen(L){
+  if (!L) return;
+  const r = rdEl(), tab = rdTab(L);
+  Object.assign(RD, {open:true, lid:L.id, tab, key:rdKey(L, tab), src:rdSource(L, tab), p:0, at:(rdMarkGet(rdKey(L, tab)) || {b:0}).b, turn:null});
+  $('#rdttl').textContent = L.topic || L.course;
+  r.className = 'rd th-' + rdTheme(); r.hidden = false;
+  document.documentElement.classList.add('rd-open');
+  r.classList.add('ui');   // the bars are shown at first, so it is clear how to close; the first turn hides them
+  rdLayout();
+  requestAnimationFrame(() => r.classList.add('in'));
+  haptic();
 }
-function bookShow(el){
-  const pg = el && el.closest && el.closest('.bk-page'), md = pg && pg.closest('.md.book');
-  if (!md || !md._bk.pages) return;
-  const i = md._bk.pages.indexOf(pg); if (i >= 0 && i !== md._bk.p) bookGo(md, i, {still:true, noScroll:true});
+function readerClose(){
+  const r = $('#reader'); if (!r || !RD.open) return;
+  rdTurnStop(true);
+  RD.open = false; r.classList.remove('in', 'ui');
+  document.documentElement.classList.remove('rd-open');
+  rdSheet(null);
+  setTimeout(() => { if (!RD.open){ r.hidden = true; $('#rdstage').replaceChildren(); RD.pages = null; } }, calm() ? 0 : 260);
+  if (VIEW.name === 'lecture'){ const b = document.querySelector('[data-act=read]'); if (b) b.outerHTML = readBtn(LECT.find(l => l.id === RD.lid)); }
 }
-function bookJump(v){
-  const md = bookMd(); if (!md) return;
-  const B = md._bk, n = B.pages.length, want = parseInt(String(v).replace(/\D/g, ''), 10);
-  if (!want){ bookBar(md); return; }
-  if (want > n) toast('Notatki mają ' + n + ' ' + plural(n, 'stronę', 'strony', 'stron') + ' – otwieram ostatnią');
-  bookGo(md, want - 1); bookBar(md);
+function rdLayout(){
+  const stage = $('#rdstage'); if (!stage) return;
+  rdTurnStop(true);
+  const r = $('#reader');
+  r.style.setProperty('--rd-fs', rdFs() + 'px');
+  stage.replaceChildren();
+  const pages = [];
+  const starts = rdPaginate(RD.src, () => {
+    const pg = document.createElement('div'); pg.className = 'rd-page';
+    pg.innerHTML = '<div class="rd-run"></div><div class="rd-body md"></div><div class="rd-num"></div>';
+    stage.append(pg); pages.push(pg); return pg.querySelector('.rd-body');
+  });
+  // section on top: the heading the page starts in (none on the first page)
+  const head = []; let cur = '';
+  RD.src.forEach((el, i) => { if (el.matches && el.matches('h1,h2,h3') && !el.closest('.rd-title')) cur = el.textContent.replace(/\s+/g, ' ').trim(); head[i] = cur; });
+  pages.forEach((pg, i) => {
+    const first = pg.querySelector('.rd-body').firstElementChild, own = first && first.matches('h2,h3') ? '' : head[starts[i]] || '';
+    pg.querySelector('.rd-run').textContent = i ? own : '';
+    pg.querySelector('.rd-num').textContent = i + 1;
+    pg.setAttribute('aria-label', 'Strona ' + (i + 1) + ' z ' + pages.length);
+  });
+  RD.pages = pages; RD.starts = starts; RD_DIM = stage.clientWidth + 'x' + stage.clientHeight;
+  let p = 0; starts.forEach((s, i) => { if (s <= RD.at) p = i; });
+  const sl = $('#rdsl'); sl.max = pages.length; $('#rdn').textContent = pages.length;
+  rdShow(p);
+  $('#rdfsv').textContent = rdFs() + ' pt';
+  document.querySelectorAll('.rd-th').forEach(b => b.classList.toggle('on', b.dataset.t === rdTheme()));
 }
-function bookToc(show){
-  const md = bookMd(), bar = md && md.nextElementSibling; if (!bar || !bar.matches('.bk-bar')) return;
-  const box = bar.querySelector('.bk-toc'), btn = bar.querySelector('.bk-tocb');
-  if (show === undefined) show = box.hidden;
-  if (!show){ box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
-  const B = md._bk, items = [];
-  B.pages.forEach((pg, j) => pg.querySelectorAll('h1,h2,h3').forEach(h => {
+function rdShow(p){
+  RD.p = Math.max(0, Math.min(RD.pages.length - 1, p));
+  RD.pages.forEach((pg, i) => { pg.hidden = i !== RD.p; pg.className = 'rd-page'; pg.style.clipPath = ''; pg.inert = i !== RD.p; });
+  const at = RD.at, end = RD.p + 1 < RD.starts.length ? RD.starts[RD.p + 1] : Infinity;
+  if (!(at >= RD.starts[RD.p] && at < end)) RD.at = RD.starts[RD.p];   // a heading chosen in the contents stays the place to keep
+  rdMarkSet(RD.key, RD.at);
+  $('#rdsl').value = RD.p + 1;
+  const inp = $('#rdin'); if (document.activeElement !== inp) inp.value = RD.p + 1;
+  if (!$('#rdtoc').hidden) rdTocFill();
+}
+// a jump (slider, typed number, contents): no curl, a short fade
+function rdJump(p, quick){
+  if (!RD.pages) return; rdTurnStop(true);
+  p = Math.max(0, Math.min(RD.pages.length - 1, p)); if (p === RD.p) return;
+  rdShow(p);
+  if (!quick && !calm()){ const pg = RD.pages[RD.p]; pg.classList.add('fade'); setTimeout(() => pg.classList.remove('fade'), 260); }
+}
+function rdSheet(which){
+  ['rdaa', 'rdtoc'].forEach(id => { const s = $('#' + id); if (!s) return; s.hidden = id !== which; });
+  document.querySelectorAll('#reader [data-act=rdaa],#reader [data-act=rdtoc]').forEach(b => b.setAttribute('aria-expanded', String('rd' + b.dataset.act.slice(2) === which)));
+  if (which === 'rdtoc') rdTocFill();
+}
+function rdTocFill(){
+  const box = $('#rdtoc'), items = [];
+  RD.pages.forEach((pg, j) => pg.querySelectorAll('.rd-body h1, .rd-body h2, .rd-body h3').forEach(h => {
+    if (h.closest('.rd-title')) return;
     const t = h.textContent.replace(/\s+/g, ' ').trim(), last = items[items.length - 1];
-    if (t && !(last && last.t === t)) items.push({t, p:j, l:h.tagName === 'H3' ? 3 : 2, s:B.src.indexOf(h)});
+    if (t && !(last && last.t === t)) items.push({t, p:j, l:h.tagName === 'H3' ? 3 : 2, s:RD.src.indexOf(h)});
   }));
-  let cur = -1; items.forEach((x, j) => { if (x.p <= B.p) cur = j; });
-  box.innerHTML = (items.length ? '<div class="bk-toc-h">Spis treści</div>' + items.map((x, j) => '<button class="bk-ti l' + x.l + (j === cur ? ' on' : '') + '" data-act="bkgo" data-p="' + x.p + '" data-s="' + x.s + '"><span>' + esc(x.t) + '</span><b>' + (x.p + 1) + '</b></button>').join('') : '<p class="bk-toc-h">W tych notatkach nie ma nagłówków.</p>') +
-    '<button class="btn sec sm" data-act="bkmode" data-m="scroll">' + icon('list') + 'Czytaj ciągiem, bez stron</button>';
-  box.hidden = false; btn.setAttribute('aria-expanded', 'true');
-  const on = box.querySelector('.bk-ti.on'); if (on) on.scrollIntoView({block:'nearest'});
+  let cur = -1; items.forEach((x, j) => { if (x.p <= RD.p) cur = j; });
+  box.innerHTML = '<div class="rd-toc-h">Spis treści</div>' + (items.length ? items.map((x, j) => '<button class="rd-ti l' + x.l + (j === cur ? ' on' : '') + '" data-act="rdgo" data-p="' + x.p + '" data-s="' + x.s + '"><span>' + esc(x.t) + '</span><b>' + (x.p + 1) + '</b></button>').join('') : '<p class="rd-toc-h">W tych notatkach nie ma nagłówków.</p>');
+  const on = box.querySelector('.rd-ti.on'); if (on) on.scrollIntoView({block:'center'});
 }
-// swipe left or right to turn; up and down still scroll the screen. A wide table scrolls sideways on its own.
-function bookWire(md){
-  if (md._bkWired) return; md._bkWired = true;
-  let s = null;
-  const shift = (B, dx) => { B.track.style.transform = 'translateX(calc(' + (-B.p) + ' * (100% + var(--bk-gap)) + ' + Math.round(dx) + 'px))'; };
-  md.addEventListener('touchstart', e => {
-    const B = md._bk; s = null; if (!B || !B.pages || e.touches.length !== 1) return;
-    const w = e.target.closest && e.target.closest('.ntab-w'); if (w && w.scrollWidth > w.clientWidth + 2) return;
-    s = {x:e.touches[0].clientX, y:e.touches[0].clientY, t:Date.now(), on:false, dx:0};
-  }, {passive:true});
-  md.addEventListener('touchmove', e => {
-    if (!s) return; const B = md._bk, dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
-    if (!s.on){
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      if (Math.abs(dy) > Math.abs(dx) * .8){ s = null; return; }
-      s.on = true; B.track.style.transition = 'none';
-    }
-    if (e.cancelable) e.preventDefault();
-    const edge = (B.p === 0 && dx > 0) || (B.p === B.pages.length - 1 && dx < 0);
-    s.dx = edge ? dx / 3 : dx; shift(B, s.dx);
-  }, {passive:false});
-  const end = () => {
-    const st = s; s = null; if (!st || !st.on) return;
-    const B = md._bk; B.track.style.transition = '';
-    const far = Math.abs(st.dx) > md.clientWidth * .22 || (Math.abs(st.dx) > 30 && Date.now() - st.t < 300);
-    bookGo(md, B.p + (far ? (st.dx < 0 ? 1 : -1) : 0));
-  };
-  md.addEventListener('touchend', end); md.addEventListener('touchcancel', end);
-}
-document.addEventListener('toggle', ev => { const md = ev.target.closest && ev.target.closest('.md.book'); if (md) bookFit(md); }, true);
-document.addEventListener('click', ev => { const t = document.querySelector('.bk-toc:not([hidden])'); if (t && !(ev.target.closest && ev.target.closest('.bk-bar'))) bookToc(false); }, true);
-document.addEventListener('keydown', ev => {
-  const t = ev.target;
-  if (t.classList && t.classList.contains('bk-in')){
-    if (ev.key === 'Enter'){ ev.preventDefault(); t.blur(); }   // leaving the field opens the page (focusout below)
-    else if (ev.key === 'Escape'){ const md = bookMd(); if (md) t.value = md._bk.p + 1; t.blur(); }
-    return;
+
+/* the page curl: the turning page is cut along a fold line, the part beyond it is mirrored over the page as its back
+   (paper colour, the text faintly showing through), with shadows along the fold. The fold is the perpendicular
+   bisector between the page corner and the point the corner is pulled to. */
+function rdCut(pts, M, n, keepPos){
+  const s = P => ((P[0] - M[0]) * n[0] + (P[1] - M[1]) * n[1]) * (keepPos ? 1 : -1), out = [];
+  for (let i = 0; i < pts.length; i++){
+    const A = pts[i], B = pts[(i + 1) % pts.length], sa = s(A), sb = s(B);
+    if (sa >= 0) out.push(A);
+    if ((sa >= 0) !== (sb >= 0)){ const k = sa / (sa - sb); out.push([A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k]); }
   }
-  if (ev.key === 'Escape') bookToc(false);
-  if ((ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || ev.altKey || ev.ctrlKey || ev.metaKey || VIEW.name !== 'lecture') return;
-  if (t.closest && t.closest('input, textarea, select, [contenteditable], .ntab-w')) return;
-  const md = bookMd(); if (md){ ev.preventDefault(); bookGo(md, md._bk.p + (ev.key === 'ArrowRight' ? 1 : -1)); }
-});
-document.addEventListener('focusin', ev => { if (ev.target.classList && ev.target.classList.contains('bk-in')) setTimeout(() => { try { ev.target.select(); } catch {} }, 0); });
-document.addEventListener('focusout', ev => { if (ev.target.classList && ev.target.classList.contains('bk-in')){ const md = bookMd(); if (md && ev.target.value !== String(md._bk.p + 1)) bookJump(ev.target.value); } });
-let BOOK_RT = 0;
+  return out.length < 3 ? 'polygon(0 0,0 0,0 0)' : 'polygon(' + out.map(p => p[0].toFixed(1) + 'px ' + p[1].toFixed(1) + 'px').join(',') + ')';
+}
+function rdTurnBegin(dir, cy){
+  const ti = dir > 0 ? RD.p : RD.p - 1, ui = dir > 0 ? RD.p + 1 : RD.p;
+  if (!RD.pages || ti < 0 || ui >= RD.pages.length) return null;
+  const stage = $('#rdstage'), w = stage.clientWidth, h = stage.clientHeight;
+  const turn = RD.pages[ti], under = RD.pages[ui];
+  RD.pages.forEach(pg => { pg.hidden = pg !== turn && pg !== under; pg.inert = true; });
+  turn.className = 'rd-page turn'; under.className = 'rd-page under';
+  const mk = cls => { const d = document.createElement('div'); d.className = cls; stage.append(d); return d; };
+  const flap = document.createElement('div'), ghost = turn.cloneNode(true); ghost.className = 'rd-ghost'; ghost.removeAttribute('aria-label'); ghost.inert = true; flap.className = 'rd-flap'; flap.append(ghost, Object.assign(document.createElement('div'), {className:'rd-sh rd-sh-flap'}));
+    const wrap = mk('rd-flapw'); wrap.append(flap);
+  const shw = cls => { const c = mk('rd-shw'); c.append(Object.assign(document.createElement('div'), {className:'rd-sh ' + cls})); return c; };
+  const T = {dir, ti, ui, turn, under, flap, wrap, cast:shw('rd-sh-cast'), bend:shw('rd-sh-bend'), w, h, cy:cy === undefined ? h : cy, t:dir > 0 ? 0 : 1, dy:0};
+  RD.turn = T; rdCurl(T);
+  return T;
+}
+function rdCurl(T){
+  const {w, h, cy, t} = T, diag = Math.hypot(w, h);
+  const side = cy > h * .66 ? 1 : cy < h * .34 ? -1 : 0;   // a corner lifts while it turns; from the middle the fold stays upright
+  const C = [w, cy], F = [w - 2 * w * t, cy - side * Math.sin(Math.PI * t) * h * .12 + T.dy * (1 - t)];
+  const dx = C[0] - F[0], dy = C[1] - F[1], d = Math.hypot(dx, dy);
+  if (t <= .001 || d < .5){ T.turn.style.clipPath = ''; T.flap.style.visibility = T.cast.style.visibility = T.bend.style.visibility = 'hidden'; return; }
+  T.flap.style.visibility = T.cast.style.visibility = T.bend.style.visibility = '';
+  const n = [dx / d, dy / d], M = [(C[0] + F[0]) / 2, (C[1] + F[1]) / 2], rect = [[0, 0], [w, 0], [w, h], [0, h]];
+  const keep = rdCut(rect, M, n, false), fold = rdCut(rect, M, n, true);
+  T.turn.style.clipPath = keep; T.bend.style.clipPath = keep; T.cast.style.clipPath = fold;
+  // reflection across the fold line: x' = x − 2((x − M)·n)n
+  const a = 1 - 2 * n[0] * n[0], b = -2 * n[0] * n[1], e = 1 - 2 * n[1] * n[1], k = 2 * (M[0] * n[0] + M[1] * n[1]);
+  T.flap.style.transform = 'matrix(' + [a, b, b, e, k * n[0], k * n[1]].map(v => v.toFixed(5)).join(',') + ')';
+  T.flap.style.clipPath = fold;
+  const ang = Math.atan2(n[1], n[0]) * 180 / Math.PI - 90, strip = (el, flip) => { el.style.width = (2 * diag) + 'px'; el.style.transform = 'translate(' + M[0].toFixed(1) + 'px,' + M[1].toFixed(1) + 'px) rotate(' + (ang + (flip ? 180 : 0)).toFixed(2) + 'deg) translateX(-50%)'; };
+  const sh = Math.sin(Math.PI * Math.min(1, t * 1.15));
+  strip(T.flap.lastChild, false); strip(T.cast.firstChild, false); strip(T.bend.firstChild, true);
+  T.cast.style.opacity = sh.toFixed(3); T.bend.style.opacity = (sh * .8).toFixed(3); T.flap.lastChild.style.opacity = (.55 + .45 * sh).toFixed(3);
+}
+function rdTurnEnd(T, done){
+  T.wrap.remove(); T.cast.remove(); T.bend.remove();
+  RD.turn = null;
+  rdShow(done ? (T.dir > 0 ? T.ui : T.ti) : (T.dir > 0 ? T.ti : T.ui));
+  if (done && !calm()) haptic();
+}
+// glide t to its end (1 = turned, 0 = lying flat); a tap uses a slow-in-slow-out curve, a released finger a slowing one
+function rdAnimate(T, to, how){
+  const from = T.t, dy0 = T.dy, dist = Math.abs(to - from);
+  if (calm() || dist < .001){ T.t = to; rdTurnEnd(T, (T.dir > 0) === (to === 1)); return; }
+  const dur = how === 'tap' ? 720 : 300 + 420 * dist, t0 = performance.now();
+  const ease = how === 'tap' ? (x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2) : (x => 1 - Math.pow(1 - x, 3));
+  T.anim = true;
+  const step = now => {
+    if (RD.turn !== T) return;
+    const x = Math.min(1, (now - t0) / dur), e = ease(x);
+    T.t = from + (to - from) * e; T.dy = dy0 * (1 - e); rdCurl(T);
+    if (x < 1) T.raf = requestAnimationFrame(step); else rdTurnEnd(T, (T.dir > 0) === (to === 1));
+  };
+  T.raf = requestAnimationFrame(step);
+}
+// a turn still moving is finished at once (a quick second tap goes on from the next page)
+function rdTurnStop(){ const T = RD.turn; if (!T) return; cancelAnimationFrame(T.raf); const done = T.anim ? (T.dir > 0 ? T.target === 1 : T.target === 0) : false; rdTurnEnd(T, done); }
+function rdFlip(dir){
+  if (RD.turn) rdTurnStop();
+  const T = rdTurnBegin(dir); if (!T){ if (dir > 0 && RD.pages && RD.p === RD.pages.length - 1) toast('To ostatnia strona', 1400); return; }
+  $('#reader').classList.remove('ui'); rdSheet(null);
+  T.target = dir > 0 ? 1 : 0; rdAnimate(T, T.target, 'tap');
+}
+function rdWire(stage){
+  let s = null;
+  stage.addEventListener('pointerdown', ev => {
+    if (ev.button > 0 || ev.target.closest('button, a, summary, input')) return;
+    if (RD.turn) rdTurnStop();
+    s = {x:ev.clientX, y:ev.clientY, t:performance.now(), id:ev.pointerId, T:null, lx:ev.clientX, lt:performance.now(), v:0};
+  });
+  stage.addEventListener('pointermove', ev => {
+    if (!s || ev.pointerId !== s.id) return;
+    const dx = ev.clientX - s.x, dy = ev.clientY - s.y, r = stage.getBoundingClientRect();
+    if (!s.T){
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+      const y = ev.clientY - r.top, cy = y > r.height * .7 ? r.height : y < r.height * .25 ? 0 : y;   // grabbed near a corner: a corner curl
+      s.T = rdTurnBegin(dx < 0 ? 1 : -1, cy); if (!s.T){ s = null; return; }
+      try { stage.setPointerCapture(ev.pointerId); } catch {}
+      $('#reader').classList.remove('ui'); rdSheet(null);
+    }
+    const T = s.T, now = performance.now();
+    s.v = (ev.clientX - s.lx) / Math.max(1, now - s.lt); s.lx = ev.clientX; s.lt = now;
+    const pull = 1.5 * dx / (2 * T.w);
+    T.t = Math.max(0, Math.min(1, T.dir > 0 ? -pull : 1 - pull)); T.dy = Math.max(-T.h * .3, Math.min(T.h * .3, dy)); rdCurl(T);
+  });
+  const up = ev => {
+    if (!s || ev.pointerId !== s.id) return;
+    const st = s; s = null;
+    if (st.T){
+      const T = st.T, fling = Math.abs(st.v) > .35;
+      const done = T.dir > 0 ? (fling ? st.v < 0 : T.t > .3) : (fling ? st.v > 0 : T.t < .7);
+      T.target = done ? (T.dir > 0 ? 1 : 0) : (T.dir > 0 ? 0 : 1);
+      rdAnimate(T, T.target, 'release'); return;
+    }
+    if (ev.type === 'pointercancel' || Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 10 || performance.now() - st.t > 600) return;
+    const r = stage.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width;
+    if (x > .7) rdFlip(1); else if (x < .3) rdFlip(-1);
+    else { const R = $('#reader'); rdSheet(null); R.classList.toggle('ui'); }
+  };
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+}
+document.addEventListener('keydown', ev => {
+  if (!RD.open || (ev.target.matches && ev.target.matches('input, textarea'))) return;
+  if (ev.key === 'ArrowRight' || ev.key === ' ' || ev.key === 'PageDown'){ ev.preventDefault(); rdFlip(1); }
+  else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp'){ ev.preventDefault(); rdFlip(-1); }
+  else if (ev.key === 'Escape'){ ev.preventDefault(); if (!$('#rdaa').hidden || !$('#rdtoc').hidden) rdSheet(null); else readerClose(); }
+}, true);
+let RD_RT = 0, RD_DIM = '';
 window.addEventListener('resize', () => {
-  clearTimeout(BOOK_RT);
-  BOOK_RT = setTimeout(() => {
-    if (VIEW.name !== 'lecture' || document.activeElement && document.activeElement.classList.contains('bk-in')) return;   // the keyboard opening is not a new page size
-    const md = $('.paper .md[data-book]'); if (!md) return;
-    const B = md._bk; if (B && B.pages && md.clientWidth === B.w && Math.abs(bookH() - B.H) < 80) return;
-    bookInit();
+  clearTimeout(RD_RT);
+  RD_RT = setTimeout(() => {
+    if (!RD.open || document.activeElement === $('#rdin')) return;
+    const st = $('#rdstage'), dim = st.clientWidth + 'x' + st.clientHeight; if (dim === RD_DIM) return; RD_DIM = dim; rdLayout();
   }, 250);
 });
+// "Czytaj" under the lecture title; "Czytaj dalej · s. N" when there is a bookmark further on
+function readBtn(L){
+  if (!L) return '';
+  const m = rdMarkGet(rdKey(L, rdTab(L)));
+  return '<button class="btn pri" data-act="read" data-id="' + esc(L.id) + '">' + icon('book') + (m && m.b > 0 ? 'Czytaj dalej' : 'Czytaj') + '</button>';
+}
 
 /* ---------- photos taken during the lecture ---------- */
 const PHOTO_CACHE = Object.create(null);
@@ -5421,7 +5555,7 @@ function uiStudy(L, msgOnly){
   const p = $('#studyprog'), b = $('#studybar');
   if (p) p.textContent = 'Temat ' + Math.min(done + 1, n) + ' z ' + n + (cur && cur.title ? ': ' + cur.title : '');
   if (b) b.style.width = Math.round(done / n * 100) + '%';
-  const md = $('#studymd'); if (md && studyReady(L)){ md.innerHTML = studyHtml(L); bookify(md, bookKey(L)); }
+  const md = $('#studymd'); if (md && studyReady(L)) md.innerHTML = studyHtml(L);
   else if (!md && studyReady(L)) render();
 }
 /* ---------- showing the study notes ---------- */
@@ -5590,7 +5724,7 @@ let PRESSED = null;
 document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-haptic]')) return; PRESSED = ev.target.closest && ev.target.closest('button'); setTimeout(() => { PRESSED = null; }, 400); }, true);
 // A firm press: the button goes down at once and comes back with a little overshoot. Done here and not with :active,
 // because a quick tap on the iPhone keeps :active for a few milliseconds and the press would not be seen at all.
-const PRESS_SEL = '.lv-seg button,.lv-filter button,.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary,.bk-ti';
+const PRESS_SEL = '.lv-seg button,.lv-filter button,.streak-row,.ach-pop,.btn,.btn-rec,.back,.icon-btn,.entry,.chip,.ltool,.menu-item,.seg button,.mode-seg button,.mode-tile,.mx-q:not(.ok),.mx-a:not(.ok),.src-chip,.cal-d,button.tseg,.jump,.qp-row,details>summary,.rd-th,.rd-ti';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let PRESS = null;
 document.addEventListener('pointerdown', ev => {
@@ -5620,6 +5754,7 @@ new MutationObserver(ms => { for (const m of ms){ const t = m.target; if (!(t in
   .observe(document.getElementById('app'), {subtree:true, attributes:true, attributeFilter:['disabled']});
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, L = b.dataset.id && LECT.find(l => l.id === b.dataset.id);
+  if (RD.open && act === 'jump' && b.closest('#reader')) readerClose();   // the transcript is on the lecture screen
   if (b.classList.contains('menu-item') && L && LTOOL[L.id] === 'more') toggleTool(L, 'more');   // a choice from the menu closes it
   if (act === 'theme'){ haptic(); if (window.THEME) THEME.set(b.dataset.t); }
   else if (act === 'themetoggle'){ haptic(); if (window.THEME){ THEME.set(themeShown() === 'dark' ? 'light' : 'dark'); toast(themeShown() === 'dark' ? 'Tryb ciemny' : 'Tryb jasny', 1600); } }
@@ -5743,14 +5878,13 @@ document.addEventListener('click', async ev => {
   else if (act === 'studyredo' && L){ if (confirm('Opracować ten wykład do nauki od nowa? Obecna wersja „Do nauki” zostanie zastąpiona.')){ delete L.study; await DB.put(L); makePlan(L); } }
   else if (act === 'ltool' && L) toggleTool(L, b.dataset.t);
   else if (act === 'stab' && L){ STUDY_TAB[L.id] = b.dataset.t; render(); }
-  else if (act === 'bkturn'){ const md = bookMd(); if (md && b.getAttribute('aria-disabled') !== 'true') bookGo(md, md._bk.p + (+b.dataset.d)); }
-  else if (act === 'bktoc') bookToc();
-  else if (act === 'bkgo'){ const md = bookMd(); if (md){ bookGo(md, +b.dataset.p); if (+b.dataset.s >= 0) BOOK_AT[md._bk.key] = +b.dataset.s; } }   // the heading itself is the place to keep
-  else if (act === 'bkmode'){
-    CFG.readMode = b.dataset.m === 'scroll' ? 'scroll' : 'book'; saveCfg(); RENDER_STILL = true; render();
-    const md = $('.paper .md[data-book]'); if (md) window.scrollTo({top:Math.max(0, md.getBoundingClientRect().top + window.scrollY - bookInsets().top - 8)});
-    toast(bookOn() ? 'Notatki stronami' : 'Notatki ciągiem', 1600);
-  }
+  else if (act === 'read' && L) readerOpen(L);
+  else if (act === 'rdclose') readerClose();
+  else if (act === 'rdtoc') rdSheet($('#rdtoc').hidden ? 'rdtoc' : null);
+  else if (act === 'rdaa') rdSheet($('#rdaa').hidden ? 'rdaa' : null);
+  else if (act === 'rdfs'){ const i = RD_FS.indexOf(rdFs()), j = Math.max(0, Math.min(RD_FS.length - 1, i + (+b.dataset.d))); if (j !== i){ CFG.rdFs = RD_FS[j]; saveCfg(); rdLayout(); } }
+  else if (act === 'rdtheme' && Object.hasOwn(RD_THEMES, b.dataset.t)){ CFG.rdTheme = b.dataset.t; saveCfg(); const r = $('#reader'); Object.keys(RD_THEMES).forEach(k => r.classList.toggle('th-' + k, k === b.dataset.t)); document.querySelectorAll('.rd-th').forEach(x => x.classList.toggle('on', x === b)); }
+  else if (act === 'rdgo'){ rdSheet(null); $('#reader').classList.remove('ui'); if (+b.dataset.s >= 0) RD.at = +b.dataset.s; rdJump(+b.dataset.p); rdMarkSet(RD.key, RD.at); }
   else if (act === 'src' && L) openSource(L, +b.dataset.r);
   else if (act === 'srcclose') $('#srcpanel').hidden = true;
   else if (act === 'matadd'){ if ((MAT_PENDING && MAT_PENDING.busy) || (ISAP && ISAP.busy)) return; MAT_PENDING = null; ISAP = null; MAT_ASK = {course:b.dataset.c, lid:b.dataset.lid || ''}; const f = $('#matf'); f.value = ''; f.click(); }
@@ -6141,7 +6275,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.68';
+const APP_VERSION = '2026-12-08.69';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
