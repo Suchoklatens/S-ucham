@@ -119,6 +119,8 @@ async def main():
         await page.select_option('#np0', other); await page.wait_for_timeout(150)
         ok('the same presentation twice: a message and "Dodaj" off', 'tę samą prezentację' in await page.inner_text('#notespanel') and not await page.locator('[data-act=notesgo]').is_enabled())
         await page.select_option('#np0', await page.evaluate("MATS.find(m => /wykład 2/.test(m.name)).id")); await page.wait_for_timeout(150)
+        ok('two parts: "Jedne notatki" is the default (v.66)', await page.evaluate("NOTESIMP.mode") == 'one')
+        await page.click('[data-act=notesmode][data-m=each]'); await page.wait_for_timeout(150)      # this test is about the per-presentation mode
         await page.click('[data-act=notesgo]'); await page.wait_for_function("!NOTESIMP", timeout=20000); await page.wait_for_timeout(300)
         toast = await page.inner_text('#toast')
         ok('added to both entries, nothing sent to a model', calls == [] and 'bez AI do 2 wpisów' in toast, [calls, toast])

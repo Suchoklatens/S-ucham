@@ -1058,7 +1058,7 @@ function deckPanel(){
   const D = DECK, courses = Object.keys(CFG.courses), dis = D.busy ? ' disabled' : '';
   const pics = D.files.filter(f => f.r && f.r.need.length), nPic = pics.reduce((a, f) => a + f.r.need.length, 0);
   const rows = D.files.map((f, i) => '<div class="mat"><span class="mat-ic">' + icon('slides') + '</span><div class="mat-main"><div class="mat-name">' + esc(f.name) + '</div><div class="mat-meta">' +
-    esc(f.err ? 'Pominięta: ' + f.err : f.r ? (f.r.pages.length + ' ' + plural(f.r.pages.length, 'slajd', 'slajdy', 'slajdów') + (f.r.need.length ? ' · ' + (f.r.scan ? 'same obrazy' : f.r.need.length + ' z obrazów') : '')) : (f.file.size < 1048576 ? Math.max(1, Math.round(f.file.size / 1024)) + ' kB' : (f.file.size / 1048576).toFixed(1).replace('.', ',') + ' MB')) +
+    esc(f.err ? 'Pominięta: ' + f.err : f.notes ? 'Notatki do tych prezentacji – wczytam je po dodaniu prezentacji' : f.r ? (f.r.pages.length + ' ' + plural(f.r.pages.length, 'slajd', 'slajdy', 'slajdów') + (f.r.need.length ? ' · ' + (f.r.scan ? 'same obrazy' : f.r.need.length + ' z obrazów') : '')) : (f.file.size < 1048576 ? Math.max(1, Math.round(f.file.size / 1024)) + ' kB' : (f.file.size / 1048576).toFixed(1).replace('.', ',') + ' MB')) +
     '</div></div>' + (D.busy ? '' : '<button class="icon-btn sm" data-act="deckdrop" data-i="' + i + '" aria-label="Usuń z listy">' + icon('x') + '</button>') + '</div>').join('');
   let ask = '';
   if (D.ask && pics.length){
@@ -1087,12 +1087,13 @@ async function deckStart(){
   if (!D.files.length){ DECK = null; render(); return; }
   D.busy = true; D.err = ''; render();
   for (const f of D.files){
-    if (f.r || f.err) continue;
+    if (f.r || f.err || f.notes) continue;
     deckMsg('Czytam „' + f.name + '”…');
+    try { const t = await notesFromPdf(f.file); if (t){ f.notes = t; continue; } } catch {}      // the notes for these presentations, not a presentation
     try { f.r = await readMaterial(f.file, 'slides', (n, tot) => deckMsg('Czytam „' + f.name + '”: slajd ' + n + ' z ' + tot + '…')); }
     catch (e){ f.err = (e && e.message) || String(e); }
   }
-  if (!D.files.some(f => f.r)){ D.busy = false; D.err = 'Żadnej z tych prezentacji nie udało się odczytać.'; render(); return; }
+  if (!D.files.some(f => f.r || f.notes)){ D.busy = false; D.err = 'Żadnej z tych prezentacji nie udało się odczytać.'; render(); return; }
   if (D.files.some(f => f.r && f.r.need.length)){ D.busy = false; D.ask = true; D.msg = ''; render(); const a = $('#deckask'); if (a) a.scrollIntoView({block:'center', behavior:'smooth'}); return; }
   await deckCreate(D, false);
 }
@@ -1121,6 +1122,15 @@ async function deckCreate(D, pics){
   }
   sortLect(); DECK = null;
   for (const k of Object.keys(STT_TERMS)) delete STT_TERMS[k];
+  const nf = D.files.find(f => f.notes);
+  if (nf){      // the notes go straight to the panel on the subject screen, as after "Wczytaj gotowe notatki"
+    NOTESIMP = {course, lid:'', pending:true};
+    await notesOpen(NOTESIMP, nf.notes, nf.file.name);
+    go('course', course);
+    toast((made.length ? 'Dodano ' + made.length + ' ' + plural(made.length, 'prezentację', 'prezentacje', 'prezentacji') + '. ' : '') + '„' + nf.name + '” to notatki – sprawdź, jak je dodać.', 6000);
+    const el = $('#notespanel'); if (el) el.scrollIntoView({block:'start', behavior:'smooth'});
+    return;
+  }
   if (!made.length){ render(); toast('Nic nie dodałem', 3000); return; }
   const tail = skipped ? ' Pominięte: ' + skipped + '.' : '';
   if (made.length === 1){ go('lecture', made[0].id); toast('Dodano prezentację. Stuknij „Opracuj do nauki”, żeby zrobić z niej notatki.' + tail, 5000); }
@@ -1175,10 +1185,25 @@ function parseNotes(text){
   }).filter(s => s.topics.length);
 }
 const numIn = t => (fold(t).match(/(?:konwersatorium|wyklad|wykład|zajecia|cwiczenia|nr|cz\.?|czesc|lekcja|temat)\s*(?:nr\.?\s*)?(\d{1,3})\b/) || fold(t).match(/(?:^|[^\d.,])(\d{1,2})(?:[^\d.,]|$)/) || [])[1];
+// the subject's presentations, without the notes file itself if it was added as a presentation by mistake (v.66)
+const notesDecks = (c, P) => MATS.filter(m => m.kind === 'slides' && m.course === c && matReady(m) && !(P && P.junk === m.id)).sort((a, b) => a.added - b.added);
+// names of one subject's decks often differ only at the end ("… konwersatorium 3"): the shared beginning is left out
+function deckShorts(decks){
+  let pre = decks.length > 1 ? decks.map(d => d.name).reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); }) : '';
+  { const k = pre.trimEnd().lastIndexOf(' '); pre = pre.length >= 8 && k > 0 ? pre.slice(0, k + 1) : ''; }      // the last shared word stays: "…konwersatorium 3"
+  const tail = d => pre && d.name.length > pre.length ? d.name.slice(pre.length) : d.name;
+  return {short:d => tail(d) === d.name ? d.name : '…' + tail(d),
+    // for a source chip in notes made of several presentations: "konw. 3, slajd 5"
+    tag:d => {
+      const m = d.name.match(/(\p{L}{3,})\.?\s*(?:nr\.?\s*)?(\d{1,3})\s*$/u);      // "… konwersatorium 3" -> "konw. 3"
+      if (m) return (m[1].length >= 7 ? m[1].slice(0, 4).toLowerCase() + '.' : m[1]) + ' ' + m[2];
+      const t = tail(d).trim(); return t.length <= 24 ? t : t.slice(0, 22) + '…';
+    }};
+}
 // which presentation of the subject each part of the file is about: the number in the names first ("konwersatorium 3"),
 // then the words of the notes against the words of the slides; each presentation once
-async function notesMatch(course, sections, lid){
-  const decks = MATS.filter(m => m.kind === 'slides' && m.course === course && matReady(m));
+async function notesMatch(course, sections, P){
+  const decks = notesDecks(course, P), lid = P && P.lid;
   const info = [];
   for (const m of decks){ const ch = await matChunks([m.id]); info.push({m, n:numIn(m.name), keys:new Set(ch.flatMap(c => String(c.k || '').split(' ').filter(Boolean))), max:Math.max(0, ...ch.map(c => c.slide || 0))}); }
   const pairs = [];
@@ -1193,7 +1218,8 @@ async function notesMatch(course, sections, lid){
   pairs.sort((a, b) => b.v - a.v);
   const usedS = new Set(), usedD = new Set();
   sections.forEach(s => { s.pick = ''; });
-  if (lid && sections.length === 1){ const m = decks.find(x => x.lid === lid); if (m) sections[0].pick = m.id; return decks; }
+  const own = lid && LECT.find(l => l.id === lid);
+  if (own && !own.multi && sections.length === 1){ const m = decks.find(x => x.lid === lid); if (m) sections[0].pick = m.id; return decks; }
   for (const p of pairs){
     if (usedS.has(p.si) || usedD.has(p.di) || p.v < 0.15) continue;
     usedS.add(p.si); usedD.add(p.di); sections[p.si].pick = info[p.di].m.id;
@@ -1215,6 +1241,22 @@ async function notesFromPdf(file){
     return bytes && bytes.length <= NOTES_MAX ? new TextDecoder('utf-8').decode(bytes) : null;
   } finally { try { await doc.destroy(); } catch {} }
 }
+// sets up the panel for a parsed notes file: one entry for everything (a file with several parts – notes for a colloquium) or one per presentation
+async function notesOpen(P, text, fileName){
+  const sections = text === null ? [] : parseNotes(text);
+  const base = deckName(fileName);
+  P.pending = false; P.name = unpct(fileName); P.sections = sections; P.err = '';
+  const junk = MATS.find(m => m.kind === 'slides' && m.course === P.course && fold(m.name).replace(/\s+/g, ' ').trim() === fold(base).replace(/\s+/g, ' ').trim());
+  P.junk = junk ? junk.id : '';
+  const own = P.lid && LECT.find(l => l.id === P.lid);
+  P.mode = own && own.multi ? 'one' : own ? 'each' : sections.length > 1 ? 'one' : 'each';
+  P.target = own && own.multi ? own.id : '';
+  P.title = own && own.multi ? own.topic : base;
+  P.clean = true;
+  if (text === null) P.err = 'Ten PDF nie ma w sobie notatek w formacie aplikacji. Wczytać da się PDF z notatkami przygotowany dla słuch\'am (z dołączonym źródłem) albo plik .md / .txt – wzór poniżej. Zwykłego PDF-a z tekstem nie odczytam jako notatek, bo zgubiłbym ramki, tabele i odwołania do slajdów.';
+  else if (!sections.length) P.err = 'W tym pliku nie znalazłem tematów. Każdy temat zaczyna się od linii „## Tytuł”, a części dla kolejnych prezentacji od „# Tytuł”.';
+  else await notesMatch(P.course, sections, P);
+}
 async function notesChosen(file){
   const P = NOTESIMP; if (!P) return;
   const pdf = /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
@@ -1225,79 +1267,141 @@ async function notesChosen(file){
     toast('Czytam PDF z notatkami…', 2000);
     try { text = await notesFromPdf(file); } catch (e){ NOTESIMP = null; toast('Nie udało się otworzyć tego PDF-a (' + ((e && e.message) || e) + ')', 5000); return; }
   } else text = await file.text();
-  const sections = text === null ? [] : parseNotes(text);
-  P.pending = false; P.name = unpct(file.name); P.sections = sections; P.err = '';
-  if (text === null) P.err = 'Ten PDF nie ma w sobie notatek w formacie aplikacji. Wczytać da się PDF z notatkami przygotowany dla słuch\'am (z dołączonym źródłem) albo plik .md / .txt – wzór poniżej. Zwykłego PDF-a z tekstem nie odczytam jako notatek, bo zgubiłbym ramki, tabele i odwołania do slajdów.';
-  else if (!sections.length) P.err = 'W tym pliku nie znalazłem tematów. Każdy temat zaczyna się od linii „## Tytuł”, a części dla kolejnych prezentacji od „# Tytuł”.';
-  else await notesMatch(P.course, sections, P.lid);
+  await notesOpen(P, text, file.name);
   if (VIEW.name !== 'course' || VIEW.arg !== P.course) go('course', P.course); else render();
   const el = $('#notespanel'); if (el) el.scrollIntoView({block:'start', behavior:'smooth'});
 }
 const deckOwner = m => m && m.lid ? LECT.find(l => l.id === m.lid) : null;
+// what was typed in the panel survives a re-render
+function notesKeep(){ const P = NOTESIMP; if (!P) return; const t = $('#notestitle'), c = $('#notesclean'); if (t) P.title = t.value; if (c) P.clean = c.checked; }
+// separate presentation entries without notes that the combined notes make unnecessary (their presentations stay in the subject)
+function notesSpare(P){
+  if (P.mode !== 'one') return [];
+  const picked = new Set(P.sections.filter(s => s.pick).map(s => s.pick));
+  return LECT.filter(L => isDeck(L) && !L.study && L.course === P.course && L.id !== P.target && MATS.some(m => m.lid === L.id && picked.has(m.id)));
+}
 function notesPanel(c){
   const P = NOTESIMP; if (!P || P.pending || P.course !== c) return '';
-  const decks = MATS.filter(m => m.kind === 'slides' && m.course === c && matReady(m)).sort((a, b) => a.added - b.added);
+  const decks = notesDecks(c, P), {short} = deckShorts(decks), junk = P.junk && MATS.find(m => m.id === P.junk);
   const head = '<section class="panel" id="notespanel"><h2 class="panel-title">' + icon('cap') + 'Gotowe notatki z pliku</h2>';
-  // names of one subject's decks often differ only at the end ("… konwersatorium 3"): the shared beginning is left out of the list
-  let pre = decks.length > 1 ? decks.map(d => d.name).reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); }) : '';
-  { const k = pre.trimEnd().lastIndexOf(' '); pre = pre.length >= 8 && k > 0 ? pre.slice(0, k + 1) : ''; }      // the last shared word stays: "…konwersatorium 3"
-  const short = d => pre && d.name.length > pre.length ? '…' + d.name.slice(pre.length) : d.name;
   const close = '<div class="row-btns" style="margin-top:12px"><button class="btn sec" data-act="notescancel">Zamknij</button></div></section>';
   if (P.err) return head + '<p class="err">' + esc(P.err) + '</p>' + notesHelp() + close;
   if (!decks.length) return head + '<p>Najpierw dodaj do przedmiotu prezentacje, do których są te notatki („Dodaj PDF” wyżej albo „Notatki z prezentacji, bez nagrania” na ekranie głównym). Notatki odwołują się do ich slajdów.</p>' + close;
+  const one = P.mode === 'one', tgt = P.target && LECT.find(l => l.id === P.target);
+  const mode = P.sections.length > 1 || tgt ? '<div class="seg notes-mode" role="radiogroup">' +
+    [['one', 'Jedne notatki'], ['each', 'Osobno do prezentacji']].map(([k, lab]) => '<button role="radio" data-act="notesmode" data-m="' + k + '" class="' + (P.mode === k ? 'on' : '') + '" aria-checked="' + (P.mode === k) + '">' + lab + '</button>').join('') + '</div>' +
+    '<p class="help" style="margin:6px 0 0">' + (one ? 'Wszystkie części w jednym wpisie (np. notatki na kolokwium), z nagłówkami części; przy punktach źródło z nazwą prezentacji, np. „konw. 3, slajd 5”.' : 'Każda część trafia do wpisu swojej prezentacji.') + '</p>' : '';
+  const title = one ? '<label class="lbl" for="notestitle">Tytuł notatek</label><input id="notestitle" value="' + esc(P.title || '') + '" autocomplete="off" autocapitalize="sentences">' +
+    (tgt && tgt.study ? '<p class="help ocr-note">' + icon('alert') + 'Zastąpi obecne notatki „' + esc(tgt.topic) + '”.</p>' : '') : '';
   const rows = P.sections.map((s, i) => {
     const m = MATS.find(x => x.id === s.pick), L = deckOwner(m);
     const miss = m ? s.slides.filter(n => n > (m.pages || 0)).length : 0;
     const warn = !m ? '' : (miss ? '<p class="help ocr-note">' + icon('alert') + miss + ' ' + plural(miss, 'odwołanie', 'odwołania', 'odwołań') + ' do slajdów, których ta prezentacja nie ma (ma ' + (m.pages || 0) + ') – te punkty zostaną bez źródła. Sprawdź, czy to właściwa prezentacja.</p>' : '') +
-      (L && L.study ? '<p class="help ocr-note">' + icon('alert') + 'Zastąpi obecne opracowanie „' + esc(L.topic || L.course) + '”.</p>' : '') +
-      (L && !isDeck(L) ? '<p class="help ocr-note">' + icon('info') + 'Ta prezentacja jest przypięta do nagranego wykładu – notatki trafią do niego.</p>' : '');
+      (!one && L && L.study ? '<p class="help ocr-note">' + icon('alert') + 'Zastąpi obecne opracowanie „' + esc(L.topic || L.course) + '”.</p>' : '') +
+      (!one && L && !isDeck(L) ? '<p class="help ocr-note">' + icon('info') + 'Ta prezentacja jest przypięta do nagranego wykładu – notatki trafią do niego.</p>' : '');
     return '<div class="notes-sec"><div class="mat-name">' + esc(s.title || P.name) + '</div><div class="mat-meta">' + s.topics.length + ' ' + plural(s.topics.length, 'temat', 'tematy', 'tematów') + ' · ' + s.slides.length + ' ' + plural(s.slides.length, 'slajd', 'slajdy', 'slajdów') + ' w źródłach</div>' +
-      '<label class="lbl" for="np' + i + '">Prezentacja</label><select id="np' + i + '" data-np="' + i + '"><option value="">– pomiń tę część –</option>' +
+      '<label class="lbl" for="np' + i + '">' + (one ? 'Slajdy z prezentacji' : 'Prezentacja') + '</label><select id="np' + i + '" data-np="' + i + '"><option value="">– pomiń tę część –</option>' +
       decks.map(d => { const o = deckOwner(d); return '<option value="' + esc(d.id) + '"' + (d.id === s.pick ? ' selected' : '') + '>' + esc(short(d) + ' (' + (d.pages || 0) + ' sl.' + (o && !isDeck(o) ? ', wykład ' + fmtShort(o.startedAt) : '') + ')') + '</option>'; }).join('') + '</select>' +
       (m ? '<div class="mat-meta notes-to">' + icon('slides') + esc(m.name) + ' · ' + (m.pages || 0) + ' ' + plural(m.pages || 0, 'slajd', 'slajdy', 'slajdów') + '</div>' : '') + warn + '</div>';
   }).join('');
   const n = P.sections.filter(s => s.pick).length, dup = new Set(P.sections.filter(s => s.pick).map(s => s.pick)).size !== n;
-  return head + '<p class="help" style="margin-top:0">' + esc(P.name) + ': ' + P.sections.length + ' ' + plural(P.sections.length, 'część', 'części', 'części') + '. Sprawdź, czy każda trafia do właściwej prezentacji. Notatki nie idą do AI – aplikacja tylko łączy źródła ze slajdami i zaznacza liczby, których na slajdach nie ma.</p>' +
-    rows + (dup ? '<p class="err">Dwie części wskazują tę samą prezentację – wybierz różne.</p>' : '') +
-    '<div class="row-btns" style="margin-top:14px"><button class="btn pri" data-act="notesgo"' + (n && !dup && !P.busy ? '' : ' disabled') + '>' + icon('check') + 'Dodaj notatki' + (n > 1 ? ' (' + n + ')' : '') + '</button><button class="btn ghost" data-act="notescancel"' + (P.busy ? ' disabled' : '') + '>Anuluj</button></div>' +
+  const spare = notesSpare(P), cleanN = spare.length + (junk ? 1 : 0);
+  const clean = cleanN ? '<label class="notes-clean"><input type="checkbox" id="notesclean"' + (P.clean ? ' checked' : '') + '><span>' +
+    (spare.length ? 'Usuń ' + spare.length + ' ' + plural(spare.length, 'osobny wpis', 'osobne wpisy', 'osobnych wpisów') + ' tych prezentacji bez notatek – prezentacje zostaną w przedmiocie i w źródłach.' : '') +
+    (junk ? (spare.length ? ' ' : '') + 'Usuń „' + esc(junk.name) + '” z prezentacji przedmiotu – to ten plik z notatkami, dodany jako prezentacja.' : '') + '</span></label>' : '';
+  return head + '<p class="help" style="margin-top:0">' + esc(P.name) + ': ' + P.sections.length + ' ' + plural(P.sections.length, 'część', 'części', 'części') + '. Notatki nie idą do AI – aplikacja tylko łączy źródła ze slajdami i zaznacza liczby, których na slajdach nie ma.</p>' +
+    mode + title + rows + (dup ? '<p class="err">Dwie części wskazują tę samą prezentację – wybierz różne.</p>' : '') + clean +
+    '<div class="row-btns" style="margin-top:14px"><button class="btn pri" data-act="notesgo"' + (n && !dup && !P.busy ? '' : ' disabled') + '>' + icon('check') + 'Dodaj notatki' + (!one && n > 1 ? ' (' + n + ')' : '') + '</button><button class="btn ghost" data-act="notescancel"' + (P.busy ? ' disabled' : '') + '>Anuluj</button></div>' +
     notesHelp() + '</section>';
 }
 function notesHelp(){
   return '<details class="notes-help"><summary>' + icon('next') + 'Jak ma wyglądać plik</summary><pre>' + esc('# Konwersatorium 1: tytuł     ← osobna część dla każdej prezentacji\n## Temat\n- punkt notatki {P4}        ← slajd 4 tej prezentacji\n> [!DEF] **pojęcie** – definicja {P5}\n> [!PRZ] Przesłanki {P6}\n> 1. …\n| tabela | … |\n{P7, P9}\n?? pytanie || odpowiedź {P4}') + '</pre><p class="help">Zamiast {P4} może być {slajd 4}. Ramki: DEF, PRZ, EX, SPR, EGZ, WYK. Plik .md albo .txt, albo PDF z notatkami, do którego taki plik jest dołączony.</p></details>';
 }
-// builds the study notes the same way "Opracuj do nauki" does after the model has answered (finishTopic), so they behave the same
+// one part of the file -> study topics, the same way "Opracuj do nauki" finishes a model's answer (finishTopic), so they behave the same
+async function notesTopics(s, m, refs, label, st){
+  const bySlide = new Map((await matChunks([m.id])).map(c => [c.slide || c.page, c]));
+  const topics = [];
+  for (const t of s.topics){
+    const src = {}, ns = [...new Set((t.md.match(/\{P(\d+)\}/g) || []).map(x => +x.slice(2, -1)))];
+    for (const n of ns){ const c = bySlide.get(n); if (c) src['P' + n] = {mid:m.id, key:c.key, kind:'slides', name:m.name, label:label(c, n), x:c.text}; else st.lost++; }
+    const req = {src, written:Object.values(src).map(r => r.x).join('\n'), deck:true};
+    const tt = {title:t.title, slides:ns.filter(n => bySlide.has(n)), win:null, ck:[], done:true, md:''};
+    tt.md = finishTopic(t.md, req, tt, refs);
+    st.checks += (tt.md.match(/\{\?\}/g) || []).length;
+    topics.push(tt);
+  }
+  return topics;
+}
 async function notesApply(){
   const P = NOTESIMP; if (!P || P.busy) return;
   const todo = P.sections.filter(s => s.pick); if (!todo.length) return;
-  const repl = todo.map(s => deckOwner(MATS.find(m => m.id === s.pick))).filter(L => L && L.study);
+  const one = P.mode === 'one', tgt = P.target && LECT.find(l => l.id === P.target);
+  if (one){ const t = (($('#notestitle') || {}).value || '').trim(); if (t) P.title = t.slice(0, 200); }
+  const clean = !!($('#notesclean') || {}).checked, spare = clean ? notesSpare(P) : [], junk = clean && P.junk && MATS.find(m => m.id === P.junk);
+  const repl = one ? (tgt && tgt.study ? [tgt] : []) : todo.map(s => deckOwner(MATS.find(m => m.id === s.pick))).filter(L => L && L.study);
   if (repl.length && !confirm('Zastąpić obecne opracowanie ' + (repl.length === 1 ? '„' + (repl[0].topic || repl[0].course) + '”' : 'w ' + repl.length + ' wpisach') + ' notatkami z pliku?')) return;
   P.busy = true; render();
-  const done = []; let lost = 0, checks = 0;
+  const done = [], st = {lost:0, checks:0};
   try {
-    for (const s of todo){
-      const m = MATS.find(x => x.id === s.pick); if (!m) continue;
-      const L = deckOwner(m) || await deckEntry(m.id); if (!L) continue;
-      const bySlide = new Map((await matChunks([m.id])).map(c => [c.slide || c.page, c]));
-      const refs = [], topics = [];
-      for (const t of s.topics){
-        const src = {}, ns = [...new Set((t.md.match(/\{P(\d+)\}/g) || []).map(x => +x.slice(2, -1)))];
-        for (const n of ns){ const c = bySlide.get(n); if (c) src['P' + n] = {mid:m.id, key:c.key, kind:'slides', name:m.name, label:c.label || 'slajd ' + n, x:c.text}; else lost++; }
-        const req = {src, written:Object.values(src).map(r => r.x).join('\n'), deck:true};
-        const tt = {title:t.title, slides:ns.filter(n => bySlide.has(n)), win:null, ck:[], done:true, md:''};
-        tt.md = finishTopic(t.md, req, tt, refs);
-        checks += (tt.md.match(/\{\?\}/g) || []).length;
-        topics.push(tt);
+    if (one){
+      const decks = notesDecks(P.course, P), {tag} = deckShorts(decks), refs = [], topics = [], picked = [];
+      for (const s of todo){
+        const m = MATS.find(x => x.id === s.pick); if (!m) continue;
+        const tg = tag(m), part = await notesTopics(s, m, refs, (c, n) => tg + ', slajd ' + n, st);
+        if (part.length && todo.length > 1) part[0].md = '# ' + (s.title || m.name) + '\n' + part[0].md;      // the part's heading above its first topic
+        topics.push(...part); picked.push(m);
       }
-      if (!topics.length) continue;
-      L.study = {v:1, state:'done', topics, refs, startedAt:Date.now(), doneAt:Date.now()};
-      STUDY_TAB[L.id] = 'study'; delete PLANS[L.id];
-      await DB.put(L); done.push(L);
+      if (topics.length){
+        // the separate entries go first, so their presentations can belong to the combined one
+        for (const L of spare) await notesDrop(L);
+        if (junk) await notesDropMat(junk);
+        let L = tgt;
+        if (!L){
+          let id = 'L' + Date.now().toString(36); while (LECT.some(l => l.id === id)) id += 'x';
+          L = {id, course:P.course, topic:P.title || P.name, startedAt:Date.now(), endedAt:Date.now(), durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'done', source:'deck', multi:true};
+          LECT.push(L); sortLect();
+        } else if (P.title) L.topic = P.title;
+        L.decks = picked.map(m => m.id);
+        L.study = {v:1, state:'done', topics, refs, startedAt:Date.now(), doneAt:Date.now()};
+        STUDY_TAB[L.id] = 'study'; delete PLANS[L.id];
+        await DB.put(L); done.push(L);
+        for (const m of picked) if (!m.lid){ m.lid = L.id; delete m.auto; await DB.putIn('materials', m); }      // free presentations belong to these notes now
+      }
+    } else {
+      if (junk) await notesDropMat(junk);
+      for (const s of todo){
+        const m = MATS.find(x => x.id === s.pick); if (!m) continue;
+        let L = deckOwner(m);
+        if (!L) L = await deckEntry(m.id);
+        else if (L.multi){      // the presentation belongs to combined notes: a separate entry next to them
+          let id = 'L' + Date.now().toString(36); while (LECT.some(l => l.id === id)) id += 'x';
+          L = {id, course:m.course, topic:m.name, startedAt:Date.now(), endedAt:Date.now(), durationSec:0, transcript:[], notes:'', summary:'', notedChars:0, status:'done', source:'deck'};
+          LECT.push(L); sortLect();
+        }
+        if (!L) continue;
+        const refs = [], topics = await notesTopics(s, m, refs, (c, n) => c.label || 'slajd ' + n, st);
+        if (!topics.length) continue;
+        L.study = {v:1, state:'done', topics, refs, startedAt:Date.now(), doneAt:Date.now()};
+        STUDY_TAB[L.id] = 'study'; delete PLANS[L.id];
+        await DB.put(L); done.push(L);
+      }
     }
   } catch (e){ P.busy = false; P.err = (e && e.message) || String(e); render(); return; }
   NOTESIMP = null;
-  const tail = (lost ? ' ' + lost + ' ' + plural(lost, 'odwołanie', 'odwołania', 'odwołań') + ' do nieistniejących slajdów pominięte.' : '') + (checks ? ' Do sprawdzenia: ' + checks + '.' : '');
+  const tail = (lost => lost ? ' ' + lost + ' ' + plural(lost, 'odwołanie', 'odwołania', 'odwołań') + ' do nieistniejących slajdów pominięte.' : '')(st.lost) + (st.checks ? ' Do sprawdzenia: ' + st.checks + '.' : '') +
+    (spare.length || junk ? ' Usunięte zbędne wpisy: ' + (spare.length + (junk ? 1 : 0)) + '.' : '');
   if (done.length === 1){ go('lecture', done[0].id); toast('Notatki dodane bez AI.' + tail, 5000); }
   else { render(); toast('Notatki dodane bez AI do ' + done.length + ' ' + plural(done.length, 'wpisu', 'wpisów', 'wpisów') + '.' + tail, 5000); }
+}
+// an entry without notes goes; its presentation stays in the subject (as after "Usuń z archiwum")
+async function notesDrop(L){
+  LECT = LECT.filter(l => l.id !== L.id); await DB.del(L.id);
+  for (const m of MATS.filter(x => x.lid === L.id)){ m.lid = ''; delete m.auto; await DB.putIn('materials', m); }
+}
+// the notes file added as a presentation: its entry (if it has no notes) and the material go
+async function notesDropMat(m){
+  const L = deckOwner(m); if (L && isDeck(L) && !L.study) await notesDrop(L);
+  await deleteMaterial(m.id);
 }
 
 /* ================= markdown ================= */
@@ -1805,7 +1909,7 @@ function archiveHtml(){
     const live = R && R.lecture.id === l.id, partial = l.status !== 'done' && !live;
     // the state stands apart from the rest, so a long subject name cannot push it out of sight
     const deck = isDeck(l), todo = deck && !l.study;
-    const meta = '<span class="em-text">' + [l.topic ? esc(l.course) : '', deck ? 'prezentacja' : esc(fmtShort(l.startedAt)), l.durationSec ? '<span class="num">' + fmtDur(l.durationSec) + '</span>' : ''].filter(Boolean).join(' · ') + '</span>' + (live ? '<span class="em-state">nagrywanie</span>' : partial ? '<span class="em-state state">niepełne</span>' : todo ? '<span class="em-state">do opracowania</span>' : '');
+    const meta = '<span class="em-text">' + [l.topic ? esc(l.course) : '', deck ? (l.multi ? 'notatki z ' + (l.decks || []).length + ' prezentacji' : 'prezentacja') : esc(fmtShort(l.startedAt)), l.durationSec ? '<span class="num">' + fmtDur(l.durationSec) + '</span>' : ''].filter(Boolean).join(' · ') + '</span>' + (live ? '<span class="em-state">nagrywanie</span>' : partial ? '<span class="em-state state">niepełne</span>' : todo ? '<span class="em-state">do opracowania</span>' : '');
     return '<button class="entry" data-act="' + (live ? 'back-rec' : 'open') + '" data-id="' + esc(l.id) + '"' + (q ? ' data-find="1"' : '') + '><div class="entry-main"><div class="entry-title">' + (live ? '<i class="rec-dot" aria-hidden="true"></i>' : '') + '<span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta split">' + meta + '</div>' + (snip ? '<div class="entry-snip">' + snip + '</div>' : '') + '</div>' + icon('next') + '</button>';
   }).join('') + '</div>';
 }
@@ -1909,7 +2013,7 @@ function lectureTools(L, hasAudio, nQuiz, ask){
   const tools = [
     L.notes || studyReady(L) ? ['ask', 'ask', 'Zapytaj', ''] : null,
     (L.notes || studyReady(L)) && !talk ? ['quiz', 'cap', 'Powtórka', nQuiz ? (dueN || nQuiz) : ''] : null,
-    !talk ? ['slides', 'slides', 'Slajdy', slidesFor(L) ? '✓' : ''] : null,
+    !talk && !L.multi ? ['slides', 'slides', 'Slajdy', slidesFor(L) ? '✓' : ''] : null,
     (L.transcript || []).length ? ['tr', 'list', 'Transkrypcja', ''] : null,
     ['more', 'more', 'Więcej', '']
   ].filter(Boolean);
@@ -1947,7 +2051,8 @@ function vLecture(L){
   const unfinished = L.status !== 'done';
   const gaps = (L.gaps || []), gapSec = gaps.reduce((a, g) => a + g.sec, 0);
   const deck = isDeck(L);
-  const meta = (deck ? [fmtDate(L.startedAt), 'z prezentacji, bez nagrania'] : [fmtDate(L.startedAt), fmtTime(L.startedAt), L.durationSec ? fmtDur(L.durationSec) : '']).filter(Boolean).join(' · ');
+  const nDeck = (L.decks || []).length;
+  const meta = (deck ? [fmtDate(L.startedAt), L.multi ? 'z ' + nDeck + ' ' + plural(nDeck, 'prezentacji', 'prezentacji', 'prezentacji') + ', bez nagrania' : 'z prezentacji, bez nagrania'] : [fmtDate(L.startedAt), fmtTime(L.startedAt), L.durationSec ? fmtDur(L.durationSec) : '']).filter(Boolean).join(' · ');
   const laws = extractLaws(showStudy(L) ? studyMd(L).replace(/\{[^}]*\}/g, '') : (L.summary || '') + '\n' + (L.notes || ''));
   const hasAudio = lectureHasAudio(L);
   const ask = ASK[L.id];
@@ -2193,11 +2298,11 @@ function vCourse(c){
         : '<p class="mute">Słownik zbiera pogrubione pojęcia z definicją, np. „kazus – …”. W notatkach tego przedmiotu jeszcze ich nie ma.</p>') + '</details>' +
     '<details class="panel"><summary>' + icon('next') + 'Przywołane przepisy <span class="count">' + laws.length + '</span></summary>' +
       (laws.length ? lawChips(laws) : '<p class="mute">W notatkach nie ma jeszcze odwołań do przepisów.</p>') + '</details>' +
-    '<div class="sec-head"><h2>' + (ls.length && ls.every(isDeck) ? 'Prezentacje' : 'Wykłady') + '</h2></div><div class="list">' + ls.slice().reverse().map(l => '<button class="entry" data-act="open" data-id="' + esc(l.id) + '"><div class="entry-main"><div class="entry-title"><span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + (isDeck(l) ? 'prezentacja' + (l.study ? '' : ' · <span class="state">do opracowania</span>') : esc(fmtShort(l.startedAt)) + (l.durationSec ? ' · <span class="num">' + fmtDur(l.durationSec) + '</span>' : '') + (l.status !== 'done' ? ' · <span class="state">niepełne</span>' : '')) + '</div></div>' + icon('next') + '</button>').join('') + '</div>';
+    '<div class="sec-head"><h2>' + (ls.length && ls.every(l => isDeck(l) && !l.multi) ? 'Prezentacje' : ls.length && ls.every(isDeck) ? 'Notatki' : 'Wykłady') + '</h2></div><div class="list">' + ls.slice().reverse().map(l => '<button class="entry" data-act="open" data-id="' + esc(l.id) + '"><div class="entry-main"><div class="entry-title"><span>' + esc(l.topic || l.course) + '</span></div><div class="entry-meta">' + (isDeck(l) ? (l.multi ? 'notatki z ' + (l.decks || []).length + ' prezentacji' : 'prezentacja') + (l.study ? '' : ' · <span class="state">do opracowania</span>') : esc(fmtShort(l.startedAt)) + (l.durationSec ? ' · <span class="num">' + fmtDur(l.durationSec) + '</span>' : '') + (l.status !== 'done' ? ' · <span class="state">niepełne</span>' : '')) + '</div></div>' + icon('next') + '</button>').join('') + '</div>';
 }
 function courseCount(ls){
-  const d = ls.filter(isDeck).length, r = ls.length - d;
-  return [r || !d ? r + ' ' + plural(r, 'wykład', 'wykłady', 'wykładów') : '', d ? d + ' ' + plural(d, 'prezentacja', 'prezentacje', 'prezentacji') + ' bez nagrania' : ''].filter(Boolean).join(' · ');
+  const mu = ls.filter(l => isDeck(l) && l.multi).length, d = ls.filter(isDeck).length - mu, r = ls.length - d - mu;
+  return [r || (!d && !mu) ? r + ' ' + plural(r, 'wykład', 'wykłady', 'wykładów') : '', d ? d + ' ' + plural(d, 'prezentacja', 'prezentacje', 'prezentacji') + ' bez nagrania' : '', mu ? mu + ' ' + plural(mu, 'zestaw notatek', 'zestawy notatek', 'zestawów notatek') : ''].filter(Boolean).join(' · ');
 }
 // "⟦t:a-b⟧" lines (the link from notes to the recording) are not shown in the editor; after editing they go back next to the line they stood by
 function remark(orig, edited){
@@ -5180,6 +5285,7 @@ document.addEventListener('click', async ev => {
   else if (act === 'deckfree') deckFromMat(b.dataset.mid);
   else if (act === 'notesimp') notesPick(b.dataset.c, b.dataset.lid);
   else if (act === 'notesgo') notesApply();
+  else if (act === 'notesmode' && NOTESIMP && !NOTESIMP.busy){ notesKeep(); NOTESIMP.mode = b.dataset.m; render(); }
   else if (act === 'notescancel'){ if (!(NOTESIMP && NOTESIMP.busy)){ NOTESIMP = null; render(); } }
   else if (act === 'audresume' && L) audRun(L, null);
   else if (act === 'ach'){ ACH_CAL.y = 0; go('ach'); }
@@ -5339,7 +5445,8 @@ document.addEventListener('change', async ev => {
   if (ev.target.id === 'matf' && ev.target.files.length && MAT_ASK){ const f = ev.target.files[0]; MAT_PENDING = {file:f, course:MAT_ASK.course, lid:MAT_ASK.lid, name:unpct(f.name).replace(/\.pdf$/i, '').replace(/\.(pptx?|key|odp)$/i, ''), kind:MAT_ASK.lid ? 'slides' : guessKind(f.name)}; MAT_ASK = null; render(); const mp = $('#matpanel'); if (mp) mp.scrollIntoView({block:'center'}); }
   if (ev.target.id === 'impimgf' && ev.target.files.length) addImportImages(ev.target.files);
   if (ev.target.id === 'notesf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; notesChosen(f); }
-  if (ev.target.dataset && ev.target.dataset.np !== undefined && NOTESIMP && NOTESIMP.sections){ const s = NOTESIMP.sections[+ev.target.dataset.np]; if (s){ s.pick = ev.target.value; render(); } }
+  if (ev.target.dataset && ev.target.dataset.np !== undefined && NOTESIMP && NOTESIMP.sections){ const s = NOTESIMP.sections[+ev.target.dataset.np]; if (s){ notesKeep(); s.pick = ev.target.value; render(); } }
+  if (ev.target.id === 'notesclean' && NOTESIMP) NOTESIMP.clean = ev.target.checked;
   if (ev.target.id === 'deckf' && ev.target.files.length){ const fs = [...ev.target.files]; ev.target.value = ''; deckChosen(fs); }
   if (ev.target.id === 'audf' && ev.target.files.length){ const f = ev.target.files[0]; ev.target.value = ''; audChosen(f); }     // cleared: the same file can be picked again
   if (ev.target.classList && ev.target.classList.contains('imp-on') && IMP.items){ syncImportForm(); const n = IMP.items.filter(x => x.on).length; const bb = document.querySelector('[data-act=impadd]'); if (bb){ bb.textContent = 'Dodaj zaznaczone (' + n + ')'; bb.disabled = !n; } ev.target.closest('.imp-row').classList.toggle('off', !ev.target.checked); }
@@ -5431,7 +5538,7 @@ function cleanQuiz(q){
 const cRange = w => isObj(w) && cInt(w.a, 0, 1e6) !== undefined && cInt(w.b, 0, 1e6) !== undefined ? {a:w.a, b:w.b} : w === null ? null : undefined;
 function cleanStudyRec(s){
   if (!isObj(s)) return undefined;
-  const topics = cArr(s.topics, 60, t => {
+  const topics = cArr(s.topics, 300, t => {
     if (!isObj(t)) return undefined;
     const o = {title:cStr(t.title, 200) || '', slides:cArr(t.slides, 200, n => cInt(n, 0, 1e5)) || []};
     putV(o, 'win', cRange(t.win));
@@ -5491,6 +5598,8 @@ function cleanLecture(x){
   putV(L, 'study', cleanStudyRec(x.study));
   putV(L, 'deckOff', cArr(x.deckOff, 50, d => cId(d)));
   if (x.source === 'file' || x.source === 'deck') L.source = x.source;
+  if (x.multi === true && L.source === 'deck') L.multi = true;
+  putV(L, 'decks', cArr(x.decks, 50, d => cId(d)));
   putV(L, 'fileName', cStr(x.fileName, 160));
   if (isObj(x.imp) && cInt(x.imp.done, 0, 1e4) !== undefined && cInt(x.imp.total, 0, 1e4) !== undefined) L.imp = {done:x.imp.done, total:x.imp.total};
   return L;
@@ -5642,7 +5751,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.65';
+const APP_VERSION = '2026-12-08.66';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
