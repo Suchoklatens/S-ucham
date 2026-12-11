@@ -7,6 +7,6 @@ cd "$(dirname "$0")"
 printf '%-12s ' vendor; (cd .. && sha256sum -c --quiet tests/vendor.sha256 && echo "checksums ok") || echo "FAIL vendor checksums"
 python3 make_pdfs.py >/dev/null
 (cd .. && python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 1
-for t in t71 t69 t67 t66 t64 t63 t62 t61 t59 t58 t57 t55 t49 t45 t42 t40 t38 t33 t32 t31 t30 t29 t26 t25 t24 t23 t22 t18 t16 t15 t14 t13 t12 t11a t11b n_t1 n_t2 t_fb t_prompt t_sttprompt t_install; do
+for t in t72 t71 t69 t67 t66 t64 t63 t62 t61 t59 t58 t57 t55 t49 t45 t42 t40 t38 t33 t32 t31 t30 t29 t26 t25 t24 t23 t22 t18 t16 t15 t14 t13 t12 t11a t11b n_t1 n_t2 t_fb t_prompt t_sttprompt t_install; do
   printf '%-12s ' $t; timeout 400 python3 $t.py 2>&1 | grep -E "passed|FAIL|Error|errors \[" | tr '\n' ' '; echo
 done

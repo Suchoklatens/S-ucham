@@ -2073,7 +2073,7 @@ function vLecture(L){
       studyTabs(L) +
       (L.summary && !showStudy(L) ? '<div class="summary md">' + mdHtml(L.summary) + '</div>' : '') +
       ((L.events || []).length ? '<div class="events"><div class="mini-h">Terminy z wykładu</div>' + L.events.slice().sort(evSort).map(e => eventRow({...e, l:L, course:L.course}, true)).join('') + '</div>' : '') +
-      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'slajd' + (deck ? '' : ', ' + playIcon + 'wykład') + '. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd">' + studyHtml(L) + '</div>'
+      (showStudy(L) ? '<p class="help study-legend">Przy każdym elemencie jest źródło: ' + icon('book') + 'podręcznik, ' + icon('scale') + 'ustawa, ' + icon('slides') + 'prezentacja i slajd' + (deck ? '' : ', ' + playIcon + 'wykład') + '. Stuknij, żeby zobaczyć fragment.</p><div class="md study-md" id="studymd">' + studyHtml(L) + '</div>'
         : '<div class="md">' + (L.notes ? mdHtml(tidyNotes(L.notes, true), jumpChips(L)) : '<p class="placeholder">' + (deck ? (L.study ? 'Pierwszy temat jest w drodze.' : 'Notatki powstaną po „Opracuj do nauki”.') : 'Brak notatek.') + '</p>') + '</div>') +
       (laws.length ? '<div class="laws"><div class="mini-h">Przywołane przepisy</div>' + lawChips(laws) + '</div>' : '') +
       (L.summaryErr && !L.summary ? '<p class="err">Podsumowanie się nie udało: ' + esc(L.summaryErr) + '</p>' : '') +
@@ -5876,7 +5876,19 @@ function uiStudy(L, msgOnly){
   else if (!md && studyReady(L)) render();
 }
 /* ---------- showing the study notes ---------- */
-const REF_LAB = r => r.kind === 'law' ? r.label : r.kind === 'slides' ? r.label : r.label;
+// a slide chip says which presentation it is from (v.72): "konw. 3, slajd 5". The number comes from the deck's name
+// ("…konwersatorium 3", "Wykład_2", "3. Prawa…"); a name without a number gets the deck's place among the subject's decks.
+const DECK_WORDS = [['konwersatori', 'konw.'], ['wyklad', 'wykł.'], ['cwiczeni', 'ćw.'], ['zajeci', 'zaj.'], ['warsztat', 'warszt.'], ['seminari', 'sem.'], ['lekcj', 'lekcja'], ['temat', 'temat'], ['spotkani', 'spotk.'], ['modul', 'moduł'], ['czesc', 'cz.'], ['prezentacj', 'prez.']]
+  .map(([w, ab]) => [new RegExp(w + '\\p{L}*\\.?[\\s._-]*(?:nr\\.?[\\s._-]*)?(\\d{1,3})(?!\\d)', 'u'), ab]);
+function deckTag(name, mid){
+  const f = fold(String(name || '').replace(/\.(pdf|pptx?|odp|key)$/i, ''));
+  for (const [re, ab] of DECK_WORDS){ const m = f.match(re); if (m) return ab + ' ' + +m[1]; }
+  const n = f.match(/(?:^|[^\d.,])(\d{1,2})(?![\d,%]|\.\d)/); if (n) return 'prez. ' + +n[1];
+  const d = mid && MATS.find(x => x.id === mid);
+  if (d){ const list = MATS.filter(x => x.kind === 'slides' && x.course === d.course).sort((a, b) => a.added - b.added), i = list.indexOf(d); if (i >= 0) return 'prez. ' + (i + 1); }
+  return '';
+}
+const REF_LAB = r => { if (r.kind === 'slides' && /^slajd/i.test(r.label || '')){ const t = deckTag(r.name, r.mid); if (t) return t + ', ' + r.label; } return r.label; };
 function studyHtml(L){
   const S = L.study, md = studyMd(L)
     .replace(/\{@(\d+)\}/g, '$1').replace(/\{W\}/g, '').replace(/\s?\{\?\}/g, '');
@@ -6680,7 +6692,7 @@ async function importFullBackup(file){
 }
 
 /* ================= updates ================= */
-const APP_VERSION = '2026-12-08.71';
+const APP_VERSION = '2026-12-11.72';
 let SW_REG = null, RELOAD_PENDING = false;
 // a new version never interrupts a recording, notes being written or an edit: it waits for the next return to the archive
 function reloadWhenIdle(){ if (R || WORKING || OCR_RUN || VIEW.name !== 'home'){ RELOAD_PENDING = true; return; } location.reload(); }
